@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 860px; margin: 48px auto; padding: 0 24px; color: #1a1a1a; line-height: 1.6; }
+    h1, h2, h3 { margin-top: 2em; }
+    code { background: #f0f0f0; padding: 2px 6px; border-radius: 4px; font-size: 0.9em; }
+    pre { background: #f0f0f0; padding: 16px; border-radius: 6px; overflow-x: auto; }
+    pre code { background: none; padding: 0; }
+    blockquote { border-left: 4px solid #ccc; margin: 0; padding: 4px 16px; color: #555; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ddd; padding: 8px 12px; text-align: left; }
+    th { background: #f0f0f0; }
+  </style>
+</head>
+
+<body>
+<h1>What is Snowflake?</h1>
+<p><strong>Snowflake</strong> is a cloud data warehouse sold as a service. You do not install it, patch it or size disks. You create an account on AWS, Azure or GCP, write SQL, and pay for storage and compute separately.</p>
+<h2>Why teams pick it</h2>
+<ul>
+<li><strong>Separate storage and compute.</strong> Many teams query the same data at once without slowing each other down.</li>
+<li><strong>Pay per second.</strong> Compute stops when nobody is querying.</li>
+<li><strong>Semi-structured data.</strong> JSON, Parquet and Avro load into a <code>VARIANT</code> column and you query them with SQL.</li>
+<li><strong>Sharing.</strong> Share live tables with another account without copying files.</li>
+</ul>
+<h2>Your first query</h2>
+<pre><code>use warehouse compute_wh;
+select current_account(), current_role(), current_warehouse();</code></pre>
+<p>Every Snowflake trial ships with the sample database <code>SNOWFLAKE_SAMPLE_DATA</code>. Try:</p>
+<pre><code>select c_mktsegment, count(*)
+from snowflake_sample_data.tpch_sf1.customer
+group by 1
+order by 2 desc;</code></pre>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+
+</html>

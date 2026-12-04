@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 860px; margin: 48px auto; padding: 0 24px; color: #1a1a1a; line-height: 1.6; }
+    h1, h2, h3 { margin-top: 2em; }
+    code { background: #f0f0f0; padding: 2px 6px; border-radius: 4px; font-size: 0.9em; }
+    pre { background: #f0f0f0; padding: 16px; border-radius: 6px; overflow-x: auto; }
+    pre code { background: none; padding: 0; }
+    blockquote { border-left: 4px solid #ccc; margin: 0; padding: 4px 16px; color: #555; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #ddd; padding: 8px 12px; text-align: left; }
+    th { background: #f0f0f0; }
+  </style>
+</head>
+
+<body>
+<h1>Snowflake architecture</h1>
+<p>Snowflake has three layers. Knowing them explains most of its pricing and performance.</p>
+<table>
+<tr><th>Layer</th><th>What it does</th><th>You pay for</th></tr>
+<tr><td>Storage</td><td>Holds tables as compressed, columnar micro-partitions in cloud object storage.</td><td>TB per month</td></tr>
+<tr><td>Compute (virtual warehouses)</td><td>Clusters that run your queries. Each warehouse is independent.</td><td>Credits per second while running</td></tr>
+<tr><td>Cloud services</td><td>Login, query planning, metadata, security, result cache.</td><td>Mostly free (up to 10% of compute)</td></tr>
+</table>
+<h2>Micro-partitions and pruning</h2>
+<p>Each table is split into micro-partitions of 50 to 500 MB uncompressed. Snowflake stores the min and max of every column per partition. A filter like <code>where order_date = '2026-01-01'</code> skips every partition whose range cannot match. This is called <strong>pruning</strong>, and it is the main reason a well-filtered query is cheap.</p>
+<h2>Caches</h2>
+<ul>
+<li><strong>Result cache:</strong> the same query on unchanged data returns instantly, for free, for 24 hours.</li>
+<li><strong>Warehouse cache:</strong> a running warehouse keeps recently read data on local SSD.</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+
+</html>

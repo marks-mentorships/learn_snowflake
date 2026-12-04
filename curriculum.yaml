@@ -1,0 +1,38 @@
+# curriculum.yaml — Snowflake demo course (lessons only, no checker yet).
+
+stages:
+  - id: stage_0_basics
+    title: "Stage 0 — Snowflake Basics"
+    items:
+      - id: what_is_snowflake
+        title: "What is Snowflake?"
+        type: lesson
+        file: lessons/stage0/what_is_snowflake.html
+
+      - id: architecture
+        title: "Snowflake architecture"
+        type: lesson
+        file: lessons/stage0/architecture.html
+
+      - id: warehouses_credits
+        title: "Warehouses and credits"
+        type: lesson
+        file: lessons/stage0/warehouses_credits.html
+
+  - id: stage_1_working
+    title: "Stage 1 — Working in Snowflake"
+    items:
+      - id: roles_rbac
+        title: "Databases, schemas and roles"
+        type: lesson
+        file: lessons/stage1/roles_rbac.html
+
+      - id: loading_data
+        title: "Loading data: stages and COPY INTO"
+        type: lesson
+        file: lessons/stage1/loading_data.html
+
+      - id: time_travel_clone
+        title: "Time Travel and zero-copy clone"
+        type: lesson
+        file: lessons/stage1/time_travel_clone.html
