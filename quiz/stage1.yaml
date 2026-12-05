@@ -1,0 +1,85 @@
+topic: stage1
+questions:
+  - id: stage1_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "A Small warehouse uses 2 credits per hour. How many credits per hour does a Large warehouse use?"
+    options:
+      a: "4"
+      b: "6"
+      c: "8"
+      d: "16"
+    answer: c
+    explanation: |
+      Each size up doubles the credits per hour. X-Small is 1, Small is 2, Medium is 4 and Large is 8.
+    related_item: warehouses_credits
+
+  - id: stage1_02
+    difficulty: easy
+    type: multiple_choice
+    prompt: "A warehouse resumes, runs one query for 5 seconds, and suspends. How much running time is billed?"
+    options:
+      a: "5 seconds"
+      b: "60 seconds, the minimum for each resume"
+      c: "One full hour"
+      d: "Nothing, because the query was short"
+    answer: b
+    explanation: |
+      Billing is per second, with a 60 second minimum each time the warehouse starts or resumes. A 5 second query is billed as 60 seconds.
+    related_item: warehouses_credits
+
+  - id: stage1_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A resource monitor is created with a quota of 10 credits, but it is not attached to any warehouse. What does it do?"
+    options:
+      a: "It suspends every warehouse in the account at 10 credits"
+      b: "It stops any query that uses more than 10 credits"
+      c: "Nothing. A monitor only counts credits for the warehouses or account it is attached to"
+      d: "It deletes the warehouses at 10 credits"
+    answer: c
+    explanation: |
+      A resource monitor watches only what it is assigned to. Attach it with `ALTER WAREHOUSE ... SET RESOURCE_MONITOR = ...`. At the suspend threshold it suspends the attached warehouses.
+    related_item: warehouses_credits
+
+  - id: stage1_04
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A multi-cluster warehouse has a minimum of 1 and a maximum of 3 clusters. Which scaling policy waits until there is enough work to keep a new cluster busy before it starts one?"
+    options:
+      a: "STANDARD, which favours starting clusters to avoid queues"
+      b: "ECONOMY, which favours keeping running clusters busy"
+      c: "Both start clusters in the same way"
+      d: "Neither. Clusters start only when you run ALTER WAREHOUSE"
+    answer: b
+    explanation: |
+      `STANDARD` starts a cluster when a query queues or Snowflake expects the running clusters to run short. `ECONOMY` starts one only when there is enough work to keep it busy for about 6 minutes. That saves credits but queries may wait longer.
+    related_item: multi_cluster
+
+  - id: stage1_05
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A single query is slow. Which change is most likely to help?"
+    options:
+      a: "Raise MAX_CLUSTER_COUNT from 1 to 3"
+      b: "Switch the scaling policy to STANDARD"
+      c: "Raise the statement timeout"
+      d: "Use a bigger warehouse size, or fix the query"
+    answer: d
+    explanation: |
+      Extra clusters help many queries at the same time. They do not split one query. For one slow query, use a bigger size or add a filter so it scans less.
+    related_item: multi_cluster
+
+  - id: stage1_06
+    difficulty: hard
+    type: multiple_choice
+    prompt: "You want the slowest queries from the last few minutes, with no delay and no extra grants. Which source do you use?"
+    options:
+      a: "SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY"
+      b: "The INFORMATION_SCHEMA.QUERY_HISTORY table function"
+      c: "SHOW WAREHOUSES"
+      d: "SNOWFLAKE.ORGANIZATION_USAGE.ACCOUNTS"
+    answer: b
+    explanation: |
+      The table function covers the last 7 days and has no delay. The `ACCOUNT_USAGE` view keeps more history but lags by up to 45 minutes and needs extra grants.
+    related_item: query_history

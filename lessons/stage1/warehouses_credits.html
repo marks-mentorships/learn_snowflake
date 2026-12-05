@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Warehouses and credits</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Warehouses and credits</h1>
+<p>A virtual warehouse is the compute that runs your SQL. It is the part of Snowflake you pay for by the second, so most cost control starts here.</p>
+<h2>Size and credits</h2>
+<p>Each warehouse has a size. Each size up doubles the credits it uses per hour.</p>
+<table>
+<thead>
+<tr>
+<th>Size</th>
+<th>Credits per hour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>X-Small</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Small</td>
+<td>2</td>
+</tr>
+<tr>
+<td>Medium</td>
+<td>4</td>
+</tr>
+<tr>
+<td>Large</td>
+<td>8</td>
+</tr>
+<tr>
+<td>X-Large</td>
+<td>16</td>
+</tr>
+<tr>
+<td>2X-Large</td>
+<td>32</td>
+</tr>
+</tbody>
+</table>
+<p>The table is for standard first-generation warehouses. Bigger sizes keep doubling, up to 6X-Large at 512.</p>
+<p>A bigger warehouse has more compute, so a large query usually finishes sooner. A small query does not get faster just because the warehouse is bigger. You pay more for no gain.</p>
+<h2>How billing works</h2>
+<ul>
+<li>Billing is per second while the warehouse runs.</li>
+<li>Every time a warehouse starts or resumes, you pay for at least 60 seconds.</li>
+<li>A suspended warehouse bills nothing.</li>
+</ul>
+<p>An X-Small warehouse that runs for 10 minutes uses about 0.17 credits. A Small warehouse for the same 10 minutes uses about 0.33.</p>
+<h2>Auto-suspend and auto-resume</h2>
+<p>Two properties keep an idle warehouse from billing:</p>
+<ul>
+<li><code>AUTO_SUSPEND</code> is the number of idle seconds before the warehouse stops. The course uses 60.</li>
+<li><code>AUTO_RESUME = TRUE</code> starts the warehouse again when a query arrives.</li>
+</ul>
+<p>Do not set a very low value like 1 or 5 seconds. Each resume costs at least 60 seconds, and the warehouse cache is lost when it suspends.</p>
+<h2>Properties you set in SQL</h2>
+<p>Create the warehouse, then use <code>ALTER</code> to set the properties. The end state is the same every time you run the file:</p>
+<pre><code class="language-sql">CREATE WAREHOUSE IF NOT EXISTS LEARN_WH_LOAD
+  WAREHOUSE_SIZE = SMALL
+  AUTO_SUSPEND = 60
+  AUTO_RESUME = TRUE
+  INITIALLY_SUSPENDED = TRUE;
+
+ALTER WAREHOUSE LEARN_WH_LOAD SET WAREHOUSE_SIZE = SMALL;
+</code></pre>
+<p><code>INITIALLY_SUSPENDED = TRUE</code> means a new warehouse does not start billing until the first query. Avoid <code>CREATE OR REPLACE WAREHOUSE</code>. It drops every property you set before.</p>
+<p>You can resize a warehouse at any time, even while it runs. A running query keeps its old resources. New and queued queries use the new size.</p>
+<h2>Guardrails</h2>
+<p>Two settings stop a bad day from becoming an expensive one.</p>
+<p><strong>Resource monitors.</strong> A resource monitor sets a credit quota. At a percentage of the quota it can notify you, and at a higher one it can suspend every warehouse attached to it. A monitor does nothing until you attach it:</p>
+<pre><code class="language-sql">ALTER WAREHOUSE LEARN_WH_LOAD SET RESOURCE_MONITOR = LEARN_MONITOR;
+</code></pre>
+<p>A query that is already running can finish after a plain suspend. A monitor counts credits from the warehouse and from the cloud services that support it. A warehouse-level monitor cannot stop cloud services costs.</p>
+<p><strong>Statement timeout.</strong> <code>STATEMENT_TIMEOUT_IN_SECONDS</code> stops any single statement that runs longer than the limit. The default is 172800 seconds, which is two days. A runaway query on a large warehouse can burn a lot of credits in that time. Set a lower limit on the warehouse:</p>
+<pre><code class="language-sql">ALTER WAREHOUSE LEARN_WH_LOAD SET STATEMENT_TIMEOUT_IN_SECONDS = 600;
+</code></pre>
+<p>The timeout counts all of the statement&rsquo;s time, including queueing.</p>
+<p>Read it back with:</p>
+<pre><code class="language-sql">SHOW PARAMETERS LIKE 'STATEMENT_TIMEOUT_IN_SECONDS' IN WAREHOUSE LEARN_WH_LOAD;
+</code></pre>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Sizing up to fix a slow query.</strong> A bigger warehouse hides a missing filter. It does not remove it.</li>
+<li><strong>A long auto-suspend.</strong> A warehouse that waits 10 minutes before suspending bills for those 10 minutes after every burst of work.</li>
+<li><strong>A monitor that is not attached.</strong> It watches nothing.</li>
+<li><strong>Leaving the timeout at the default.</strong> One bad query can run for two days.</li>
+</ul>
+<h2>Walkthrough</h2>
+<p>You will build <code>LEARN_WH_LOAD</code> in two exercises.</p>
+<ol>
+<li>Open <code>exercises/stage1/warehouse_sizing.sql</code>. Create the warehouse and set size, auto-suspend and auto-resume. Press <code>v</code>.</li>
+<li>After the next lesson, open <code>exercises/stage1/cost_guardrails.sql</code>. Attach <code>LEARN_MONITOR</code> and set the timeout. Press <code>v</code>.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

@@ -107,3 +107,117 @@ stages:
             - type: workspace_file_exists
               workspace: LEARN_SNOWFLAKE.WORK.COURSE_WS
               path: hello.sql
+
+  - id: stage_1_compute_cost
+    title: "Stage 1 — Compute and cost"
+    items:
+      - id: warehouses_credits
+        title: "Warehouses and credits"
+        type: lesson
+        file: lessons/stage1/warehouses_credits.html
+
+      - id: warehouse_sizing
+        title: "Size a warehouse"
+        type: exercise
+        lesson:   lessons/stage1/warehouses_credits.html
+        exercise: exercises/stage1/warehouse_sizing.sql
+        original: originals/stage1/warehouse_sizing.sql
+        hints:    hints/stage1/warehouse_sizing.md
+        quiz:     quiz/stage1.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_property
+              show: WAREHOUSES
+              name: LEARN_WH_LOAD
+              column: size
+              expected: Small
+            - type: object_property
+              show: WAREHOUSES
+              name: LEARN_WH_LOAD
+              column: auto_suspend
+              expected: "60"
+            - type: object_property
+              show: WAREHOUSES
+              name: LEARN_WH_LOAD
+              column: auto_resume
+              expected: "true"
+
+      - id: multi_cluster
+        title: "Multi-cluster warehouses"
+        type: lesson
+        file: lessons/stage1/multi_cluster.html
+
+      - id: multi_cluster_wh
+        title: "Make the warehouse multi-cluster"
+        type: exercise
+        lesson:   lessons/stage1/multi_cluster.html
+        exercise: exercises/stage1/multi_cluster_wh.sql
+        original: originals/stage1/multi_cluster_wh.sql
+        hints:    hints/stage1/multi_cluster_wh.md
+        quiz:     quiz/stage1.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_property
+              show: WAREHOUSES
+              name: LEARN_WH_LOAD
+              column: min_cluster_count
+              expected: "1"
+            - type: object_property
+              show: WAREHOUSES
+              name: LEARN_WH_LOAD
+              column: max_cluster_count
+              expected: "3"
+            - type: object_property
+              show: WAREHOUSES
+              name: LEARN_WH_LOAD
+              column: scaling_policy
+              expected: ECONOMY
+
+      - id: cost_guardrails
+        title: "Add cost guardrails"
+        type: exercise
+        lesson:   lessons/stage1/warehouses_credits.html
+        exercise: exercises/stage1/cost_guardrails.sql
+        original: originals/stage1/cost_guardrails.sql
+        hints:    hints/stage1/cost_guardrails.md
+        quiz:     quiz/stage1.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_property
+              show: WAREHOUSES
+              name: LEARN_WH_LOAD
+              column: resource_monitor
+              expected: LEARN_MONITOR
+            - type: query_value
+              name: LEARN_WH_LOAD STATEMENT_TIMEOUT_IN_SECONDS = 600
+              sql: >-
+                SHOW PARAMETERS LIKE 'STATEMENT_TIMEOUT_IN_SECONDS' IN WAREHOUSE LEARN_WH_LOAD;
+                SELECT "value" FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+              expected: "600"
+
+      - id: query_history
+        title: "Query history"
+        type: lesson
+        file: lessons/stage1/query_history.html
+
+      - id: query_history_top
+        title: "Find the slowest queries"
+        type: exercise
+        lesson:   lessons/stage1/query_history.html
+        exercise: exercises/stage1/query_history_top.sql
+        original: originals/stage1/query_history_top.sql
+        hints:    hints/stage1/query_history_top.md
+        quiz:     quiz/stage1.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: last_result
+              columns: [QUERY_ID, WAREHOUSE_NAME, TOTAL_ELAPSED_TIME]
+              min_rows: 1

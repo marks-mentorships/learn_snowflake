@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Multi-cluster warehouses</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Multi-cluster warehouses</h1>
+<p>A normal warehouse is one cluster of compute. If more queries arrive than that cluster can run, the extra queries wait in a queue.</p>
+<p>A multi-cluster warehouse can add more clusters of the same size. The new clusters run the queued queries at the same time.</p>
+<h2>Edition</h2>
+<p>Multi-cluster warehouses need Enterprise edition or higher. You chose the edition when you signed up, in the lesson &ldquo;Sign up and connect&rdquo;. The course asked for Enterprise.</p>
+<p>If the <code>ALTER WAREHOUSE</code> in the exercise fails with an error about multi-cluster warehouses or Enterprise edition, your account is on Standard. Check it in Snowsight. Open the account selector at the bottom left and choose View account details. The dialog shows the edition. Then go back to the sign-up lesson. Starting a new trial on Enterprise is the simplest fix, and <code>snowflake-learn catch-up</code> rebuilds your objects on the new account.</p>
+<h2>Two properties</h2>
+<p>A multi-cluster warehouse has a minimum and a maximum number of clusters.</p>
+<table>
+<thead>
+<tr>
+<th>Property</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MIN_CLUSTER_COUNT</code></td>
+<td>Clusters that run whenever the warehouse is running</td>
+</tr>
+<tr>
+<td><code>MAX_CLUSTER_COUNT</code></td>
+<td>The most clusters Snowflake may start</td>
+</tr>
+</tbody>
+</table>
+<p>When the minimum is lower than the maximum, the warehouse is in auto-scale mode. Snowflake starts and stops clusters as the load changes. When both are equal and above 1, it is in maximized mode. All clusters start together.</p>
+<p>Start small. A maximum of 2 or 3 and a minimum of 1 is a good first setting.</p>
+<h2>What it costs</h2>
+<p>Credits are the size multiplied by the number of clusters that run.</p>
+<p>A Medium warehouse (4 credits per hour) with a maximum of 3 clusters can use up to 12 credits per hour. If only one cluster runs for the hour, it uses 4.</p>
+<p>Auto-suspend works on the whole warehouse. It happens only when the minimum number of clusters is running and the warehouse has been idle. Auto-resume works when the whole warehouse is suspended.</p>
+<h2>Scaling policy</h2>
+<p>The scaling policy decides when Snowflake starts and stops extra clusters in auto-scale mode.</p>
+<table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Favours</th>
+<th>A new cluster starts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>STANDARD</code></td>
+<td>Avoiding queues</td>
+<td>When a query queues, or Snowflake expects the running clusters to run short of resources</td>
+</tr>
+<tr>
+<td><code>ECONOMY</code></td>
+<td>Keeping clusters busy</td>
+<td>Only when there is enough work to keep a new cluster busy for about 6 minutes</td>
+</tr>
+</tbody>
+</table>
+<p><code>STANDARD</code> is the default. It saves your users from waiting. <code>ECONOMY</code> saves credits, but queries may queue for longer. The course uses <code>ECONOMY</code>.</p>
+<h2>When not to use it</h2>
+<p>Multi-cluster warehouses help with many users or queries at once. They do not make one slow query faster. For a slow query, use a bigger size or fix the query.</p>
+<h2>Set it in SQL</h2>
+<pre><code class="language-sql">ALTER WAREHOUSE LEARN_WH_LOAD SET
+  MIN_CLUSTER_COUNT = 1
+  MAX_CLUSTER_COUNT = 3
+  SCALING_POLICY = ECONOMY;
+</code></pre>
+<p>Check it with <code>SHOW WAREHOUSES LIKE 'LEARN_WH_LOAD';</code>. The columns <code>min_cluster_count</code>, <code>max_cluster_count</code> and <code>scaling_policy</code> hold the values.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Expecting a faster single query.</strong> More clusters do not split one query.</li>
+<li><strong>A minimum above 1.</strong> Those clusters run whenever the warehouse runs, so they cost credits even when idle.</li>
+<li><strong>Forgetting the size.</strong> Each extra cluster is the same size as the warehouse.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage1/multi_cluster_wh.sql</code>.</li>
+<li>Write one <code>ALTER WAREHOUSE</code> statement under the TODO.</li>
+<li>Press <code>v</code> to verify.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

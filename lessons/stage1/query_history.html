@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Query history</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Query history</h1>
+<p>Every statement you run is recorded. Query history tells you what ran, on which warehouse, and how long it took. It is the first place to look when something is slow or expensive.</p>
+<h2>Where to find it</h2>
+<p>You can see query history in Snowsight, under Monitoring and then Query History. You can also read it with SQL. There are two sources.</p>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Delay</th>
+<th>History</th>
+<th>Needs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INFORMATION_SCHEMA.QUERY_HISTORY</code> table function</td>
+<td>None</td>
+<td>7 days</td>
+<td>A database to read from</td>
+</tr>
+<tr>
+<td><code>SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY</code> view</td>
+<td>Up to 45 minutes</td>
+<td>1 year</td>
+<td>Extra grants on the <code>SNOWFLAKE</code> database</td>
+</tr>
+</tbody>
+</table>
+<p>The course uses the table function. You see your own work at once, and you need no extra grants.</p>
+<h2>The table function</h2>
+<p><code>QUERY_HISTORY</code> returns the most recent queries. You call it inside <code>TABLE(...)</code>:</p>
+<pre><code class="language-sql">SELECT query_id, warehouse_name, total_elapsed_time
+FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.QUERY_HISTORY(RESULT_LIMIT =&gt; 1000))
+ORDER BY total_elapsed_time DESC
+LIMIT 10;
+</code></pre>
+<p>Useful arguments:</p>
+<ul>
+<li><code>RESULT_LIMIT</code> is how many queries to read. The default is 100.</li>
+<li><code>END_TIME_RANGE_START</code> and <code>END_TIME_RANGE_END</code> set a time window. It must be inside the last 7 days.</li>
+</ul>
+<p>The function shows queries your current role is allowed to see. Run as <code>ACCOUNTADMIN</code> to see everything on the account.</p>
+<h2>Useful columns</h2>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>QUERY_ID</code></td>
+<td>The statement&rsquo;s unique id</td>
+</tr>
+<tr>
+<td><code>QUERY_TEXT</code></td>
+<td>The SQL</td>
+</tr>
+<tr>
+<td><code>WAREHOUSE_NAME</code></td>
+<td>The warehouse it ran on, or NULL if it used none</td>
+</tr>
+<tr>
+<td><code>WAREHOUSE_SIZE</code></td>
+<td>The size at that time</td>
+</tr>
+<tr>
+<td><code>EXECUTION_STATUS</code></td>
+<td><code>SUCCESS</code>, <code>FAILED_WITH_ERROR</code>, <code>RUNNING</code> and others</td>
+</tr>
+<tr>
+<td><code>TOTAL_ELAPSED_TIME</code></td>
+<td>Time from start to finish, in milliseconds</td>
+</tr>
+<tr>
+<td><code>BYTES_SCANNED</code></td>
+<td>How much data it read</td>
+</tr>
+</tbody>
+</table>
+<p><code>TOTAL_ELAPSED_TIME</code> is in milliseconds. Divide by 1000 for seconds.</p>
+<h2>Reading the result</h2>
+<ul>
+<li>A query with a high <code>TOTAL_ELAPSED_TIME</code> and a high <code>BYTES_SCANNED</code> probably scans too much. Add a filter.</li>
+<li>A high elapsed time with a low scan can mean queueing, or a slow resume of a suspended warehouse.</li>
+<li>Statements that ran with no warehouse, like <code>CREATE</code> and <code>ALTER</code>, have a NULL <code>WAREHOUSE_NAME</code>. Filter them out when you look for slow queries.</li>
+</ul>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Reading ACCOUNT_USAGE right after you run something.</strong> It can be 45 minutes behind. The view will look empty.</li>
+<li><strong>Calling the function without a warehouse.</strong> A table function needs a running warehouse. Run <code>USE WAREHOUSE LEARN_WH;</code> first.</li>
+<li><strong>Forgetting the unit.</strong> The time is in milliseconds, not seconds.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage1/query_history_top.sql</code>.</li>
+<li>Write one <code>SELECT</code> that returns the 10 slowest queries with their id, warehouse and elapsed time. It must be the last statement in the file.</li>
+<li>Press <code>v</code> to verify.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>
