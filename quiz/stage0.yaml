@@ -1,0 +1,57 @@
+topic: stage0
+questions:
+  - id: stage0_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "A warehouse is suspended and nobody is running queries. What do you pay for?"
+    options:
+      a: "Compute credits, because the warehouse still exists"
+      b: "Storage only. A suspended warehouse uses no credits"
+      c: "Nothing at all. Storage is free in Snowflake"
+      d: "Cloud services at the full compute rate"
+    answer: b
+    explanation: |
+      Storage and compute are billed separately. Compute bills per second while a warehouse runs. A suspended warehouse bills nothing, but the stored data still costs a little each month. That is why `AUTO_SUSPEND = 60` matters.
+    related_item: architecture
+
+  - id: stage0_02
+    difficulty: easy
+    type: multiple_choice
+    prompt: "Why does a filter such as `WHERE order_date = '2026-01-01'` make a query cheaper in Snowflake?"
+    options:
+      a: "Snowflake builds an index on every date column"
+      b: "Snowflake stores the min and max of each column per micro-partition and skips partitions that cannot match"
+      c: "The filter moves the query to a smaller warehouse"
+      d: "The result cache stores every date"
+    answer: b
+    explanation: |
+      Tables are split into micro-partitions. Snowflake keeps the minimum and maximum value of each column for every partition. A filter lets it skip the partitions whose range cannot match. This is called pruning.
+    related_item: architecture
+
+  - id: stage0_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You sign up for a trial and want to use masking policies and multi-cluster warehouses later. What do you choose at sign-up?"
+    options:
+      a: "Standard edition. You can upgrade it to Enterprise in settings"
+      b: "Enterprise edition. The edition cannot be changed on a trial"
+      c: "Any edition. All editions have these features"
+      d: "Business Critical, because Enterprise has no masking policies"
+    answer: b
+    explanation: |
+      The cloud, the region and the edition are chosen at sign-up and cannot be changed on a trial. Masking policies, row access policies and multi-cluster warehouses need Enterprise edition or higher. The course uses Enterprise on AWS.
+    related_item: sign_up
+
+  - id: stage0_04
+    difficulty: medium
+    type: multiple_choice
+    prompt: "What is the path of a file called `hello.sql` in the shared workspace `LEARN_SNOWFLAKE.WORK.COURSE_WS`?"
+    options:
+      a: "file://LEARN_SNOWFLAKE/WORK/COURSE_WS/hello.sql"
+      b: "@LEARN_SNOWFLAKE.WORK.COURSE_WS/hello.sql"
+      c: "snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/hello.sql"
+      d: "snow://LEARN_SNOWFLAKE.WORK/COURSE_WS/head/hello.sql"
+    answer: c
+    explanation: |
+      Files in a shared workspace are addressed as `snow://workspace/<database>.<schema>.<workspace>/versions/head/<path>`. You can `PUT` and `LIST` files at that path with SQL.
+    related_item: workspaces

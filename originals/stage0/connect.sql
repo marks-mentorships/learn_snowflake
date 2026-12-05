@@ -1,0 +1,18 @@
+-- Exercise: connect to your Snowflake account
+--
+-- Goal: prove the course can reach your account, and see who you are.
+--
+-- Before you start, finish the steps in the lesson "Sign up and connect":
+--   1. ~/.snowflake/connections.toml has a [learn] block.
+--   2. snow connection test -c learn works.
+--
+-- Task: write one SELECT that returns exactly one row with three columns.
+-- Give the columns these names (aliases):
+--   CURRENT_USER       the user you log in as
+--   CURRENT_ROLE       the role you are using
+--   CURRENT_WAREHOUSE  the warehouse you are using
+--
+-- Check it: press v in snowflake-learn.
+-- Run it yourself: snow sql -c learn -f exercises/stage0/connect.sql
+
+-- TODO: write the SELECT here

@@ -1,8 +1,12 @@
-# curriculum.yaml — Snowflake course (lessons only for now).
+# curriculum.yaml: Snowflake course.
+#
+# Stage 0 teaches what Snowflake is, signs the learner up and connects, builds the
+# course objects, and creates the shared course workspace. Exercises are SQL files
+# checked against the learner's own trial account (verifier: snowflake).
 
 stages:
-  - id: stage_0_basics
-    title: "Stage 0 — Snowflake Basics"
+  - id: stage_0_orientation
+    title: "Stage 0 — Orientation"
     items:
       - id: what_is_snowflake
         title: "What is Snowflake?"
@@ -14,25 +18,92 @@ stages:
         type: lesson
         file: lessons/stage0/architecture.html
 
-      - id: warehouses_credits
-        title: "Warehouses and credits"
+      - id: sign_up
+        title: "Sign up and connect"
         type: lesson
-        file: lessons/stage0/warehouses_credits.html
+        file: lessons/stage0/sign_up.html
 
-  - id: stage_1_working
-    title: "Stage 1 — Working in Snowflake"
-    items:
-      - id: roles_rbac
-        title: "Databases, schemas and roles"
-        type: lesson
-        file: lessons/stage1/roles_rbac.html
+      - id: connect
+        title: "Connect to your account"
+        type: exercise
+        lesson:   lessons/stage0/sign_up.html
+        exercise: exercises/stage0/connect.sql
+        original: originals/stage0/connect.sql
+        hints:    hints/stage0/connect.md
+        quiz:     quiz/stage0.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: connection_ok
+            - type: run_file
+            - type: last_result
+              columns: [CURRENT_USER, CURRENT_ROLE, CURRENT_WAREHOUSE]
+              min_rows: 1
 
-      - id: loading_data
-        title: "Loading data: stages and COPY INTO"
-        type: lesson
-        file: lessons/stage1/loading_data.html
+      - id: course_setup
+        title: "Create the course objects"
+        type: exercise
+        lesson:   lessons/stage0/architecture.html
+        exercise: exercises/stage0/course_setup.sql
+        original: originals/stage0/course_setup.sql
+        hints:    hints/stage0/course_setup.md
+        quiz:     quiz/stage0.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_property
+              show: WAREHOUSES
+              name: LEARN_WH
+              column: size
+              expected: X-Small
+            - type: object_property
+              show: WAREHOUSES
+              name: LEARN_WH
+              column: auto_suspend
+              expected: "60"
+            - type: object_property
+              show: WAREHOUSES
+              name: LEARN_WH
+              column: resource_monitor
+              expected: LEARN_MONITOR
+            - type: object_exists
+              show: DATABASES
+              name: LEARN_SNOWFLAKE
+            - type: object_exists
+              show: SCHEMAS
+              name: WORK
+              in: DATABASE LEARN_SNOWFLAKE
+            - type: object_exists
+              show: ROLES
+              name: LEARN_ROLE
+            - type: object_property
+              show: RESOURCE MONITORS
+              name: LEARN_MONITOR
+              column: credit_quota
+              expected: "10.00"
 
-      - id: time_travel_clone
-        title: "Time Travel and zero-copy clone"
+      - id: workspaces
+        title: "Workspaces"
         type: lesson
-        file: lessons/stage1/time_travel_clone.html
+        file: lessons/stage0/workspaces.html
+
+      - id: course_workspace
+        title: "Create the course workspace"
+        type: exercise
+        lesson:   lessons/stage0/workspaces.html
+        exercise: exercises/stage0/course_workspace.sql
+        original: originals/stage0/course_workspace.sql
+        hints:    hints/stage0/course_workspace.md
+        quiz:     quiz/stage0.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: WORKSPACES
+              name: COURSE_WS
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: workspace_file_exists
+              workspace: LEARN_SNOWFLAKE.WORK.COURSE_WS
+              path: hello.sql

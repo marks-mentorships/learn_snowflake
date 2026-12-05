@@ -75,11 +75,11 @@ def load_topics_for_items(items: list) -> list[Topic]:
             seen.add(key)
             topic = load_topic(key)
         else:
-            key = item.id
-            if key in seen or not getattr(item, "quiz_file", ""):
+            quiz_file = getattr(item, "quiz_file", "")
+            if not quiz_file or quiz_file in seen:
                 continue
-            seen.add(key)
-            topic = _load_topic_at(ROOT / item.quiz_file, key)
+            seen.add(quiz_file)
+            topic = _load_topic_at(ROOT / quiz_file, item.id)
         if topic:
             topics.append(topic)
     return topics

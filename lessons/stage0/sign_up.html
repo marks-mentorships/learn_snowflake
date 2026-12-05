@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Sign up and connect</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Sign up and connect</h1>
+<p>You need your own Snowflake account to do this course. A free trial is enough. This lesson covers the sign-up choices, and then how to connect to the account from your machine.</p>
+<h2>The free trial</h2>
+<ul>
+<li>The trial lasts 30 days or until you spend $400 of credits, whichever comes first.</li>
+<li>You choose the cloud, the region and the edition at sign-up. You cannot change them later.</li>
+<li>Choose <strong>Enterprise</strong> edition. Masking policies, row access policies and multi-cluster warehouses need it.</li>
+<li>Choose <strong>AWS</strong> as the cloud. The course is written and tested on AWS. Pick the region closest to you.</li>
+</ul>
+<h2>What needs a credit card</h2>
+<p>Most of the course works without a card. Two limits matter:</p>
+<ul>
+<li>AI features on a trial need a credit card on file. Stage 13 (Cortex AI) uses them. Add a card before you reach Stage 13.</li>
+<li>External network access and hybrid tables are capped at 10 credits a day until you add payment. The course does not use them.</li>
+<li>Openflow is not available on trial accounts. The course skips it.</li>
+</ul>
+<p>Adding a card does not charge it by itself. Your trial credits are used first.</p>
+<h2>If the trial ends</h2>
+<p>Your trial can end before you finish the course. When it does, sign up for a new trial with a different email address. Then rebuild your work with one command from the course folder:</p>
+<pre><code class="language-bash">uv run snowflake-learn catch-up 3
+</code></pre>
+<p>Replace <code>3</code> with the stage you had finished. The command rebuilds every object the course expects up to that stage. It is safe to run twice.</p>
+<p>Your progress file stays on your machine, so you continue from where you were.</p>
+<h2>Connect from your machine</h2>
+<p>The course checks your work by connecting to your account. It reads one file on your machine: <code>~/.snowflake/connections.toml</code>. Both the Python connector (<code>snowflake-connector-python</code>) and the <code>snow</code> command line tool read this same file.</p>
+<h3>Step 1: find your account identifier</h3>
+<p>In Snowsight, open the account menu at the bottom left, then choose <strong>Account details</strong>. Copy the account identifier. It looks like <code>myorg-myaccount</code>.</p>
+<h3>Step 2: write the connection file</h3>
+<p>Create <code>~/.snowflake/connections.toml</code> with a block named <code>learn</code>:</p>
+<pre><code class="language-toml">[learn]
+account = &quot;myorg-myaccount&quot;
+user = &quot;YOUR_USER_NAME&quot;
+password = &quot;YOUR_PASSWORD&quot;
+authenticator = &quot;username_password_mfa&quot;
+warehouse = &quot;COMPUTE_WH&quot;
+</code></pre>
+<p>Then make the file private:</p>
+<pre><code class="language-bash">chmod 600 ~/.snowflake/connections.toml
+</code></pre>
+<p>This file lives in your home folder. Never copy it into the course folder and never commit it.</p>
+<h3>Step 3: allow MFA token caching</h3>
+<p>Trial accounts require multi-factor authentication (MFA). Each new connection would ask you to approve a push on your phone. Token caching asks once, then reuses the approval for up to four hours.</p>
+<p>In a Snowsight worksheet, run this once as <code>ACCOUNTADMIN</code>:</p>
+<pre><code class="language-sql">ALTER ACCOUNT SET ALLOW_CLIENT_MFA_CACHING = TRUE;
+</code></pre>
+<p>The setting <code>authenticator = "username_password_mfa"</code> in your file turns caching on for the client. In connector version 5 and later, <code>client_store_temporary_credential</code> is already <code>True</code> by default.</p>
+<h3>Step 4: test it</h3>
+<p>Install the <code>snow</code> command line tool once:</p>
+<pre><code class="language-bash">uv tool install snowflake-cli
+</code></pre>
+<p>Then test the connection:</p>
+<pre><code class="language-bash">snow connection test -c learn
+</code></pre>
+<p>Approve the push on your phone when it arrives. The next connection in the next four hours does not ask again.</p>
+<p>From Python the same block works like this:</p>
+<pre><code class="language-python">import snowflake.connector
+
+with snowflake.connector.connect(connection_name=&quot;learn&quot;) as conn:
+    print(conn.cursor().execute(&quot;SELECT CURRENT_USER()&quot;).fetchone())
+</code></pre>
+<p>To use a different connection name, set <code>SNOWFLAKE_CONNECTION=othername</code> before you run <code>snowflake-learn</code>. The default is <code>learn</code>.</p>
+<h3>Why not a programmatic access token?</h3>
+<p>A programmatic access token (PAT) replaces the password and needs no phone approval. For a human user, Snowflake only accepts a PAT when the user is covered by a network policy. That means you would first lock the account to your IP address. A home or office IP address changes. MFA with token caching works on a fresh trial with one setting, so the course uses it.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Account name with a dot or the wrong format.</strong> Use <code>orgname-accountname</code>, not the full URL.</li>
+<li><strong>A missing <code>authenticator</code> line.</strong> Without it, the connector sends a plain password and MFA rejects it.</li>
+<li><strong>Caching never turns on.</strong> The <code>ALTER ACCOUNT</code> statement needs <code>ACCOUNTADMIN</code>. Check the role in Snowsight.</li>
+<li><strong>No push arrives.</strong> The connector asks for a push approval by default. Enroll Duo Mobile as your MFA method in Snowsight. A passkey or an authenticator app code cannot answer a push.</li>
+<li><strong>A file that anyone can read.</strong> <code>snow</code> warns when <code>connections.toml</code> is too open. Run <code>chmod 600</code>.</li>
+<li><strong>Putting the password in the course folder.</strong> Keep secrets in <code>~/.snowflake/</code> only.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Sign up for a trial. Choose Enterprise and AWS.</li>
+<li>Write <code>~/.snowflake/connections.toml</code> with the <code>[learn]</code> block.</li>
+<li>Run the <code>ALTER ACCOUNT</code> statement as <code>ACCOUNTADMIN</code>.</li>
+<li>Run <code>snow connection test -c learn</code> and approve the push.</li>
+<li>Open <code>exercises/stage0/connect.sql</code> and press <code>v</code> to check it.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

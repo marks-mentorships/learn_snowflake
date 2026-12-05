@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Workspaces</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Workspaces</h1>
+<p>Workspaces is the SQL editor in Snowsight. It replaced Legacy Worksheets. Snowflake began removing worksheets on June 22, 2026 and migrated them automatically.</p>
+<p>A workspace holds files, not just one query. It can hold SQL, Python, notebooks (<code>.ipynb</code>), dbt projects, Streamlit apps and dashboards (<code>.dash</code>).</p>
+<h2>Three kinds of workspace</h2>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Where it lives</th>
+<th>Who can see it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Private</td>
+<td>Your personal database</td>
+<td>Only you</td>
+</tr>
+<tr>
+<td>Git-synced</td>
+<td>Private, synced to a branch in a Git repository</td>
+<td>Only you. It cannot be shared</td>
+</tr>
+<tr>
+<td>Shared</td>
+<td>A schema-level object</td>
+<td>Roles that you grant <code>READ</code> or <code>WRITE</code> on it</td>
+</tr>
+</tbody>
+</table>
+<p>A shared workspace is a real Snowflake object. You create it and list it with SQL:</p>
+<pre><code class="language-sql">CREATE WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS;
+
+SHOW WORKSPACES IN SCHEMA LEARN_SNOWFLAKE.WORK;
+</code></pre>
+<p>The course uses one shared workspace, <code>LEARN_SNOWFLAKE.WORK.COURSE_WS</code>. Later stages put SQL, Python and notebook files in it. The checker reads this workspace, not your local folder.</p>
+<h2>Files have <code>snow://</code> paths</h2>
+<p>Every file in a shared workspace has a path:</p>
+<pre><code>snow://workspace/&lt;database&gt;.&lt;schema&gt;.&lt;workspace&gt;/versions/head/&lt;path&gt;
+</code></pre>
+<p>For the course workspace, a file called <code>hello.sql</code> is here:</p>
+<pre><code>snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/hello.sql
+</code></pre>
+<p>You can upload and list files at that path with SQL. Run <code>PUT</code> from the course folder, because the local path is relative:</p>
+<pre><code class="language-sql">PUT file://exercises/stage0/hello.sql
+  'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/'
+  AUTO_COMPRESS = FALSE OVERWRITE = TRUE;
+
+LIST 'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/';
+</code></pre>
+<p><code>AUTO_COMPRESS = FALSE</code> keeps the file as plain <code>.sql</code>. <code>OVERWRITE = TRUE</code> lets you upload the same file again after an edit.</p>
+<h2>Local files or Snowsight</h2>
+<p>You can edit in either place:</p>
+<ul>
+<li>Edit the file on your machine, then run <code>PUT</code> to push it.</li>
+<li>Edit in Snowsight, in the Workspaces editor.</li>
+</ul>
+<p>The course keeps your local file as the starting copy. <code>reset</code> restores the local copy only. It does not change what is already in the workspace.</p>
+<h2>Git workspaces</h2>
+<p>A Git-synced workspace connects to a branch of a Git repository. You pull and push from Snowsight. Stage 14 covers this. For now, remember that a Git workspace is private, so you cannot grant it to a role.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Wrong path form.</strong> The path starts with <code>snow://workspace/</code>, names the workspace as <code>&lt;database&gt;.&lt;schema&gt;.&lt;workspace&gt;</code>, and then continues with <code>/versions/head/</code>. Copy it from the example.</li>
+<li><strong>Running <code>PUT</code> from another folder.</strong> <code>file://exercises/...</code> is relative to where you run it. The checker runs from the course folder. Do the same.</li>
+<li><strong>Missing files for teammates.</strong> In a shared workspace, files uploaded by one user must be published before other users see them. The course workspace is only yours, so you do not need this yet.</li>
+<li><strong>Looking for Legacy Worksheets.</strong> They are gone. Use Workspaces.</li>
+<li><strong>Granting a Git workspace.</strong> You cannot. Use a shared workspace for anything others must read.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>
+<p>Open <code>exercises/stage0/hello.sql</code> and write a short <code>SELECT</code>. For example:</p>
+<p><code>sql
+SELECT 'hello from the course workspace' AS message;</code></p>
+</li>
+<li>
+<p>Open <code>exercises/stage0/course_workspace.sql</code>.</p>
+</li>
+<li>Create the workspace, then upload <code>hello.sql</code> into it.</li>
+<li>Press <code>v</code> to verify. The checker lists the workspace and looks for <code>hello.sql</code>.</li>
+<li>In Snowsight, open Workspaces, find <code>COURSE_WS</code> and see your file.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

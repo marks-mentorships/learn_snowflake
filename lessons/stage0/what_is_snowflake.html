@@ -1,41 +1,55 @@
 <!DOCTYPE html>
 <html>
-
 <head>
-  <meta charset="utf-8">
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 860px; margin: 48px auto; padding: 0 24px; color: #1a1a1a; line-height: 1.6; }
-    h1, h2, h3 { margin-top: 2em; }
-    code { background: #f0f0f0; padding: 2px 6px; border-radius: 4px; font-size: 0.9em; }
-    pre { background: #f0f0f0; padding: 16px; border-radius: 6px; overflow-x: auto; }
-    pre code { background: none; padding: 0; }
-    blockquote { border-left: 4px solid #ccc; margin: 0; padding: 4px 16px; color: #555; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { border: 1px solid #ddd; padding: 8px 12px; text-align: left; }
-    th { background: #f0f0f0; }
-  </style>
+<meta charset="utf-8">
+<title>What is Snowflake?</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
 </head>
-
 <body>
 <h1>What is Snowflake?</h1>
-<p><strong>Snowflake</strong> is a cloud data warehouse sold as a service. You do not install it, patch it or size disks. You create an account on AWS, Azure or GCP, write SQL, and pay for storage and compute separately.</p>
+<p>Snowflake is a cloud data warehouse sold as a service. You do not install it. You do not patch it or size disks. You open an account on AWS, Azure or GCP, write SQL, and pay for storage and compute separately.</p>
+<p>This course teaches Snowflake in the order a data team meets it: set up, pay attention to cost, lock down access, load data, write SQL, protect data, build pipelines, connect dbt, and add AI.</p>
 <h2>Why teams pick it</h2>
 <ul>
-<li><strong>Separate storage and compute.</strong> Many teams query the same data at once without slowing each other down.</li>
-<li><strong>Pay per second.</strong> Compute stops when nobody is querying.</li>
-<li><strong>Semi-structured data.</strong> JSON, Parquet and Avro load into a <code>VARIANT</code> column and you query them with SQL.</li>
-<li><strong>Sharing.</strong> Share live tables with another account without copying files.</li>
+<li><strong>Storage and compute are separate.</strong> Many teams query the same data at the same time without slowing each other down.</li>
+<li><strong>You pay per second.</strong> Compute stops when nobody is querying.</li>
+<li><strong>Semi-structured data.</strong> JSON, Parquet and Avro load into a <code>VARIANT</code> column. You query them with plain SQL.</li>
+<li><strong>Sharing.</strong> You can share live tables with another account without copying files.</li>
+<li><strong>One place for many jobs.</strong> SQL, Python, dashboards, dbt projects and AI functions all run inside the same account.</li>
 </ul>
-<h2>Your first query</h2>
-<pre><code>use warehouse compute_wh;
-select current_account(), current_role(), current_warehouse();</code></pre>
-<p>Every Snowflake trial ships with the sample database <code>SNOWFLAKE_SAMPLE_DATA</code>. Try:</p>
-<pre><code>select c_mktsegment, count(*)
-from snowflake_sample_data.tpch_sf1.customer
-group by 1
-order by 2 desc;</code></pre>
+<h2>A minimal example</h2>
+<p>Every trial account comes with a sample database called <code>SNOWFLAKE_SAMPLE_DATA</code>. This query counts customers by market segment:</p>
+<pre><code class="language-sql">USE WAREHOUSE COMPUTE_WH;
+
+SELECT c_mktsegment, COUNT(*) AS customers
+FROM snowflake_sample_data.tpch_sf1.customer
+GROUP BY 1
+ORDER BY 2 DESC;
+</code></pre>
+<p><code>COMPUTE_WH</code> is the warehouse a new trial starts with. A warehouse is the compute that runs your query. The next lesson explains it.</p>
+<p>To see who and where you are, run:</p>
+<pre><code class="language-sql">SELECT CURRENT_ACCOUNT(), CURRENT_ROLE(), CURRENT_WAREHOUSE();
+</code></pre>
+<p>You will run a query like this from your own machine in the <code>connect</code> exercise.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Thinking Snowflake is a database server you own.</strong> You rent compute by the second. A warehouse you forget to suspend keeps billing.</li>
+<li><strong>Mixing up storage and compute costs.</strong> Storing a table costs a little. Running queries against it costs credits.</li>
+<li><strong>Expecting an index.</strong> Snowflake has no indexes on normal tables. It prunes data using metadata instead. The next lesson shows how.</li>
+<li><strong>Copying habits from Postgres or MySQL.</strong> Many tuning tricks from those systems do not apply here.</li>
+</ul>
+<h2>Walkthrough</h2>
+<p>You do not need an account yet. Read the next lesson, then sign up in the lesson after it.</p>
+<ol>
+<li>Read this page.</li>
+<li>Press <code>n</code> to move to the architecture lesson.</li>
+</ol>
 <link rel="stylesheet" href="../../../assets/ask.css">
 <script src="../../../assets/ask.js"></script>
 </body>
-
 </html>
