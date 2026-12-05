@@ -28,10 +28,13 @@ def test_reset_drops_course_objects(monkeypatch):
     result = runner.invoke(cli_main.app, ["reset", "--yes"])
     assert result.exit_code == 0, result.output
     drops = [s for s in conn.executed if s.startswith("DROP")]
-    assert len(drops) == 3
-    assert any(s.startswith("DROP DATABASE") and s.endswith("LEARN_SNOWFLAKE") for s in drops)
-    assert any(s.startswith("DROP WAREHOUSE") and s.endswith("LEARN_WH") for s in drops)
-    assert any(s.startswith("DROP WAREHOUSE") and s.endswith("LEARN_WH_LOAD") for s in drops)
+    assert drops == [
+        "DROP USER IF EXISTS LEARN_SVC",
+        "DROP ROLE IF EXISTS LEARN_READER",
+        "DROP DATABASE IF EXISTS LEARN_SNOWFLAKE",
+        "DROP WAREHOUSE IF EXISTS LEARN_WH",
+        "DROP WAREHOUSE IF EXISTS LEARN_WH_LOAD",
+    ]
     assert conn.closed
 
 
@@ -43,6 +46,7 @@ def test_reset_asks_confirmation_and_skips_drop_when_declined(monkeypatch):
     assert conn.executed == []
     assert "not dropped" in result.output.lower()
     assert "COURSE_WS" in result.output
+    assert "LEARN_SVC" in result.output and "LEARN_READER" in result.output
 
 
 def test_reset_restores_exercises_through_reset_exercise(monkeypatch):
@@ -79,8 +83,41 @@ def test_catch_up_runs_stage_file(monkeypatch):
     joined = "\n".join(conn.executed)
     assert "LEARN_WH_LOAD" in joined and "LEARN_MONITOR" in joined
     assert conn.executed[0] == "USE ROLE ACCOUNTADMIN"
-    assert conn.cwds == [str(ROOT)]
+    assert conn.cwds == [str(ROOT), str(ROOT)]
+    assert "Caught up to the end of stage 1." in result.output
     assert conn.closed
+
+
+def test_catch_up_runs_every_stage_and_continues_after_a_failure(monkeypatch):
+    conn = FakeConnection(errors={"CREATE ROLE IF NOT EXISTS LEARN_ROLE": RuntimeError("Insufficient privileges")})
+    _patch(monkeypatch, conn)
+    result = runner.invoke(cli_main.app, ["catch-up", "1"])
+    assert result.exit_code == 1
+    assert "stage 0" in result.output.lower() and "Insufficient privileges" in result.output
+    assert any("LEARN_WH_LOAD" in s for s in conn.executed), "stage 1 should still run after stage 0 failed"
+    assert conn.cwds == [str(ROOT), str(ROOT)]
+    assert "Caught up" not in result.output
+    assert "Traceback" not in result.output
+    assert conn.closed
+
+
+def test_catch_up_runs_stage_files_in_order(monkeypatch):
+    conn = FakeConnection()
+    _patch(monkeypatch, conn)
+    result = runner.invoke(cli_main.app, ["catch-up", "1"])
+    assert result.exit_code == 0, result.output
+    first_stage0 = next(i for i, s in enumerate(conn.executed) if "COURSE_WS COMMIT" in s)
+    first_stage1 = next(i for i, s in enumerate(conn.executed) if "CREATE WAREHOUSE IF NOT EXISTS LEARN_WH_LOAD" in s)
+    assert first_stage0 < first_stage1
+
+
+def test_catch_up_zero_runs_only_stage_zero(monkeypatch):
+    conn = FakeConnection()
+    _patch(monkeypatch, conn)
+    result = runner.invoke(cli_main.app, ["catch-up", "0"])
+    assert result.exit_code == 0, result.output
+    assert not any("LEARN_WH_LOAD" in s for s in conn.executed)
+    assert "Caught up to the end of stage 0." in result.output
 
 
 def test_catch_up_missing_stage_lists_available(monkeypatch):
@@ -88,6 +125,31 @@ def test_catch_up_missing_stage_lists_available(monkeypatch):
     result = runner.invoke(cli_main.app, ["catch-up", "9"])
     assert result.exit_code != 0
     assert "0" in result.output and "1" in result.output
+
+
+def test_catch_up_missing_stage_file_lists_available(monkeypatch, tmp_path):
+    catch_dir = tmp_path / "setup" / "catch_up"
+    catch_dir.mkdir(parents=True)
+    (catch_dir / "stage0.sql").write_text("SELECT 0;")
+    (catch_dir / "stage2.sql").write_text("SELECT 2;")
+    conn = FakeConnection()
+    _patch(monkeypatch, conn)
+    monkeypatch.setattr(cli_main, "ROOT", tmp_path)
+    result = runner.invoke(cli_main.app, ["catch-up", "2"])
+    assert result.exit_code == 1
+    assert "stage 1" in result.output.lower()
+    assert "0, 2" in result.output
+    assert conn.executed == [], "nothing may run when a stage file is missing"
+
+
+def test_catch_up_missing_stage_file_fails_before_connecting(monkeypatch, tmp_path):
+    (tmp_path / "setup" / "catch_up").mkdir(parents=True)
+    _patch(monkeypatch, fail=True)
+    monkeypatch.setattr(cli_main, "ROOT", tmp_path)
+    result = runner.invoke(cli_main.app, ["catch-up", "0"])
+    assert result.exit_code == 1
+    assert "connections.toml" not in result.output
+    assert "none" in result.output.lower()
 
 
 def test_catch_up_connection_failure_is_plain(monkeypatch):
@@ -104,22 +166,28 @@ def _statements(name):
     return [" ".join(s.split()) for s in body.split(";") if s.strip()]
 
 
-def test_stage1_includes_stage0():
+def test_stage1_holds_only_the_load_warehouse_delta():
+    stage0 = _statements("stage0")
     stage1 = _statements("stage1")
-    missing = [s for s in _statements("stage0") if s not in stage1]
-    assert not missing, missing
+    assert stage1[0] == "USE ROLE ACCOUNTADMIN"
+    shared = [s for s in stage1 if s in stage0 and s != "USE ROLE ACCOUNTADMIN"]
+    assert not shared, shared
+    assert [s.split(" ")[0] for s in stage1[1:]] == ["CREATE", "ALTER"]
+    assert all("LEARN_WH_LOAD" in s for s in stage1[1:])
+    assert not any("WORKSPACE" in s for s in stage1)
+    header = (ROOT / "setup/catch_up/stage1.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage0.sql" in header
 
 
 def test_catch_up_workspace_upload_has_live_version_and_commit():
     ws = "ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS"
-    for name in ("stage0", "stage1"):
-        stmts = _statements(name)
-        tail = stmts[-4:]
-        assert tail[0].startswith("CREATE WORKSPACE IF NOT EXISTS LEARN_SNOWFLAKE.WORK.COURSE_WS"), name
-        assert tail[1] == f"{ws} ADD LIVE VERSION FROM LAST", name
-        assert tail[2].startswith("PUT file://exercises/stage0/hello.sql"), name
-        assert tail[3] == f"{ws} COMMIT", name
-        assert sum("WORKSPACE" in s for s in stmts) == 3, name
+    stmts = _statements("stage0")
+    tail = stmts[-4:]
+    assert tail[0].startswith("CREATE WORKSPACE IF NOT EXISTS LEARN_SNOWFLAKE.WORK.COURSE_WS")
+    assert tail[1] == f"{ws} ADD LIVE VERSION FROM LAST"
+    assert tail[2].startswith("PUT file://exercises/stage0/hello.sql")
+    assert tail[3] == f"{ws} COMMIT"
+    assert sum("WORKSPACE" in s for s in stmts) == 3
 
 
 def test_catch_up_sql_is_idempotent():

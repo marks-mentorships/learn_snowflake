@@ -30,6 +30,7 @@ def test_rule_handler_keys():
     assert set(RULE_HANDLERS) == {
         "connection_ok", "run_file", "object_exists", "object_property",
         "query_value", "last_result", "workspace_file_exists",
+        "grant_exists", "describe_property", "stage_file_exists",
     }
 
 
@@ -244,7 +245,174 @@ def test_drop_course_objects():
     conn = FakeConnection()
     drop_course_objects(conn)
     assert conn.executed == [
+        "DROP USER IF EXISTS LEARN_SVC",
+        "DROP ROLE IF EXISTS LEARN_READER",
         "DROP DATABASE IF EXISTS LEARN_SNOWFLAKE",
         "DROP WAREHOUSE IF EXISTS LEARN_WH",
         "DROP WAREHOUSE IF EXISTS LEARN_WH_LOAD",
     ]
+
+
+def test_drop_course_objects_drops_service_user_and_reader_role():
+    conn = FakeConnection()
+    drop_course_objects(conn)
+    assert "DROP USER IF EXISTS LEARN_SVC" in conn.executed
+    assert "DROP ROLE IF EXISTS LEARN_READER" in conn.executed
+    assert conn.executed.index("DROP USER IF EXISTS LEARN_SVC") < conn.executed.index(
+        "DROP ROLE IF EXISTS LEARN_READER"
+    ) < conn.executed.index("DROP DATABASE IF EXISTS LEARN_SNOWFLAKE")
+
+
+GRANT_COLUMNS = ["created_on", "privilege", "granted_on", "name", "granted_to", "grantee_name", "grant_option"]
+FUTURE_COLUMNS = ["created_on", "privilege", "grant_on", "name", "grant_to", "grantee_name", "grant_option"]
+
+
+def test_grant_exists_matches_role_grant(tmp_path):
+    conn = FakeConnection({"SHOW GRANTS TO ROLE LEARN_ROLE": (GRANT_COLUMNS, [
+        ("t", "USAGE", "DATABASE", "LEARN_SNOWFLAKE", "ROLE", "LEARN_ROLE", "false"),
+        ("t", "USAGE", "SCHEMA", 'LEARN_SNOWFLAKE."RAW"', "ROLE", "LEARN_ROLE", "false"),
+        ("t", "USAGE", "ROLE", "LEARN_READER", "ROLE", "LEARN_ROLE", "false"),
+    ])})
+    rules = [
+        {"type": "grant_exists", "role": "LEARN_ROLE", "privilege": "usage", "on": "DATABASE", "name": "learn_snowflake"},
+        {"type": "grant_exists", "role": "LEARN_ROLE", "privilege": "USAGE", "on": "SCHEMA", "name": "RAW"},
+        {"type": "grant_exists", "role": "LEARN_ROLE", "privilege": "USAGE", "on": "ROLE", "name": "LEARN_READER"},
+    ]
+    result = run(tmp_path, rules, conn)
+    assert result.passed, [t.message for t in result.failed_tests]
+    assert conn.executed == ["SHOW GRANTS TO ROLE LEARN_ROLE"] * 3
+
+
+def test_grant_exists_name_match_is_whole_segment(tmp_path):
+    conn = FakeConnection({"SHOW GRANTS TO ROLE LEARN_ROLE": (GRANT_COLUMNS, [
+        ("t", "USAGE", "SCHEMA", "LEARN_SNOWFLAKE.MYRAW", "ROLE", "LEARN_ROLE", "false"),
+    ])})
+    rule = {"type": "grant_exists", "role": "LEARN_ROLE", "privilege": "USAGE", "on": "SCHEMA", "name": "RAW"}
+    assert not run(tmp_path, [rule], conn).passed
+
+
+def test_grant_exists_reads_future_grant_columns(tmp_path):
+    conn = FakeConnection({"SHOW FUTURE GRANTS IN SCHEMA LEARN_SNOWFLAKE.RAW": (FUTURE_COLUMNS, [
+        ("t", "SELECT", "TABLE", 'LEARN_SNOWFLAKE.RAW."<TABLE>"', "ROLE", "LEARN_READER", "false"),
+        ("t", "SELECT", "VIEW", "LEARN_SNOWFLAKE.RAW.<VIEW>", "ROLE", "LEARN_READER", "false"),
+        ("t", "INSERT", "TABLE", "LEARN_SNOWFLAKE.RAW.<TABLE>", "ROLE", "OTHER_ROLE", "false"),
+    ])})
+    ok = {"type": "grant_exists", "role": "LEARN_READER", "privilege": "SELECT", "on": "TABLE",
+          "future": True, "schema": "LEARN_SNOWFLAKE.RAW"}
+    view = {**ok, "on": "VIEW"}
+    result = run(tmp_path, [ok, view], conn)
+    assert result.passed, [t.message for t in result.failed_tests]
+    assert conn.executed == ["SHOW FUTURE GRANTS IN SCHEMA LEARN_SNOWFLAKE.RAW"] * 2
+
+    wrong_role = {**ok, "role": "OTHER_ROLE"}
+    wrong_schema = {**ok, "schema": "LEARN_SNOWFLAKE.WORK"}
+    for rule in (wrong_role, wrong_schema):
+        conn = FakeConnection({"SHOW FUTURE GRANTS IN SCHEMA": (FUTURE_COLUMNS, [
+            ("t", "SELECT", "TABLE", "LEARN_SNOWFLAKE.RAW.<TABLE>", "ROLE", "LEARN_READER", "false"),
+        ])})
+        assert not run(tmp_path, [rule], conn).passed
+
+
+def test_grant_exists_reports_missing_grant(tmp_path):
+    conn = FakeConnection({"SHOW GRANTS TO ROLE LEARN_READER": (GRANT_COLUMNS, [
+        ("t", "USAGE", "DATABASE", "LEARN_SNOWFLAKE", "ROLE", "LEARN_READER", "false"),
+    ])})
+    rule = {"type": "grant_exists", "role": "LEARN_READER", "privilege": "SELECT", "on": "TABLE", "name": "RAW_ORDERS"}
+    result = run(tmp_path, [rule], conn)
+    assert not result.passed
+    message = result.failed_tests[0].message
+    assert "LEARN_READER" in message and "SELECT" in message and "RAW_ORDERS" in message
+    assert "USAGE on DATABASE LEARN_SNOWFLAKE" in message
+
+    empty = FakeConnection({"SHOW GRANTS TO ROLE": (GRANT_COLUMNS, [])})
+    result = run(tmp_path, [rule], empty)
+    assert not result.passed
+    assert "no grants" in result.failed_tests[0].message
+
+
+def test_grant_exists_requires_its_fields(tmp_path):
+    result = run(tmp_path, [{"type": "grant_exists", "role": "LEARN_ROLE"}], FakeConnection())
+    assert not result.passed
+    assert "privilege" in result.tests[0].message
+    future_without_schema = {"type": "grant_exists", "role": "R", "privilege": "SELECT", "on": "TABLE", "future": True}
+    result = run(tmp_path, [future_without_schema], FakeConnection())
+    assert "schema" in result.tests[0].message
+
+
+DESC_USER = (["property", "value", "default", "description"], [
+    ("NAME", "LEARN_SVC", "null", "Name"),
+    ("TYPE", "SERVICE", "null", "Type"),
+    ("DEFAULT_ROLE", "LEARN_READER", "null", "Default role"),
+    ("RSA_PUBLIC_KEY_FP", "SHA256:abc123", "null", "Fingerprint"),
+    ("RSA_PUBLIC_KEY_2_FP", "null", "null", "Fingerprint 2"),
+])
+DESC_FORMAT = (["property", "property_type", "property_value", "property_default"], [
+    ("TYPE", "String", "CSV", "CSV"),
+    ("SKIP_HEADER", "Integer", "1", "0"),
+])
+
+
+def test_describe_property_expected_startswith_not_null(tmp_path):
+    conn = FakeConnection({
+        "DESC USER LEARN_SVC": DESC_USER,
+        "DESC FILE FORMAT LEARN_SNOWFLAKE.RAW.CSV_FMT": DESC_FORMAT,
+    })
+    rules = [
+        {"type": "describe_property", "describe": "USER LEARN_SVC", "property": "type", "expected": "service"},
+        {"type": "describe_property", "describe": "USER LEARN_SVC", "property": "DEFAULT_ROLE", "expected": "LEARN_READER"},
+        {"type": "describe_property", "describe": "USER LEARN_SVC", "property": "RSA_PUBLIC_KEY_FP", "startswith": "sha256:"},
+        {"type": "describe_property", "describe": "USER LEARN_SVC", "property": "RSA_PUBLIC_KEY_FP", "not_null": True},
+        {"type": "describe_property", "describe": "FILE FORMAT LEARN_SNOWFLAKE.RAW.CSV_FMT",
+         "property": "SKIP_HEADER", "expected": "1"},
+    ]
+    result = run(tmp_path, rules, conn)
+    assert result.passed, [t.message for t in result.failed_tests]
+    assert conn.executed[0] == "DESC USER LEARN_SVC"
+    assert conn.executed[-1] == "DESC FILE FORMAT LEARN_SNOWFLAKE.RAW.CSV_FMT"
+
+
+def test_describe_property_failures_say_what_was_found(tmp_path):
+    conn = FakeConnection({"DESC USER LEARN_SVC": DESC_USER})
+    base = {"type": "describe_property", "describe": "USER LEARN_SVC"}
+    wrong = run(tmp_path, [{**base, "property": "TYPE", "expected": "PERSON"}], conn)
+    assert not wrong.passed
+    assert "PERSON" in wrong.failed_tests[0].message and "SERVICE" in wrong.failed_tests[0].message
+
+    prefix = run(tmp_path, [{**base, "property": "RSA_PUBLIC_KEY_FP", "startswith": "MD5:"}], conn)
+    assert not prefix.passed and "SHA256:abc123" in prefix.failed_tests[0].message
+
+    unset = run(tmp_path, [{**base, "property": "RSA_PUBLIC_KEY_2_FP", "not_null": True}], conn)
+    assert not unset.passed and "no value" in unset.failed_tests[0].message
+
+    absent = run(tmp_path, [{**base, "property": "NO_SUCH", "expected": "x"}], conn)
+    assert not absent.passed
+    assert "NO_SUCH" in absent.failed_tests[0].message and "DEFAULT_ROLE" in absent.failed_tests[0].message
+
+    no_mode = run(tmp_path, [{**base, "property": "TYPE"}], conn)
+    assert not no_mode.passed
+    assert "expected" in no_mode.tests[0].message and "startswith" in no_mode.tests[0].message
+
+
+def test_stage_file_exists_accepts_gz_suffix(tmp_path):
+    listing = "LIST @LEARN_SNOWFLAKE.RAW.LANDING"
+    conn = FakeConnection({listing: (["name", "size", "md5", "last_modified"], [
+        ("landing/raw_customers.csv.gz", 1, "m", "t"),
+        ("landing/order_events.json", 1, "m", "t"),
+    ])})
+    stage = "@LEARN_SNOWFLAKE.RAW.LANDING"
+    rules = [
+        {"type": "stage_file_exists", "stage": stage, "path": "raw_customers.csv"},
+        {"type": "stage_file_exists", "stage": stage, "path": "raw_customers.csv.gz"},
+        {"type": "stage_file_exists", "stage": stage, "path": "order_events.json"},
+    ]
+    assert run(tmp_path, rules, conn).passed
+    assert conn.executed == [listing] * 3
+
+    missing = run(tmp_path, [{"type": "stage_file_exists", "stage": stage, "path": "raw_orders.csv"}], conn)
+    assert not missing.passed
+    message = missing.failed_tests[0].message
+    assert "raw_orders.csv" in message and stage in message and "raw_customers.csv.gz" in message
+
+    empty = FakeConnection({listing: (["name", "size"], [])})
+    result = run(tmp_path, [{"type": "stage_file_exists", "stage": stage, "path": "raw_orders.csv"}], empty)
+    assert not result.passed and "no files" in result.failed_tests[0].message

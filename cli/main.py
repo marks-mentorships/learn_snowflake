@@ -466,8 +466,8 @@ def reset(
             reset_exercise(item)
 
     if yes or typer.confirm(
-        "Drop LEARN_SNOWFLAKE (with the COURSE_WS workspace in it), LEARN_WH and LEARN_WH_LOAD"
-        " in your Snowflake account?",
+        "Drop LEARN_SNOWFLAKE (with the COURSE_WS workspace in it), the LEARN_SVC user,"
+        " the LEARN_READER role, LEARN_WH and LEARN_WH_LOAD in your Snowflake account?",
         default=False,
     ):
         try:
@@ -490,15 +490,21 @@ def reset(
 
 @app.command(name="catch-up")
 def catch_up(stage: int = typer.Argument(..., help="Stage number to rebuild the account state for.")) -> None:
-    """Rebuild in Snowflake every object the course expects by the end of STAGE."""
+    """Rebuild in Snowflake every object the course expects by the end of STAGE (runs stage0.sql up to STAGE)."""
     catch_dir = ROOT / "setup" / "catch_up"
-    path = catch_dir / f"stage{stage}.sql"
-    if not path.exists():
+    paths = [(n, catch_dir / f"stage{n}.sql") for n in range(stage + 1)]
+    absent = [n for n, path in paths if not path.exists()]
+    if absent:
         available = sorted(
             int(m.group(1)) for p in catch_dir.glob("stage*.sql") if (m := re.fullmatch(r"stage(\d+)\.sql", p.name))
         )
         listing = ", ".join(str(n) for n in available) or "none"
-        console.print(f"No catch-up file for stage {stage}. Available stages: {listing}.", markup=False)
+        missing = ", ".join(str(n) for n in absent)
+        console.print(
+            f"No catch-up file for stage {missing}. Catch-up for stage {stage} needs stage files 0 to {stage}. "
+            f"Available stages: {listing}.",
+            markup=False,
+        )
         raise typer.Exit(1)
 
     try:
@@ -510,20 +516,25 @@ def catch_up(stage: int = typer.Argument(..., help="Stage number to rebuild the 
             markup=False,
         )
         raise typer.Exit(1)
+    failed = False
     try:
-        with contextlib.chdir(ROOT):
-            conn.execute_string(path.read_text(), remove_comments=True)
-    except Exception as e:
-        console.print(f"Catch-up for stage {stage} failed: {e}", markup=False)
-        if "live version" in str(e).lower():
-            console.print(
-                "An earlier run stopped before COMMIT. In Snowsight run "
-                "ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT; (or ABORT;), then run catch-up again.",
-                markup=False,
-            )
-        raise typer.Exit(1)
+        for n, path in paths:
+            try:
+                with contextlib.chdir(ROOT):
+                    conn.execute_string(path.read_text(), remove_comments=True)
+            except Exception as e:
+                failed = True
+                console.print(f"Catch-up for stage {n} failed: {e}", markup=False)
+                if "live version" in str(e).lower():
+                    console.print(
+                        "An earlier run stopped before COMMIT. In Snowsight run "
+                        "ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT; (or ABORT;), then run catch-up again.",
+                        markup=False,
+                    )
     finally:
         conn.close()
+    if failed:
+        raise typer.Exit(1)
     console.print(f"[green]Caught up to the end of stage {stage}.[/]")
 
 

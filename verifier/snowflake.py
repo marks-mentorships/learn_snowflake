@@ -19,6 +19,18 @@ Rule types:
     (case-insensitive) and at least `min_rows` rows.
   - workspace_file_exists: `LIST 'snow://workspace/{workspace}/versions/head/'`
     has a row whose name ends with `path`.
+  - grant_exists: `role` holds `privilege` on an object of type `on` whose name
+    ends with `name` (quotes and qualifiers ignored, case-insensitive), read from
+    `SHOW GRANTS TO ROLE {role}`. With `future: true` and `schema`, read
+    `SHOW FUTURE GRANTS IN SCHEMA {schema}` instead and match `on` against the
+    `grant_on` column for rows whose `grantee_name` is `role` (`name` is not used).
+  - describe_property: `DESC {describe}` (for example `USER LEARN_SVC` or
+    `FILE FORMAT LEARN_SNOWFLAKE.RAW.CSV_FMT`) has a row whose `property` is
+    `property` and whose value (column `value` or `property_value`) passes one of
+    `expected` (as in object_property), `startswith` (case-insensitive) or
+    `not_null: true`.
+  - stage_file_exists: `LIST {stage}` has a file whose name ends with `path`,
+    or with `path` plus `.gz`.
 """
 
 from __future__ import annotations
@@ -54,7 +66,9 @@ def connect():
 
 def drop_course_objects(conn) -> None:
     conn.execute_string(
-        "DROP DATABASE IF EXISTS LEARN_SNOWFLAKE;"
+        "DROP USER IF EXISTS LEARN_SVC;"
+        " DROP ROLE IF EXISTS LEARN_READER;"
+        " DROP DATABASE IF EXISTS LEARN_SNOWFLAKE;"
         " DROP WAREHOUSE IF EXISTS LEARN_WH;"
         " DROP WAREHOUSE IF EXISTS LEARN_WH_LOAD;"
     )
@@ -248,6 +262,140 @@ def _check_workspace_file_exists(ctx: CheckContext, rule: dict) -> list[TestResu
     return [TestResult(name=label, passed=False, message=f"`{path}` not found in workspace {workspace}")]
 
 
+def _bare(value) -> str:
+    """Upper-case text with double quotes removed, for comparing object names."""
+    return str(value).replace('"', "").strip().upper()
+
+
+def _name_matches(actual, wanted) -> bool:
+    """Equal, or `wanted` is the part of `actual` after a dot (`DB.SCHEMA.T` matches `T` and `SCHEMA.T`)."""
+    a, w = _bare(actual), _bare(wanted)
+    return a == w or a.endswith("." + w)
+
+
+def _short(items: list[str], limit: int = 5) -> str:
+    shown = ", ".join(items[:limit])
+    return shown + (f" and {len(items) - limit} more" if len(items) > limit else "")
+
+
+def _column_index(columns: list[str], *names: str) -> int | None:
+    lowered = [c.lower() for c in columns]
+    return next((lowered.index(n) for n in names if n in lowered), None)
+
+
+def _check_grant_exists(ctx: CheckContext, rule: dict) -> list[TestResult]:
+    future = bool(rule.get("future"))
+    required = ("role", "privilege", "on", "schema") if future else ("role", "privilege", "on", "name")
+    if missing := _missing(rule, *required):
+        return missing
+    role, privilege, on = rule["role"], rule["privilege"], rule["on"]
+    if future:
+        target = f"future {on} objects in {rule['schema']}"
+        sql = f"SHOW FUTURE GRANTS IN SCHEMA {rule['schema']}"
+    else:
+        target = f"{on} {rule['name']}"
+        sql = f"SHOW GRANTS TO ROLE {role}"
+    label = f"{role} has {privilege} on {target}"
+    columns, rows = _run(ctx.conn, sql)
+    p_i = _column_index(columns, "privilege")
+    on_i = _column_index(columns, "grant_on", "granted_on")
+    name_i = _column_index(columns, "name")
+    grantee_i = _column_index(columns, "grantee_name")
+    if None in (p_i, on_i, name_i) or (future and grantee_i is None):
+        return [TestResult(
+            name=label, passed=False,
+            message=f"{sql} did not return the columns privilege, granted_on, name"
+                    f"{', grantee_name' if future else ''} (columns: {', '.join(columns) or 'none'})",
+        )]
+
+    if future:
+        own = [r for r in rows if _bare(r[grantee_i]) == _bare(role)]
+    else:
+        own = list(rows)
+
+    def matches(row) -> bool:
+        if _bare(row[p_i]) != _bare(privilege) or _bare(row[on_i]) != _bare(on):
+            return False
+        if not future:
+            return _name_matches(row[name_i], rule["name"])
+        # Future grant names look like DB.SCHEMA.<TABLE>: the schema, then the object type in angle brackets.
+        qualifier, _, kind = _bare(row[name_i]).rpartition(".")
+        schema = _bare(rule["schema"])
+        return kind.strip("<>") == _bare(on) and (qualifier == schema or qualifier.endswith("." + schema))
+
+    if any(matches(r) for r in own):
+        return [TestResult(name=label, passed=True)]
+    found = [f"{r[p_i]} on {r[on_i]} {r[name_i]}".replace('"', "") for r in own]
+    held = f"Found: {_short(found)}" if found else f"{role} has no grants" + (" here" if future else "")
+    return [TestResult(
+        name=label, passed=False,
+        message=f"{role} is missing {privilege} on {target}. {held}",
+    )]
+
+
+def _is_null(value) -> bool:
+    return value is None or str(value).strip().lower() in ("", "null")
+
+
+def _check_describe_property(ctx: CheckContext, rule: dict) -> list[TestResult]:
+    if missing := _missing(rule, "describe", "property"):
+        return missing
+    modes = [m for m in ("expected", "startswith") if rule.get(m) not in (None, "")]
+    if rule.get("not_null"):
+        modes.append("not_null")
+    if not modes:
+        return [TestResult(
+            name="describe_property",
+            passed=False,
+            message="rule is missing one of: expected, startswith, not_null",
+        )]
+    describe, prop = rule["describe"], rule["property"]
+    label = f"DESC {describe}: {prop}"
+    columns, rows = _run(ctx.conn, f"DESC {describe}")
+    p_i = _column_index(columns, "property")
+    v_i = _column_index(columns, "value", "property_value")
+    if p_i is None or v_i is None:
+        return [TestResult(
+            name=label, passed=False,
+            message=f"DESC {describe} did not return the columns property and value (columns: {', '.join(columns) or 'none'})",
+        )]
+    row = next((r for r in rows if str(r[p_i]).strip().lower() == prop.lower()), None)
+    if row is None:
+        found = [str(r[p_i]) for r in rows]
+        return [TestResult(
+            name=label, passed=False,
+            message=f"property {prop} not found in DESC {describe}. Found: {_short(found, 8) or 'no properties'}",
+        )]
+    actual = row[v_i]
+    shown = "no value" if _is_null(actual) else repr(str(actual).strip())
+    if rule.get("expected") not in (None, ""):
+        if _same(actual, rule["expected"]):
+            return [TestResult(name=label, passed=True)]
+        return [TestResult(name=label, passed=False, message=f"expected {rule['expected']!r}, got {shown}")]
+    if rule.get("startswith") not in (None, ""):
+        if not _is_null(actual) and str(actual).strip().lower().startswith(str(rule["startswith"]).lower()):
+            return [TestResult(name=label, passed=True)]
+        return [TestResult(name=label, passed=False, message=f"expected a value starting with {rule['startswith']!r}, got {shown}")]
+    if not _is_null(actual):
+        return [TestResult(name=label, passed=True)]
+    return [TestResult(name=label, passed=False, message=f"{prop} has no value yet")]
+
+
+def _check_stage_file_exists(ctx: CheckContext, rule: dict) -> list[TestResult]:
+    if missing := _missing(rule, "stage", "path"):
+        return missing
+    stage, path = rule["stage"], rule["path"]
+    label = f"{path} is in {stage}"
+    columns, rows = _run(ctx.conn, f"LIST {stage}")
+    idx = _column_index(columns, "name") or 0
+    names = [str(r[idx]) for r in rows]
+    wanted = path.lower()
+    if any(n.lower().endswith((wanted, wanted + ".gz")) for n in names):
+        return [TestResult(name=label, passed=True)]
+    found = f"Found: {_short(names)}" if names else "the stage has no files"
+    return [TestResult(name=label, passed=False, message=f"`{path}` not found in {stage}. {found}")]
+
+
 # ---------------------------------------------------------------------------
 # Dispatch table
 # ---------------------------------------------------------------------------
@@ -262,6 +410,9 @@ RULE_HANDLERS: dict[str, RuleHandler] = {
     "query_value":            _check_query_value,
     "last_result":            _check_last_result,
     "workspace_file_exists":  _check_workspace_file_exists,
+    "grant_exists":           _check_grant_exists,
+    "describe_property":      _check_describe_property,
+    "stage_file_exists":      _check_stage_file_exists,
 }
 
 
