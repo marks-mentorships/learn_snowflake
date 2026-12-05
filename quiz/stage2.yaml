@@ -6,10 +6,10 @@ questions:
     prompt: "You run GRANT ROLE LEARN_READER TO ROLE LEARN_ROLE. Which role gains privileges?"
     options:
       a: "LEARN_READER gains every privilege of LEARN_ROLE"
-      b: "LEARN_ROLE gains every privilege of LEARN_READER"
-      c: "Both roles swap privileges"
-      d: "Neither, until a user is granted both roles"
-    answer: b
+      b: "Both roles swap privileges"
+      c: "Neither, until a user is granted both roles"
+      d: "LEARN_ROLE gains every privilege of LEARN_READER"
+    answer: d
     explanation: |
       The role after `TO ROLE` is the parent. It inherits the privileges of the role it receives. `LEARN_ROLE` can now do everything `LEARN_READER` can, and `LEARN_READER` gains nothing.
     related_item: roles_grants
@@ -33,11 +33,11 @@ questions:
     type: multiple_choice
     prompt: "LEARN_READER has SELECT on LEARN_SNOWFLAKE.RAW.RAW_ORDERS but its queries fail with \"does not exist or not authorized\". What is the most likely cause?"
     options:
-      a: "SELECT needs the OWNERSHIP privilege as well"
-      b: "LEARN_READER is missing USAGE on the database or the schema"
+      a: "LEARN_READER is missing USAGE on the database or the schema"
+      b: "SELECT needs the OWNERSHIP privilege as well"
       c: "The table must be granted to a user, not a role"
       d: "Read-only roles cannot query tables in RAW"
-    answer: b
+    answer: a
     explanation: |
       A role reaches an object only through its containers. It needs `USAGE` on `LEARN_SNOWFLAKE`, `USAGE` on `LEARN_SNOWFLAKE.RAW`, and `SELECT` on the table. To run the query it also needs `USAGE` on a warehouse.
     related_item: least_privilege
@@ -62,10 +62,10 @@ questions:
     prompt: "Why does the course give LEARN_SVC a key pair instead of a password?"
     options:
       a: "Key pairs make queries run faster"
-      b: "A user with TYPE = SERVICE cannot log in with a password, and the private key never leaves your machine"
-      c: "Passwords are not allowed in connections.toml"
+      b: "Passwords are not allowed in connections.toml"
+      c: "A user with TYPE = SERVICE cannot log in with a password, and the private key never leaves your machine"
       d: "Key pairs skip the need for a role"
-    answer: b
+    answer: c
     explanation: |
       `SERVICE` users cannot have a password and cannot enroll in MFA. With a key pair, Snowflake stores only the public key. The client signs a JWT with the private key, so no secret is ever sent.
     related_item: key_pair_auth
@@ -75,11 +75,11 @@ questions:
     type: multiple_choice
     prompt: "You create LEARN_SVC with DEFAULT_ROLE = LEARN_READER but run no GRANT. What happens when it connects?"
     options:
-      a: "It uses LEARN_READER, because the default role is a grant"
-      b: "It cannot use LEARN_READER. DEFAULT_ROLE only names the role to start in; the role must also be granted to the user"
+      a: "It cannot use LEARN_READER. DEFAULT_ROLE only names the role to start in; the role must also be granted to the user"
+      b: "It uses LEARN_READER, because the default role is a grant"
       c: "It gets ACCOUNTADMIN"
       d: "The CREATE USER statement fails"
-    answer: b
+    answer: a
     explanation: |
       `DEFAULT_ROLE` does not grant anything. Without `GRANT ROLE LEARN_READER TO USER LEARN_SVC`, the user does not hold the role and cannot use it. Check with `SHOW GRANTS TO USER LEARN_SVC`, which lists the user's roles in the `role` column.
     related_item: service_user

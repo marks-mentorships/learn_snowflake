@@ -6,10 +6,10 @@ questions:
     prompt: "Why does the exercise use CREATE STAGE IF NOT EXISTS instead of CREATE OR REPLACE STAGE?"
     options:
       a: "OR REPLACE is not allowed on stages"
-      b: "Replacing a stage drops it and every file in it, so the uploaded files would be lost"
-      c: "IF NOT EXISTS makes the stage faster"
-      d: "OR REPLACE would also replace the file format"
-    answer: b
+      b: "IF NOT EXISTS makes the stage faster"
+      c: "OR REPLACE would also replace the file format"
+      d: "Replacing a stage drops it and every file in it, so the uploaded files would be lost"
+    answer: d
     explanation: |
       `CREATE OR REPLACE` drops the old object and makes a new one. For an internal stage, the files go with it. A file format holds no data, so replacing it is harmless.
     related_item: stage_and_format
@@ -19,11 +19,11 @@ questions:
     type: multiple_choice
     prompt: "You run PUT file://data/raw_orders.csv @LEARN_SNOWFLAKE.RAW.LANDING AUTO_COMPRESS = TRUE. What does LIST @LEARN_SNOWFLAKE.RAW.LANDING show?"
     options:
-      a: "landing/raw_orders.csv"
-      b: "landing/raw_orders.csv.gz"
+      a: "landing/raw_orders.csv.gz"
+      b: "landing/raw_orders.csv"
       c: "The rows of the file"
       d: "Nothing, until COPY INTO runs"
-    answer: b
+    answer: a
     explanation: |
       `AUTO_COMPRESS = TRUE` gzips the file during upload, so the stage holds `raw_orders.csv.gz`. `COPY INTO` detects the compression and reads it as usual.
     related_item: put_files
@@ -34,10 +34,10 @@ questions:
     prompt: "You run the same COPY INTO RAW_ORDERS FROM @LANDING/raw_orders.csv twice, with the file unchanged. How many rows does the second run load?"
     options:
       a: "99, so the table now has 198 rows"
-      b: "0, because the table's load metadata records that the file was already loaded"
-      c: "It fails with a duplicate key error"
+      b: "It fails with a duplicate key error"
+      c: "0, because the table's load metadata records that the file was already loaded"
       d: "99, replacing the old rows"
-    answer: b
+    answer: c
     explanation: |
       Each table keeps load metadata for 64 days and skips files it has already loaded. To load again, use `FORCE = TRUE` (which duplicates rows), `TRUNCATE TABLE` first (which also clears the load metadata), or recreate the table.
     related_item: copy_raw
@@ -62,10 +62,10 @@ questions:
     prompt: "INFER_SCHEMA on raw_orders.csv returns columns named c1, c2, c3, c4. What is wrong?"
     options:
       a: "The file is compressed"
-      b: "The file format does not set PARSE_HEADER = TRUE, so the header line is not used for names"
-      c: "INFER_SCHEMA only works on Parquet"
+      b: "INFER_SCHEMA only works on Parquet"
+      c: "The file format does not set PARSE_HEADER = TRUE, so the header line is not used for names"
       d: "The stage needs a directory table"
-    answer: b
+    answer: c
     explanation: |
       For CSV, `INFER_SCHEMA` takes column names from the header only when the format sets `PARSE_HEADER = TRUE`. That option cannot be combined with `SKIP_HEADER`, which is why the exercise makes a second format, `CSV_HEADER_FMT`.
     related_item: infer_schema
@@ -75,11 +75,11 @@ questions:
     type: multiple_choice
     prompt: "How is Snowpipe billed?"
     options:
-      a: "By the warehouse it runs on, per second"
-      b: "A fixed number of credits per GB loaded, with no warehouse; text files count at their uncompressed size"
+      a: "A fixed number of credits per GB loaded, with no warehouse; text files count at their uncompressed size"
+      b: "By the warehouse it runs on, per second"
       c: "A flat fee per pipe per month"
       d: "It is free on every edition"
-    answer: b
+    answer: a
     explanation: |
       Snowpipe runs on serverless compute that Snowflake manages. It charges a fixed rate per GB of data loaded, and CSV or JSON files are measured uncompressed. There is no per-file charge and no warehouse to size.
     related_item: snowpipe
