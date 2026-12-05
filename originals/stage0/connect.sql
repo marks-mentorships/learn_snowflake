@@ -8,9 +8,9 @@
 --
 -- Task: write one SELECT that returns exactly one row with three columns.
 -- Give the columns these names (aliases):
---   CURRENT_USER       the user you log in as
---   CURRENT_ROLE       the role you are using
---   CURRENT_WAREHOUSE  the warehouse you are using
+--   USER_NAME       the user you log in as
+--   ROLE_NAME       the role you are using
+--   WAREHOUSE_NAME  the warehouse you are using
 --
 -- Check it: press v in snowflake-learn.
 -- Run it yourself: snow sql -c learn -f exercises/stage0/connect.sql

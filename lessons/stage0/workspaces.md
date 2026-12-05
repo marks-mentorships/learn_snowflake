@@ -59,7 +59,7 @@ The course keeps your local file as the starting copy. `reset` restores the loca
 
 ## Git workspaces
 
-A Git-synced workspace connects to a branch of a Git repository. You pull and push from Snowsight. Stage 14 covers this. For now, remember that a Git workspace is private, so you cannot grant it to a role.
+A Git-synced workspace connects to a branch of a Git repository. You pull and push from Snowsight. A later stage covers this. For now, remember that a Git workspace is private, so you cannot grant it to a role.
 
 ## Common pitfalls
 
@@ -71,13 +71,14 @@ A Git-synced workspace connects to a branch of a Git repository. You pull and pu
 
 ## Walkthrough
 
-1. Open `exercises/stage0/hello.sql` and write a short `SELECT`. For example:
-
-    ```sql
-    SELECT 'hello from the course workspace' AS message;
-    ```
-
+1. Open `exercises/stage0/hello.sql` and write a short `SELECT`. See the example below.
 2. Open `exercises/stage0/course_workspace.sql`.
 3. Create the workspace, then upload `hello.sql` into it.
 4. Press `v` to verify. The checker lists the workspace and looks for `hello.sql`.
 5. In Snowsight, open Workspaces, find `COURSE_WS` and see your file.
+
+Example for `hello.sql`:
+
+```sql
+SELECT 'hello from the course workspace' AS message;
+```

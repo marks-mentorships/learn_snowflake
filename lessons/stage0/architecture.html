@@ -96,7 +96,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 </tr>
 </tbody>
 </table>
-<p>A resource monitor needs the <code>ACCOUNTADMIN</code> role. Create it, then attach it to the warehouse:</p>
+<p>Creating a resource monitor needs the <code>ACCOUNTADMIN</code> role or the <code>CREATE RESOURCE MONITOR</code> privilege. Create it, then attach it to the warehouse:</p>
 <pre><code class="language-sql">USE ROLE ACCOUNTADMIN;
 
 CREATE RESOURCE MONITOR IF NOT EXISTS LEARN_MONITOR WITH CREDIT_QUOTA = 10;
@@ -128,7 +128,7 @@ ORDER BY 2 DESC;
 <ul>
 <li><strong>A warehouse with no auto-suspend.</strong> It keeps billing until you stop it.</li>
 <li><strong>Sizing up to fix a bad query.</strong> A bigger warehouse hides a missing filter. It does not remove it.</li>
-<li><strong>Creating a resource monitor with the wrong role.</strong> Only <code>ACCOUNTADMIN</code> can create one.</li>
+<li><strong>Creating a resource monitor with the wrong role.</strong> You need <code>ACCOUNTADMIN</code> or a role with the <code>CREATE RESOURCE MONITOR</code> privilege.</li>
 <li><strong>Forgetting to attach the monitor.</strong> A monitor does nothing until a warehouse or the account uses it.</li>
 </ul>
 <h2>Walkthrough</h2>

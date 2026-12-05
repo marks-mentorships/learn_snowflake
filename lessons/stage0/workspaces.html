@@ -70,7 +70,7 @@ LIST 'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/';
 </ul>
 <p>The course keeps your local file as the starting copy. <code>reset</code> restores the local copy only. It does not change what is already in the workspace.</p>
 <h2>Git workspaces</h2>
-<p>A Git-synced workspace connects to a branch of a Git repository. You pull and push from Snowsight. Stage 14 covers this. For now, remember that a Git workspace is private, so you cannot grant it to a role.</p>
+<p>A Git-synced workspace connects to a branch of a Git repository. You pull and push from Snowsight. A later stage covers this. For now, remember that a Git workspace is private, so you cannot grant it to a role.</p>
 <h2>Common pitfalls</h2>
 <ul>
 <li><strong>Wrong path form.</strong> The path starts with <code>snow://workspace/</code>, names the workspace as <code>&lt;database&gt;.&lt;schema&gt;.&lt;workspace&gt;</code>, and then continues with <code>/versions/head/</code>. Copy it from the example.</li>
@@ -81,18 +81,15 @@ LIST 'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/';
 </ul>
 <h2>Walkthrough</h2>
 <ol>
-<li>
-<p>Open <code>exercises/stage0/hello.sql</code> and write a short <code>SELECT</code>. For example:</p>
-<p><code>sql
-SELECT 'hello from the course workspace' AS message;</code></p>
-</li>
-<li>
-<p>Open <code>exercises/stage0/course_workspace.sql</code>.</p>
-</li>
+<li>Open <code>exercises/stage0/hello.sql</code> and write a short <code>SELECT</code>. See the example below.</li>
+<li>Open <code>exercises/stage0/course_workspace.sql</code>.</li>
 <li>Create the workspace, then upload <code>hello.sql</code> into it.</li>
 <li>Press <code>v</code> to verify. The checker lists the workspace and looks for <code>hello.sql</code>.</li>
 <li>In Snowsight, open Workspaces, find <code>COURSE_WS</code> and see your file.</li>
 </ol>
+<p>Example for <code>hello.sql</code>:</p>
+<pre><code class="language-sql">SELECT 'hello from the course workspace' AS message;
+</code></pre>
 <link rel="stylesheet" href="../../../assets/ask.css">
 <script src="../../../assets/ask.js"></script>
 </body>

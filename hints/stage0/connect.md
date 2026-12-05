@@ -1,6 +1,6 @@
 ## Hint 1
 
-The file needs one `SELECT`. Snowflake has three functions for this: `CURRENT_USER()`, `CURRENT_ROLE()` and `CURRENT_WAREHOUSE()`. Put an alias on each with `AS`, using the exact names the header asks for.
+The file needs one `SELECT`. Snowflake has three functions for this: `CURRENT_USER()`, `CURRENT_ROLE()` and `CURRENT_WAREHOUSE()`. Put an alias on each with `AS`, using the exact names the header asks for (`USER_NAME`, `ROLE_NAME`, `WAREHOUSE_NAME`). Do not name a column `CURRENT_USER`. Snowflake reserves that word.
 
 If the connection itself fails, run `snow connection test -c learn` first. It shows the real error.
 
@@ -10,7 +10,7 @@ The shape of the query:
 
 ```sql
 SELECT
-    CURRENT_USER()      AS CURRENT_USER,
+    CURRENT_USER()      AS USER_NAME,
     ...
 ```
 
@@ -24,9 +24,9 @@ The full file body:
 
 ```sql
 SELECT
-    CURRENT_USER()      AS CURRENT_USER,
-    CURRENT_ROLE()      AS CURRENT_ROLE,
-    CURRENT_WAREHOUSE() AS CURRENT_WAREHOUSE;
+    CURRENT_USER()      AS USER_NAME,
+    CURRENT_ROLE()      AS ROLE_NAME,
+    CURRENT_WAREHOUSE() AS WAREHOUSE_NAME;
 ```
 
-`CURRENT_WAREHOUSE` can be empty (NULL) if your connection sets no warehouse. That still passes. The check only needs the three column names and one row.
+`WAREHOUSE_NAME` can be empty (NULL) if your connection sets no warehouse. That still passes. The check only needs the three column names and one row.

@@ -21,7 +21,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li>Choose <strong>AWS</strong> as the cloud. The course is written and tested on AWS. Pick the region closest to you.</li>
 </ul>
 <h2>What needs a credit card</h2>
-<p>Most of the course works without a card. Two limits matter:</p>
+<p>Most of the course works without a card. Three limits matter:</p>
 <ul>
 <li>AI features on a trial need a credit card on file. Stage 13 (Cortex AI) uses them. Add a card before you reach Stage 13.</li>
 <li>External network access and hybrid tables are capped at 10 credits a day until you add payment. The course does not use them.</li>
@@ -30,9 +30,9 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <p>Adding a card does not charge it by itself. Your trial credits are used first.</p>
 <h2>If the trial ends</h2>
 <p>Your trial can end before you finish the course. When it does, sign up for a new trial with a different email address. Then rebuild your work with one command from the course folder:</p>
-<pre><code class="language-bash">uv run snowflake-learn catch-up 3
+<pre><code class="language-bash">uv run snowflake-learn catch-up N
 </code></pre>
-<p>Replace <code>3</code> with the stage you had finished. The command rebuilds every object the course expects up to that stage. It is safe to run twice.</p>
+<p>Replace <code>N</code> with the number of the last stage you finished. The command rebuilds every object the course expects up to that stage. It is safe to run twice.</p>
 <p>Your progress file stays on your machine, so you continue from where you were.</p>
 <h2>Connect from your machine</h2>
 <p>The course checks your work by connecting to your account. It reads one file on your machine: <code>~/.snowflake/connections.toml</code>. Both the Python connector (<code>snowflake-connector-python</code>) and the <code>snow</code> command line tool read this same file.</p>
@@ -52,11 +52,11 @@ warehouse = &quot;COMPUTE_WH&quot;
 </code></pre>
 <p>This file lives in your home folder. Never copy it into the course folder and never commit it.</p>
 <h3>Step 3: allow MFA token caching</h3>
-<p>Trial accounts require multi-factor authentication (MFA). Each new connection would ask you to approve a push on your phone. Token caching asks once, then reuses the approval for up to four hours.</p>
+<p>Trial accounts require multi-factor authentication (MFA). Without caching, every new connection would ask for an MFA approval. Token caching asks once, then reuses the approval for up to four hours.</p>
 <p>In a Snowsight worksheet, run this once as <code>ACCOUNTADMIN</code>:</p>
 <pre><code class="language-sql">ALTER ACCOUNT SET ALLOW_CLIENT_MFA_CACHING = TRUE;
 </code></pre>
-<p>The setting <code>authenticator = "username_password_mfa"</code> in your file turns caching on for the client. In connector version 5 and later, <code>client_store_temporary_credential</code> is already <code>True</code> by default.</p>
+<p>The setting <code>authenticator = "username_password_mfa"</code> in your file turns caching on for the client. The course needs connector version 5 or later (see <code>pyproject.toml</code>). From version 5, <code>client_store_temporary_credential</code> is <code>True</code> by default and token caching needs no extra package.</p>
 <h3>Step 4: test it</h3>
 <p>Install the <code>snow</code> command line tool once:</p>
 <pre><code class="language-bash">uv tool install snowflake-cli
@@ -64,7 +64,15 @@ warehouse = &quot;COMPUTE_WH&quot;
 <p>Then test the connection:</p>
 <pre><code class="language-bash">snow connection test -c learn
 </code></pre>
-<p>Approve the push on your phone when it arrives. The next connection in the next four hours does not ask again.</p>
+<p>The first connection needs your second factor. Use the route that matches the MFA method you set up in Snowsight.</p>
+<p><strong>Duo push.</strong> Approve the push on your phone when it arrives. This is the default, and it needs no extra setting. It only works if Duo Mobile is your MFA method.</p>
+<p><strong>Authenticator app code (TOTP).</strong> Add the current six-digit code to the <code>[learn]</code> block for the first connection only:</p>
+<pre><code class="language-toml">passcode = &quot;123456&quot;
+</code></pre>
+<p>Use the code that your app shows right now. It changes every 30 seconds, so type it just before you run the test. Once the test passes, delete the <code>passcode</code> line. The cached token covers the next four hours, and after that you add a fresh code the same way.</p>
+<p><strong>Passkey.</strong> The connector cannot use a passkey. If a passkey is your only MFA method, add an authenticator app as a second method in Snowsight first, then use the code route above.</p>
+<p>The connector also accepts <code>passcode_in_password = true</code>, which reads the code from the end of the password. Use <code>passcode</code> instead, as it is easier to read.</p>
+<p>After the first connection passes, the next connections in the next four hours do not ask again.</p>
 <p>From Python the same block works like this:</p>
 <pre><code class="language-python">import snowflake.connector
 
@@ -73,13 +81,14 @@ with snowflake.connector.connect(connection_name=&quot;learn&quot;) as conn:
 </code></pre>
 <p>To use a different connection name, set <code>SNOWFLAKE_CONNECTION=othername</code> before you run <code>snowflake-learn</code>. The default is <code>learn</code>.</p>
 <h3>Why not a programmatic access token?</h3>
-<p>A programmatic access token (PAT) replaces the password and needs no phone approval. For a human user, Snowflake only accepts a PAT when the user is covered by a network policy. That means you would first lock the account to your IP address. A home or office IP address changes. MFA with token caching works on a fresh trial with one setting, so the course uses it.</p>
+<p>A programmatic access token (PAT) replaces the password and needs no MFA approval. By default, a PAT for a human user only works when the user is covered by a network policy. An authentication policy can relax this, but that is more setup. The simple route is a network policy, which would lock the account to your IP address. A home or office IP address changes. MFA with token caching works on a fresh trial with one setting, so the course uses it.</p>
 <h2>Common pitfalls</h2>
 <ul>
 <li><strong>Account name with a dot or the wrong format.</strong> Use <code>orgname-accountname</code>, not the full URL.</li>
 <li><strong>A missing <code>authenticator</code> line.</strong> Without it, the connector sends a plain password and MFA rejects it.</li>
 <li><strong>Caching never turns on.</strong> The <code>ALTER ACCOUNT</code> statement needs <code>ACCOUNTADMIN</code>. Check the role in Snowsight.</li>
-<li><strong>No push arrives.</strong> The connector asks for a push approval by default. Enroll Duo Mobile as your MFA method in Snowsight. A passkey or an authenticator app code cannot answer a push.</li>
+<li><strong>No push arrives.</strong> The connector asks for a push by default. If you use an authenticator app, add <code>passcode</code> for the first connection. See Step 4.</li>
+<li><strong>Passcode rejected.</strong> The code changed while you typed. Use a fresh one, and remove the line once the test passes.</li>
 <li><strong>A file that anyone can read.</strong> <code>snow</code> warns when <code>connections.toml</code> is too open. Run <code>chmod 600</code>.</li>
 <li><strong>Putting the password in the course folder.</strong> Keep secrets in <code>~/.snowflake/</code> only.</li>
 </ul>
@@ -88,7 +97,7 @@ with snowflake.connector.connect(connection_name=&quot;learn&quot;) as conn:
 <li>Sign up for a trial. Choose Enterprise and AWS.</li>
 <li>Write <code>~/.snowflake/connections.toml</code> with the <code>[learn]</code> block.</li>
 <li>Run the <code>ALTER ACCOUNT</code> statement as <code>ACCOUNTADMIN</code>.</li>
-<li>Run <code>snow connection test -c learn</code> and approve the push.</li>
+<li>Run <code>snow connection test -c learn</code> and answer the MFA prompt.</li>
 <li>Open <code>exercises/stage0/connect.sql</code> and press <code>v</code> to check it.</li>
 </ol>
 <link rel="stylesheet" href="../../../assets/ask.css">

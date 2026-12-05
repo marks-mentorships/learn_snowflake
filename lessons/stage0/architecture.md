@@ -46,7 +46,7 @@ The course keeps everything it creates in a few named objects, so you can find t
 | Database | `LEARN_SNOWFLAKE` | Holds everything you build |
 | Schema | `LEARN_SNOWFLAKE.WORK` | Your working schema |
 
-A resource monitor needs the `ACCOUNTADMIN` role. Create it, then attach it to the warehouse:
+Creating a resource monitor needs the `ACCOUNTADMIN` role or the `CREATE RESOURCE MONITOR` privilege. Create it, then attach it to the warehouse:
 
 ```sql
 USE ROLE ACCOUNTADMIN;
@@ -90,7 +90,7 @@ Account usage views can lag by up to a few hours.
 
 - **A warehouse with no auto-suspend.** It keeps billing until you stop it.
 - **Sizing up to fix a bad query.** A bigger warehouse hides a missing filter. It does not remove it.
-- **Creating a resource monitor with the wrong role.** Only `ACCOUNTADMIN` can create one.
+- **Creating a resource monitor with the wrong role.** You need `ACCOUNTADMIN` or a role with the `CREATE RESOURCE MONITOR` privilege.
 - **Forgetting to attach the monitor.** A monitor does nothing until a warehouse or the account uses it.
 
 ## Walkthrough
