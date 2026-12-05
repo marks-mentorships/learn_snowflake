@@ -1,4 +1,4 @@
-# curriculum.yaml — Snowflake demo course (lessons only, no checker yet).
+# curriculum.yaml — Snowflake course (lessons only for now).
 
 stages:
   - id: stage_0_basics
