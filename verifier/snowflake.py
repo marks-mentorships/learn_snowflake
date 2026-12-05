@@ -37,8 +37,11 @@ ROOT = Path(os.environ.get("COURSE_ROOT", Path(__file__).parent.parent))
 DEFAULT_CONNECTION = "learn"
 
 
-def _connection_name() -> str:
+def connection_name() -> str:
     return os.environ.get("SNOWFLAKE_CONNECTION", DEFAULT_CONNECTION)
+
+
+_connection_name = connection_name
 
 
 def connect():

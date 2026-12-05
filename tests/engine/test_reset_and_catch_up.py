@@ -28,7 +28,9 @@ def test_reset_drops_course_objects(monkeypatch):
     assert result.exit_code == 0, result.output
     drops = [s for s in conn.executed if s.startswith("DROP")]
     assert len(drops) == 3
-    assert any("DATABASE" in s and "LEARN_SNOWFLAKE" in s for s in drops)
+    assert any(s.startswith("DROP DATABASE") and s.endswith("LEARN_SNOWFLAKE") for s in drops)
+    assert any(s.startswith("DROP WAREHOUSE") and s.endswith("LEARN_WH") for s in drops)
+    assert any(s.startswith("DROP WAREHOUSE") and s.endswith("LEARN_WH_LOAD") for s in drops)
     assert conn.closed
 
 
@@ -77,9 +79,24 @@ def test_catch_up_connection_failure_is_plain(monkeypatch):
 
 
 def test_stage1_includes_stage0():
-    s0 = (ROOT / "setup/catch_up/stage0.sql").read_text()
-    s1 = (ROOT / "setup/catch_up/stage1.sql").read_text()
-    assert s0.strip() in s1
+    def sql(name):
+        text = (ROOT / f"setup/catch_up/{name}.sql").read_text()
+        return "\n".join(ln for ln in text.splitlines() if not ln.strip().startswith("--")).strip()
+
+    assert sql("stage0") in sql("stage1")
+
+
+def test_catch_up_sql_is_idempotent():
+    for name in ("stage0", "stage1"):
+        text = (ROOT / f"setup/catch_up/{name}.sql").read_text()
+        assert "OR REPLACE" not in text.upper(), name
+
+
+def test_catch_up_error_names_connection(monkeypatch):
+    monkeypatch.setenv("SNOWFLAKE_CONNECTION", "other")
+    _patch(monkeypatch, fail=True)
+    result = runner.invoke(cli_main.app, ["catch-up", "0"])
+    assert "'other'" in result.output
 
 
 def test_every_stage_with_exercises_has_catch_up():

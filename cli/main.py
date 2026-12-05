@@ -21,7 +21,7 @@ from cli.state import is_done, is_verified, load_state, mark_done, mark_verified
 # ---------------------------------------------------------------------------
 from verifier.local import LocalVerifier
 from verifier.file import FileVerifier
-from verifier.snowflake import SnowflakeVerifier, connect, drop_course_objects
+from verifier.snowflake import SnowflakeVerifier, connect, connection_name, drop_course_objects
 
 VERIFIER_REGISTRY: dict[str, type] = {
     "local":     LocalVerifier,
@@ -499,12 +499,11 @@ def catch_up(stage: int = typer.Argument(..., help="Stage number to rebuild the 
         console.print(f"No catch-up file for stage {stage}. Available stages: {listing}.", markup=False)
         raise typer.Exit(1)
 
-    connection_name = os.environ.get("SNOWFLAKE_CONNECTION", "learn")
     try:
         conn = connect()
     except Exception as e:
         console.print(
-            f"Could not connect to Snowflake using connection '{connection_name}' "
+            f"Could not connect to Snowflake using connection '{connection_name()}' "
             f"from ~/.snowflake/connections.toml: {e}",
             markup=False,
         )
