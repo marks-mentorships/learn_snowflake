@@ -1,6 +1,6 @@
 # Roles and grants
 
-Snowflake never gives a privilege straight to a person by default. It gives privileges to roles, and gives roles to users. This is role-based access control, and every `GRANT` in this stage follows it.
+Snowflake's model gives privileges to roles, and roles to users. This is role-based access control, and every `GRANT` in this stage follows it.
 
 ## Privileges, roles and users
 

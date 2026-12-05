@@ -30,4 +30,4 @@ GRANT USAGE ON WAREHOUSE LEARN_WH TO ROLE LEARN_READER;
 GRANT SELECT ON FUTURE TABLES IN SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_READER;
 ```
 
-If `LEARN_READER` is not found, finish "Create a read-only role" or run `snowflake-learn catch-up 2`. To see what the checker reads, run `SHOW GRANTS TO ROLE LEARN_READER;` (three `USAGE` rows) and `SHOW FUTURE GRANTS IN SCHEMA LEARN_SNOWFLAKE.RAW;` (a `SELECT` row on `TABLE` named `LEARN_SNOWFLAKE.RAW.<TABLE>`). Neither `SHOW` needs a running warehouse.
+If `LEARN_READER` is not found, finish "Create a read-only role" first. To see what the checker reads, run `SHOW GRANTS TO ROLE LEARN_READER;` (three `USAGE` rows) and `SHOW FUTURE GRANTS IN SCHEMA LEARN_SNOWFLAKE.RAW;` (a `SELECT` row on `TABLE` named `LEARN_SNOWFLAKE.RAW.<TABLE>`). Neither `SHOW` needs a running warehouse.

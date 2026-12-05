@@ -179,6 +179,19 @@ def test_stage1_holds_only_the_load_warehouse_delta():
     assert header.startswith("--") and "stage0.sql" in header
 
 
+def test_stage2_creates_the_access_objects_without_a_key():
+    stage2 = _statements("stage2")
+    assert stage2[0] == "USE ROLE ACCOUNTADMIN"
+    for created in ("CREATE ROLE IF NOT EXISTS LEARN_READER",
+                    "CREATE SCHEMA IF NOT EXISTS LEARN_SNOWFLAKE.RAW",
+                    "CREATE USER IF NOT EXISTS LEARN_SVC"):
+        assert any(s.startswith(created) for s in stage2), created
+    text = (ROOT / "setup/catch_up/stage2.sql").read_text().upper()
+    assert "RSA_PUBLIC_KEY" not in text
+    assert "OR REPLACE" not in text
+    assert not any("LEARN_WH_LOAD" in s or "WORKSPACE" in s for s in stage2)
+
+
 def test_catch_up_workspace_upload_has_live_version_and_commit():
     ws = "ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS"
     stmts = _statements("stage0")
@@ -191,7 +204,7 @@ def test_catch_up_workspace_upload_has_live_version_and_commit():
 
 
 def test_catch_up_sql_is_idempotent():
-    for name in ("stage0", "stage1"):
+    for name in ("stage0", "stage1", "stage2"):
         text = (ROOT / f"setup/catch_up/{name}.sql").read_text()
         assert "OR REPLACE" not in text.upper(), name
 

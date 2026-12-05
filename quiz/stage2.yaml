@@ -17,7 +17,7 @@ questions:
   - id: stage2_02
     difficulty: easy
     type: multiple_choice
-    prompt: "Which system role is meant to own warehouses, databases and the custom roles that use them?"
+    prompt: "Which system role should own warehouses and databases, and sit at the top of the custom role tree?"
     options:
       a: "PUBLIC"
       b: "USERADMIN"
@@ -25,7 +25,7 @@ questions:
       d: "ORGADMIN"
     answer: c
     explanation: |
-      Snowflake recommends granting every custom role up to `SYSADMIN`, so system administrators can manage the objects those roles own. `USERADMIN` manages users and roles, and `SECURITYADMIN` manages grants. That is why Stage 0 ran `GRANT ROLE LEARN_ROLE TO ROLE SYSADMIN`.
+      `SYSADMIN` creates warehouses and databases, and Snowflake recommends granting the top custom role to it, so system administrators can manage the objects those roles own. The roles themselves are usually created and owned by `USERADMIN` or `SECURITYADMIN`, which manage users, roles and grants. That is why Stage 0 ran `GRANT ROLE LEARN_ROLE TO ROLE SYSADMIN`.
     related_item: roles_grants
 
   - id: stage2_03

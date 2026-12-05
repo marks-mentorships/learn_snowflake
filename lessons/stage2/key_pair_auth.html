@@ -14,7 +14,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <h1>Service users and key pairs</h1>
 <p>Programs connect to Snowflake too: a scheduled load, a dbt job, the AI agent you build later. They should not borrow your login. Each one gets its own user, with its own role, that signs in without a person.</p>
 <h2>Service users</h2>
-<p>A user&rsquo;s <code>TYPE</code> says whether it is a person or a program:</p>
+<p>A user&rsquo;s <code>TYPE</code> says whether it is a person or a program. The main types are:</p>
 <table>
 <thead>
 <tr>
@@ -37,6 +37,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 </tr>
 </tbody>
 </table>
+<p>There is also <code>SERVICE_AGENT</code>, for AI agents with their own identity. The course uses <code>SERVICE</code>.</p>
 <p>A <code>SERVICE</code> user cannot log in with a password and cannot enroll in MFA, because there is no one to approve a prompt. It cannot have a <code>PASSWORD</code>, <code>FIRST_NAME</code> or <code>LAST_NAME</code>. It signs in with a key pair, a programmatic access token (PAT), or workload identity federation.</p>
 <p>The course uses a key pair. A PAT for a <code>SERVICE</code> user needs a network policy first, and as Stage 0 explained, a network policy that locks the account to your home IP address is more setup than a trial needs.</p>
 <h2>Why not a password</h2>

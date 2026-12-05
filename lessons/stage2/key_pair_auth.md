@@ -4,13 +4,15 @@ Programs connect to Snowflake too: a scheduled load, a dbt job, the AI agent you
 
 ## Service users
 
-A user's `TYPE` says whether it is a person or a program:
+A user's `TYPE` says whether it is a person or a program. The main types are:
 
 | Type | For |
 |---|---|
 | `PERSON` | A human. The default |
 | `SERVICE` | A program that runs with no person present |
 | `LEGACY_SERVICE` | Like `SERVICE`, but still allows a password. Being deprecated |
+
+There is also `SERVICE_AGENT`, for AI agents with their own identity. The course uses `SERVICE`.
 
 A `SERVICE` user cannot log in with a password and cannot enroll in MFA, because there is no one to approve a prompt. It cannot have a `PASSWORD`, `FIRST_NAME` or `LAST_NAME`. It signs in with a key pair, a programmatic access token (PAT), or workload identity federation.
 

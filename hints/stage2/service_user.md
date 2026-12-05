@@ -38,4 +38,6 @@ ALTER USER LEARN_SVC SET
 GRANT ROLE LEARN_READER TO USER LEARN_SVC;
 ```
 
+If the `GRANT` fails because `LEARN_READER` does not exist, finish "Create a read-only role" and "Grant read access to a schema" first, then run this file again.
+
 `snowflake-learn catch-up 2` creates `LEARN_SVC` without a public key, because the key lives only on your machine. After a catch-up, run this exercise again to set the key. If `RSA_PUBLIC_KEY_FP` is empty, the `ALTER` did not run: look for an error about the key, which usually means a `-----` line or a line break was pasted in. Run `DESC USER LEARN_SVC;` to see `TYPE`, `DEFAULT_ROLE` and `RSA_PUBLIC_KEY_FP`, and `SHOW GRANTS TO USER LEARN_SVC;` to see the `role` column.
