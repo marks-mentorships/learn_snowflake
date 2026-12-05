@@ -47,6 +47,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <pre><code class="language-sql">GRANT USAGE ON WAREHOUSE LEARN_WH TO ROLE LEARN_READER;
 </code></pre>
 <p>Always write the full name, <code>LEARN_SNOWFLAKE.RAW</code>. A plain <code>RAW</code> means whatever database the session happens to be in.</p>
+<p><img alt="LEARN_READER needs USAGE on the database LEARN_SNOWFLAKE, USAGE on the schema LEARN_SNOWFLAKE.RAW, SELECT on future tables in it, and USAGE on the warehouse LEARN_WH." src="../../images/stage2/least_privilege/usage_chain.png" /></p>
 <h2>Future grants</h2>
 <p><code>RAW</code> is empty now. Stage 3 loads tables into it. A grant on a table only works once the table exists, so you would have to grant again after every load.</p>
 <p>A future grant solves this. It applies to each new object of a type in a schema:</p>

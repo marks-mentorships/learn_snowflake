@@ -70,6 +70,7 @@ COPY INTO LEARN_SNOWFLAKE.RAW.ORDER_EVENTS
   FROM LEARN_SNOWFLAKE.RAW.ORDER_EVENTS;
 </code></pre>
 <p><code>at</code> is an ISO 8601 string with a <code>+00:00</code> offset, a format Snowflake reads by default. <code>TIMESTAMP_NTZ</code> keeps the wall-clock time and drops the offset, which is fine here because every event is in UTC.</p>
+<p><img alt="From one order event in the VARIANT column V, v:event returns &quot;placed&quot; with quotes, v:event::STRING returns placed, v:at::TIMESTAMP_NTZ returns 2018-11-24 04:03:12, and v:Event returns NULL." src="../../images/stage4/variant_json/colon_path.png" /></p>
 <p><code>TRY_CAST</code> and the <code>TRY_TO_*</code> functions return <code>NULL</code> instead of failing when a value does not fit the type.</p>
 <h2>Common pitfalls</h2>
 <ul>

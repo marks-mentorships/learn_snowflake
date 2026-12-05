@@ -24,6 +24,8 @@ GRANT USAGE ON WAREHOUSE LEARN_WH TO ROLE LEARN_READER;
 
 Always write the full name, `LEARN_SNOWFLAKE.RAW`. A plain `RAW` means whatever database the session happens to be in.
 
+![LEARN_READER needs USAGE on the database LEARN_SNOWFLAKE, USAGE on the schema LEARN_SNOWFLAKE.RAW, SELECT on future tables in it, and USAGE on the warehouse LEARN_WH.](../../images/stage2/least_privilege/usage_chain.png)
+
 ## Future grants
 
 `RAW` is empty now. Stage 3 loads tables into it. A grant on a table only works once the table exists, so you would have to grant again after every load.

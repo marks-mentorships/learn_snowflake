@@ -64,6 +64,22 @@ The file lives in your home folder. Never copy it into the course folder and nev
 
 To use a different connection name, set `SNOWFLAKE_CONNECTION=othername`. The default is `learn`.
 
+**4. Add the service user connection (Stage 2).**
+
+The lesson "Service users and key pairs" creates the service user `LEARN_SVC`, which signs in with a key pair instead of a password. After that exercise passes, add a second block to `~/.snowflake/connections.toml`, under your `[learn]` block:
+
+```toml
+[learn_svc]
+account = "myorg-myaccount"
+user = "LEARN_SVC"
+authenticator = "SNOWFLAKE_JWT"
+private_key_file = "/Users/YOUR_NAME/.snowflake/keys/learn_svc.p8"
+role = "LEARN_READER"
+warehouse = "LEARN_WH"
+```
+
+Use the same `account` as `[learn]` and the full path to your key. The private key (`*.p8`) lives in `~/.snowflake/keys/`, never in the course folder or the repo. The course `.gitignore` ignores `*.p8` as a backstop. `snowflake-learn` keeps using `[learn]` for its checks.
+
 ## Running
 
 ```bash
@@ -111,18 +127,32 @@ uv run snowflake-learn curriculum      # open the full curriculum in your browse
 uv run snowflake-learn quiz            # run the quiz for every stage
 uv run snowflake-learn reset-progress  # reset progress only
 uv run snowflake-learn reset           # reset progress, restore every exercise file,
-                                       # and offer to drop LEARN_SNOWFLAKE, LEARN_WH
-                                       # and LEARN_WH_LOAD in your account
-uv run snowflake-learn catch-up N      # rebuild every course object up to the end of stage N
+                                       # and offer to drop LEARN_SNOWFLAKE, the LEARN_SVC
+                                       # user, the LEARN_READER role, LEARN_WH and
+                                       # LEARN_WH_LOAD in your account
+uv run snowflake-learn catch-up N      # run every stage file from 0 to N to rebuild
+                                       # the course objects up to the end of stage N
 ```
 
-`catch-up` is for a new account. If your trial ends, sign up again with a different email, update `connections.toml`, and run `catch-up` with the last stage you finished. It is safe to run twice. Your progress file stays on your machine, so you continue where you were.
+`catch-up` is for a new account. If your trial ends, sign up again with a different email, update `connections.toml`, and run `catch-up` with the last stage you finished. `catch-up N` runs `setup/catch_up/stage0.sql` up to `stageN.sql`, in order, from the course folder so the `PUT` paths in Stages 3 and 4 resolve. If one file fails, it prints the error and keeps going with the next file, then exits with an error at the end. It is safe to run twice. Your progress file stays on your machine, so you continue where you were.
+
+On a new account, `catch-up 2` creates `LEARN_SVC` without a public key. Set the key with the `ALTER USER` from the lesson "Service users and key pairs" before you use `[learn_svc]`.
 
 ## How exercises work
 
 Each item is a lesson or an exercise. For a lesson, press `l` to read it, then `n` to move on. For an exercise, read the lesson, then edit the SQL file the CLI points you at, such as `exercises/stage0/course_setup.sql`. Press `v`. The checker runs your file against your account, then reads the objects it made and compares each setting. Fix any failure and press `v` again. Press `n` once every check passes.
 
-The course keeps what it creates in a few named objects: database `LEARN_SNOWFLAKE` with schema `WORK`, warehouses `LEARN_WH` and `LEARN_WH_LOAD`, role `LEARN_ROLE`, resource monitor `LEARN_MONITOR`, and the shared workspace `LEARN_SNOWFLAKE.WORK.COURSE_WS`.
+The course keeps what it creates in a few named objects: database `LEARN_SNOWFLAKE` with schema `WORK`, warehouses `LEARN_WH` and `LEARN_WH_LOAD`, role `LEARN_ROLE`, resource monitor `LEARN_MONITOR`, and the shared workspace `LEARN_SNOWFLAKE.WORK.COURSE_WS`. Stage 2 adds the read-only role `LEARN_READER`, the service user `LEARN_SVC` and the schema `LEARN_SNOWFLAKE.RAW`. Stage 3 adds the file format `CSV_FMT`, the stage `LANDING` and the tables `RAW_CUSTOMERS` (100 rows), `RAW_ORDERS` (99) and `RAW_PAYMENTS` (113) in `RAW`. Stage 4 adds `RAW.ORDER_EVENTS` (117 events in one `VARIANT` column) and the view `WORK.LATEST_ORDER_STATUS`.
+
+## Stages
+
+| Stage | Topic | You build |
+| --- | --- | --- |
+| 0 | Orientation | The trial account, the `learn` connection and the course objects |
+| 1 | Compute and cost | `LEARN_WH_LOAD`, multi-cluster settings, cost guardrails |
+| 2 | Access control | `LEARN_READER`, read grants on `RAW`, the service user `LEARN_SVC` |
+| 3 | Loading data | `CSV_FMT`, the `LANDING` stage, three raw tables loaded with `COPY INTO` |
+| 4 | Snowflake SQL | `ORDER_EVENTS` from JSON, `FLATTEN`, the `LATEST_ORDER_STATUS` view with `QUALIFY` |
 
 ## Cost
 

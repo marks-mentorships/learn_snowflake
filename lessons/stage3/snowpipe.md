@@ -18,6 +18,8 @@ CREATE PIPE mydb.myschema.orders_pipe
 
 You cannot edit a pipe's definition. To change it, you recreate the pipe.
 
+![COPY INTO loads a batch of files when you run it on the warehouse LEARN_WH_LOAD, while a pipe loads each file as it lands on serverless compute billed per GB loaded.](../../images/stage3/snowpipe/pipe_vs_copy.png)
+
 ## How Snowpipe hears about a file
 
 A pipe loads a file only after it learns the file is there. There are two ways:

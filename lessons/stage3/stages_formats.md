@@ -51,6 +51,8 @@ CREATE OR REPLACE FILE FORMAT LEARN_SNOWFLAKE.RAW.CSV_FMT
 
 `OR REPLACE` is fine on a file format, because it holds no data. It is not fine on a stage: replacing a stage drops it, and its files with it.
 
+![The three internal stage forms are the user stage, the table stage and the named stage LEARN_SNOWFLAKE.RAW.LANDING that the course uses, and CSV_FMT skips the header line of raw_orders.csv.](../../images/stage3/stages_formats/stage_kinds.png)
+
 ## PUT: upload a file
 
 `PUT` copies a local file to an internal stage:
@@ -64,6 +66,8 @@ PUT file://data/raw_orders.csv @LEARN_SNOWFLAKE.RAW.LANDING AUTO_COMPRESS = TRUE
 - `PUT` runs from a client: the Python connector that `snowflake-learn` uses, `snow sql`, or a driver. It does not run in a Snowsight worksheet. Snowsight has its own upload screen for small files.
 
 The Snowflake docs write the path as an absolute one, like `file:///Users/you/learn-data/snowflake/data/raw_orders.csv`. The course writes `file://data/raw_orders.csv` instead. That path is relative, so it is read from the folder the client runs in. `snowflake-learn` runs every exercise from the course folder, where `data/` is. Run it from the same folder if you use `snow sql -f`.
+
+![PUT copies raw_customers.csv, raw_orders.csv and raw_payments.csv into LEARN_SNOWFLAKE.RAW.LANDING as gzip files, and COPY INTO then loads them into the RAW tables as 100, 99 and 113 rows.](../../images/stage3/put_files/local_to_table.png)
 
 ## Common pitfalls
 

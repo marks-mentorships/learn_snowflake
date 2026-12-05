@@ -54,6 +54,8 @@ Snowflake evaluates the clauses of a `SELECT` in this order:
 
 `QUALIFY` comes after the window functions, so it can use them. It can also use the column aliases from the `SELECT` list, which is why `ORDER_ID` and `AT` work above. `QUALIFY` is a Snowflake extension, not part of the ANSI standard, and `QUALIFY` is a reserved word.
 
+![Snowflake runs FROM, WHERE, GROUP BY, HAVING, WINDOW, QUALIFY, DISTINCT, ORDER BY and LIMIT in that order, so WHERE cannot filter on RN but QUALIFY can.](../../images/stage4/qualify/clause_order.png)
+
 ## ROW_NUMBER, RANK and ties
 
 If two events of one order had the same `at`, `ROW_NUMBER` would still pick exactly one of them, but not always the same one. `RANK() = 1` would keep both. The course data has no ties, but in real data add a second `ORDER BY` column so the choice is stable.
@@ -71,6 +73,8 @@ QUALIFY ROW_NUMBER() OVER (PARTITION BY ORDER_ID ORDER BY AT DESC) = 1;
 `OR REPLACE` is safe on a view for the same reason it is safe on a file format: there is nothing in it to lose.
 
 Of the 40 orders, 17 end `completed`, 12 end `shipped` and 11 end `returned`.
+
+![ROW_NUMBER numbers the events of orders 1 and 7 from newest to oldest, and QUALIFY RN = 1 keeps completed for order 1 and shipped for order 7, giving 40 rows: 17 completed, 12 shipped and 11 returned.](../../images/stage4/latest_status/latest_status.png)
 
 ## Common pitfalls
 

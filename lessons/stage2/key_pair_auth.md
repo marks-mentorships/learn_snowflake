@@ -29,6 +29,8 @@ A key pair has two halves:
 
 To log in, the client signs a short token, a JSON Web Token (JWT), with the private key. Snowflake checks the signature with the public key. A stolen copy of the public key lets no one in.
 
+![The private key learn_svc.p8 stays in ~/.snowflake/keys/ and signs a JWT, and Snowflake checks that signature with the public key stored on the service user LEARN_SVC.](../../images/stage2/key_pair_auth/key_pair.png)
+
 ## Make the key pair
 
 Make the keys in `~/.snowflake/keys/`, outside the course folder:

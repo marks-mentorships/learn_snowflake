@@ -68,6 +68,8 @@ SELECT v:order_id::INTEGER     AS ORDER_ID,
 
 `at` is an ISO 8601 string with a `+00:00` offset, a format Snowflake reads by default. `TIMESTAMP_NTZ` keeps the wall-clock time and drops the offset, which is fine here because every event is in UTC.
 
+![From one order event in the VARIANT column V, v:event returns "placed" with quotes, v:event::STRING returns placed, v:at::TIMESTAMP_NTZ returns 2018-11-24 04:03:12, and v:Event returns NULL.](../../images/stage4/variant_json/colon_path.png)
+
 `TRY_CAST` and the `TRY_TO_*` functions return `NULL` instead of failing when a value does not fit the type.
 
 ## Common pitfalls

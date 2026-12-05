@@ -51,6 +51,8 @@ SELECT e.v:order_id::INTEGER        AS ORDER_ID,
 
 `f.value` is one item object, so `f.value:sku` reads its `sku`. The 40 `placed` events hold 82 items, so the result has 82 rows.
 
+![LATERAL FLATTEN turns order 3's items array into two rows, SKU-105 with quantity 1 at 46.83 and SKU-368 with quantity 3 at 73.24, and the 40 placed events give 82 item rows.](../../images/stage4/flatten/one_row_per_item.png)
+
 ## OUTER => TRUE
 
 The 77 `shipped`, `completed` and `returned` events have an empty `items` list. By default `FLATTEN` returns nothing for them, so they drop out of the result, the way an inner join drops rows with no match.

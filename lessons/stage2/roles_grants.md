@@ -24,6 +24,8 @@ Owning a role is not the same as inheriting from it. The role that created `LEAR
 
 `SHOW GRANTS TO ROLE LEARN_ROLE` lists a granted role as a row with `privilege` `USAGE`, `granted_on` `ROLE` and the child role in `name`.
 
+![LEARN_READER is granted to LEARN_ROLE and LEARN_ROLE to SYSADMIN, so privileges flow up the tree and LEARN_READER gains nothing from the roles above it.](../../images/stage2/roles_grants/role_tree.png)
+
 ## System roles
 
 Every account comes with these roles:

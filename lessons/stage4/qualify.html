@@ -50,6 +50,7 @@ QUALIFY ROW_NUMBER() OVER (PARTITION BY ORDER_ID ORDER BY AT DESC) = 1;
 <li><code>LIMIT</code></li>
 </ol>
 <p><code>QUALIFY</code> comes after the window functions, so it can use them. It can also use the column aliases from the <code>SELECT</code> list, which is why <code>ORDER_ID</code> and <code>AT</code> work above. <code>QUALIFY</code> is a Snowflake extension, not part of the ANSI standard, and <code>QUALIFY</code> is a reserved word.</p>
+<p><img alt="Snowflake runs FROM, WHERE, GROUP BY, HAVING, WINDOW, QUALIFY, DISTINCT, ORDER BY and LIMIT in that order, so WHERE cannot filter on RN but QUALIFY can." src="../../images/stage4/qualify/clause_order.png" /></p>
 <h2>ROW_NUMBER, RANK and ties</h2>
 <p>If two events of one order had the same <code>at</code>, <code>ROW_NUMBER</code> would still pick exactly one of them, but not always the same one. <code>RANK() = 1</code> would keep both. The course data has no ties, but in real data add a second <code>ORDER BY</code> column so the choice is stable.</p>
 <h2>A view over the result</h2>
@@ -60,6 +61,7 @@ QUALIFY ROW_NUMBER() OVER (PARTITION BY ORDER_ID ORDER BY AT DESC) = 1;
 </code></pre>
 <p><code>OR REPLACE</code> is safe on a view for the same reason it is safe on a file format: there is nothing in it to lose.</p>
 <p>Of the 40 orders, 17 end <code>completed</code>, 12 end <code>shipped</code> and 11 end <code>returned</code>.</p>
+<p><img alt="ROW_NUMBER numbers the events of orders 1 and 7 from newest to oldest, and QUALIFY RN = 1 keeps completed for order 1 and shipped for order 7, giving 40 rows: 17 completed, 12 shipped and 11 returned." src="../../images/stage4/latest_status/latest_status.png" /></p>
 <h2>Common pitfalls</h2>
 <ul>
 <li><strong>Filtering with WHERE.</strong> The window function has not run yet. Use <code>QUALIFY</code>.</li>

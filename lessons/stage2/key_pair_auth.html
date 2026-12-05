@@ -48,6 +48,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li>The <strong>public key</strong> is stored on the Snowflake user. It is safe to share.</li>
 </ul>
 <p>To log in, the client signs a short token, a JSON Web Token (JWT), with the private key. Snowflake checks the signature with the public key. A stolen copy of the public key lets no one in.</p>
+<p><img alt="The private key learn_svc.p8 stays in ~/.snowflake/keys/ and signs a JWT, and Snowflake checks that signature with the public key stored on the service user LEARN_SVC." src="../../images/stage2/key_pair_auth/key_pair.png" /></p>
 <h2>Make the key pair</h2>
 <p>Make the keys in <code>~/.snowflake/keys/</code>, outside the course folder:</p>
 <pre><code class="language-bash">mkdir -p ~/.snowflake/keys &amp;&amp; chmod 700 ~/.snowflake/keys

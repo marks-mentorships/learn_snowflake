@@ -24,6 +24,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
     MATCH_BY_COLUMN_NAME = CASE_INSENSITIVE;
 </code></pre>
 <p>You cannot edit a pipe&rsquo;s definition. To change it, you recreate the pipe.</p>
+<p><img alt="COPY INTO loads a batch of files when you run it on the warehouse LEARN_WH_LOAD, while a pipe loads each file as it lands on serverless compute billed per GB loaded." src="../../images/stage3/snowpipe/pipe_vs_copy.png" /></p>
 <h2>How Snowpipe hears about a file</h2>
 <p>A pipe loads a file only after it learns the file is there. There are two ways:</p>
 <table>

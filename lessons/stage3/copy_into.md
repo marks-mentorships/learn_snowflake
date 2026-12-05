@@ -34,6 +34,8 @@ The result has one row per file, with `status` `LOADED`, `rows_parsed` and `rows
 
 Each table keeps load metadata: a record of which files were loaded into it, kept for 64 days. A second `COPY` of an unchanged file into the same table skips it and loads 0 rows. This is what stops a re-run from doubling the data.
 
+![The first COPY of raw_orders.csv.gz loads 99 rows into RAW_ORDERS, and the second COPY skips the file and loads 0 rows because the load metadata already lists it.](../../images/stage3/copy_into/load_metadata.png)
+
 To load the same file again on purpose:
 
 | Way | Effect |

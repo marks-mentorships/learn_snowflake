@@ -97,6 +97,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
        LATERAL FLATTEN(input =&gt; e.v:items) f;
 </code></pre>
 <p><code>f.value</code> is one item object, so <code>f.value:sku</code> reads its <code>sku</code>. The 40 <code>placed</code> events hold 82 items, so the result has 82 rows.</p>
+<p><img alt="LATERAL FLATTEN turns order 3's items array into two rows, SKU-105 with quantity 1 at 46.83 and SKU-368 with quantity 3 at 73.24, and the 40 placed events give 82 item rows." src="../../images/stage4/flatten/one_row_per_item.png" /></p>
 <h2>OUTER =&gt; TRUE</h2>
 <p>The 77 <code>shipped</code>, <code>completed</code> and <code>returned</code> events have an empty <code>items</code> list. By default <code>FLATTEN</code> returns nothing for them, so they drop out of the result, the way an inner join drops rows with no match.</p>
 <p><code>OUTER =&gt; TRUE</code> keeps them. Each one gets a single row with <code>NULL</code> in <code>KEY</code>, <code>INDEX</code> and <code>VALUE</code>, like a left join:</p>

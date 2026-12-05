@@ -27,6 +27,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <p>The role after <code>TO ROLE</code> is the parent. It inherits every privilege of the role it received, and of every role below that. Here, <code>LEARN_ROLE</code> can do everything <code>LEARN_READER</code> can. <code>LEARN_READER</code> gains nothing from <code>LEARN_ROLE</code>.</p>
 <p>Owning a role is not the same as inheriting from it. The role that created <code>LEARN_READER</code> owns it but does not get its privileges unless it is above it in the hierarchy.</p>
 <p><code>SHOW GRANTS TO ROLE LEARN_ROLE</code> lists a granted role as a row with <code>privilege</code> <code>USAGE</code>, <code>granted_on</code> <code>ROLE</code> and the child role in <code>name</code>.</p>
+<p><img alt="LEARN_READER is granted to LEARN_ROLE and LEARN_ROLE to SYSADMIN, so privileges flow up the tree and LEARN_READER gains nothing from the roles above it." src="../../images/stage2/roles_grants/role_tree.png" /></p>
 <h2>System roles</h2>
 <p>Every account comes with these roles:</p>
 <table>
