@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Snowpipe</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Snowpipe</h1>
+<p><code>COPY INTO</code> loads when you run it. Snowpipe loads files as they arrive. This lesson has no exercise: the setup it needs is outside a trial account&rsquo;s reach, and the course data is already loaded.</p>
+<h2>A pipe is a saved COPY</h2>
+<p>A pipe is a schema object that holds one <code>COPY INTO</code> statement. Snowpipe runs that statement for each new file in the pipe&rsquo;s stage, on serverless compute that Snowflake manages. There is no warehouse to size, start or suspend.</p>
+<pre><code class="language-sql">CREATE PIPE mydb.myschema.orders_pipe
+  AUTO_INGEST = TRUE
+  AS
+  COPY INTO mydb.myschema.orders
+    FROM @mydb.myschema.orders_stage
+    FILE_FORMAT = (TYPE = 'JSON')
+    MATCH_BY_COLUMN_NAME = CASE_INSENSITIVE;
+</code></pre>
+<p>You cannot edit a pipe&rsquo;s definition. To change it, you recreate the pipe.</p>
+<h2>How Snowpipe hears about a file</h2>
+<p>A pipe loads a file only after it learns the file is there. There are two ways:</p>
+<table>
+<thead>
+<tr>
+<th>Way</th>
+<th>How it works</th>
+<th>Stages</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Auto-ingest (<code>AUTO_INGEST = TRUE</code>)</td>
+<td>Your cloud storage sends an event notification when a file lands. For Amazon S3 that goes through SQS, SNS or EventBridge</td>
+<td>External stages on S3, Google Cloud Storage or Azure</td>
+</tr>
+<tr>
+<td>REST API</td>
+<td>A pipe without <code>AUTO_INGEST</code>. Your program calls the <code>insertFiles</code> endpoint with the file names, signing in with a key pair or workload identity federation</td>
+<td>Any supported stage, including a named internal stage</td>
+</tr>
+</tbody>
+</table>
+<p>Auto-ingest needs your own cloud bucket and its event setup, which the course does not have. On a trial you can still create a pipe on the internal stage <code>LANDING</code>, but it loads nothing until a program calls the REST API. That program would sign in like <code>LEARN_SVC</code> from Stage 2, with a key pair. Auto-ingest from internal stages exists only as a preview, on AWS-hosted accounts.</p>
+<h2>Load metadata</h2>
+<p>Each pipe keeps its own load metadata for 14 days and skips a file whose path and name it has seen, even if the file changed. Bulk <code>COPY</code> keeps separate metadata on the table for 64 days. Because each method has its own record, loading the same files with both a pipe and <code>COPY</code> loads them twice. <code>TRUNCATE TABLE</code> does not clear a pipe&rsquo;s metadata.</p>
+<p>By default a pipe skips a file that has an error (<code>ON_ERROR = SKIP_FILE</code>) and keeps loading the others. A bulk <code>COPY</code> stops instead. <code>COPY_HISTORY</code> and <code>SYSTEM$PIPE_STATUS</code> show what a pipe loaded and what is waiting.</p>
+<h2>Cost</h2>
+<p>Snowpipe charges a fixed number of credits per GB of data loaded. There is no warehouse time and no charge per file.</p>
+<ul>
+<li>Text files, such as CSV and JSON, are billed on their uncompressed size. A 1 GB gzip file that is 5 GB unzipped is billed as 5 GB.</li>
+<li>Binary files, such as Parquet, are billed on their size in storage.</li>
+</ul>
+<p>The rate is in the Snowflake Service Consumption Table. The docs work an example at 0.0037 credits per GB: 1,100 GB a day costs about 4 credits a day. The course&rsquo;s three files are under 10 KB together.</p>
+<h2>When to use what</h2>
+<table>
+<thead>
+<tr>
+<th>Need</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A one-time or scheduled batch of files</td>
+<td><code>COPY INTO</code> on a warehouse</td>
+</tr>
+<tr>
+<td>Files that arrive all day, loaded within minutes</td>
+<td>Snowpipe</td>
+</tr>
+<tr>
+<td>Rows or events, loaded within seconds</td>
+<td>Snowpipe Streaming</td>
+</tr>
+</tbody>
+</table>
+<p>Neither Snowpipe nor <code>COPY</code> can join, filter or aggregate during a load. Load the raw rows, then transform them, which is what dbt does.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Expecting a pipe on an internal stage to load by itself.</strong> It needs REST API calls.</li>
+<li><strong>Loading the same files with a pipe and with COPY.</strong> Each keeps its own metadata, so the rows load twice.</li>
+<li><strong>Fixing a file and staging it again under the same name.</strong> The pipe has already recorded that name and skips it.</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

@@ -329,3 +329,125 @@ stages:
                 SHOW GRANTS TO USER LEARN_SVC;
                 SELECT COUNT(*) FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE "role" = 'LEARN_READER'
               expected: "1"
+
+  - id: stage_3_loading_data
+    title: "Stage 3 — Loading data"
+    items:
+      - id: stages_formats
+        title: "Stages and file formats"
+        type: lesson
+        file: lessons/stage3/stages_formats.html
+
+      - id: stage_and_format
+        title: "Create a file format and a stage"
+        type: exercise
+        lesson:   lessons/stage3/stages_formats.html
+        exercise: exercises/stage3/stage_and_format.sql
+        original: originals/stage3/stage_and_format.sql
+        hints:    hints/stage3/stage_and_format.md
+        quiz:     quiz/stage3.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: FILE FORMATS
+              name: CSV_FMT
+              in: SCHEMA LEARN_SNOWFLAKE.RAW
+            - type: describe_property
+              describe: FILE FORMAT LEARN_SNOWFLAKE.RAW.CSV_FMT
+              property: SKIP_HEADER
+              expected: "1"
+            - type: object_exists
+              show: STAGES
+              name: LANDING
+              in: SCHEMA LEARN_SNOWFLAKE.RAW
+
+      - id: put_files
+        title: "Upload the raw files"
+        type: exercise
+        lesson:   lessons/stage3/stages_formats.html
+        exercise: exercises/stage3/put_files.sql
+        original: originals/stage3/put_files.sql
+        hints:    hints/stage3/put_files.md
+        quiz:     quiz/stage3.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: stage_file_exists
+              stage: "@LEARN_SNOWFLAKE.RAW.LANDING"
+              path: raw_customers.csv
+            - type: stage_file_exists
+              stage: "@LEARN_SNOWFLAKE.RAW.LANDING"
+              path: raw_orders.csv
+            - type: stage_file_exists
+              stage: "@LEARN_SNOWFLAKE.RAW.LANDING"
+              path: raw_payments.csv
+
+      - id: copy_into
+        title: "COPY INTO"
+        type: lesson
+        file: lessons/stage3/copy_into.html
+
+      - id: copy_raw
+        title: "Load the raw tables"
+        type: exercise
+        lesson:   lessons/stage3/copy_into.html
+        exercise: exercises/stage3/copy_raw.sql
+        original: originals/stage3/copy_raw.sql
+        hints:    hints/stage3/copy_raw.md
+        quiz:     quiz/stage3.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: query_value
+              name: RAW_CUSTOMERS has 100 rows
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.RAW.RAW_CUSTOMERS
+              expected: "100"
+            - type: query_value
+              name: RAW_ORDERS has 99 rows
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS
+              expected: "99"
+            - type: query_value
+              name: RAW_PAYMENTS has 113 rows
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.RAW.RAW_PAYMENTS
+              expected: "113"
+
+      - id: copy_errors
+        title: "Find bad rows before loading"
+        type: exercise
+        lesson:   lessons/stage3/copy_into.html
+        exercise: exercises/stage3/copy_errors.sql
+        original: originals/stage3/copy_errors.sql
+        hints:    hints/stage3/copy_errors.md
+        quiz:     quiz/stage3.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: last_result
+              columns: [ERROR, LINE]
+              min_rows: 2
+
+      - id: infer_schema
+        title: "Infer a schema from a file"
+        type: exercise
+        lesson:   lessons/stage3/copy_into.html
+        exercise: exercises/stage3/infer_schema.sql
+        original: originals/stage3/infer_schema.sql
+        hints:    hints/stage3/infer_schema.md
+        quiz:     quiz/stage3.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: last_result
+              columns: [COLUMN_NAME, TYPE]
+              min_rows: 4
+
+      - id: snowpipe
+        title: "Snowpipe"
+        type: lesson
+        file: lessons/stage3/snowpipe.html

@@ -192,6 +192,29 @@ def test_stage2_creates_the_access_objects_without_a_key():
     assert not any("LEARN_WH_LOAD" in s or "WORKSPACE" in s for s in stage2)
 
 
+def test_stage3_reloads_the_raw_tables_without_or_replace():
+    stage3 = _statements("stage3")
+    assert stage3[0] == "USE ROLE ACCOUNTADMIN"
+    assert "USE WAREHOUSE LEARN_WH_LOAD" in stage3
+    for created in ("CREATE FILE FORMAT IF NOT EXISTS LEARN_SNOWFLAKE.RAW.CSV_FMT",
+                    "CREATE FILE FORMAT IF NOT EXISTS LEARN_SNOWFLAKE.RAW.CSV_HEADER_FMT",
+                    "CREATE STAGE IF NOT EXISTS LEARN_SNOWFLAKE.RAW.LANDING"):
+        assert any(s.startswith(created) for s in stage3), created
+    for name in ("raw_customers", "raw_orders", "raw_payments", "bad_orders"):
+        assert any(s.startswith(f"PUT file://data/{name}.csv @LEARN_SNOWFLAKE.RAW.LANDING") for s in stage3), name
+    for table in ("RAW_CUSTOMERS", "RAW_ORDERS", "RAW_PAYMENTS"):
+        full = f"LEARN_SNOWFLAKE.RAW.{table}"
+        create = next(i for i, s in enumerate(stage3) if s.startswith(f"CREATE TABLE IF NOT EXISTS {full}"))
+        truncate = stage3.index(f"TRUNCATE TABLE {full}")
+        copy = next(i for i, s in enumerate(stage3) if s.startswith(f"COPY INTO {full} "))
+        assert create < truncate < copy, table
+    assert not any(s.startswith("COPY") and "bad_orders" in s for s in stage3)
+    text = (ROOT / "setup/catch_up/stage3.sql").read_text().upper()
+    assert "OR REPLACE" not in text
+    header = (ROOT / "setup/catch_up/stage3.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage2.sql" in header
+
+
 def test_catch_up_workspace_upload_has_live_version_and_commit():
     ws = "ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS"
     stmts = _statements("stage0")
@@ -204,7 +227,7 @@ def test_catch_up_workspace_upload_has_live_version_and_commit():
 
 
 def test_catch_up_sql_is_idempotent():
-    for name in ("stage0", "stage1", "stage2"):
+    for name in ("stage0", "stage1", "stage2", "stage3"):
         text = (ROOT / f"setup/catch_up/{name}.sql").read_text()
         assert "OR REPLACE" not in text.upper(), name
 

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Stages and file formats</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Stages and file formats</h1>
+<p>Data reaches Snowflake as files. Before a table can hold the rows, the files need a place to sit and a description of how to read them. That place is a stage, and that description is a file format.</p>
+<p>This stage loads the same three CSV files the dbt course seeds: <code>raw_customers.csv</code>, <code>raw_orders.csv</code> and <code>raw_payments.csv</code>. They are copied into the course folder under <code>data/</code>.</p>
+<h2>Stages</h2>
+<p>A stage is a location that holds files for loading. There are two kinds:</p>
+<table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Where the files live</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Internal</td>
+<td>In storage that Snowflake manages for you</td>
+<td><code>@LEARN_SNOWFLAKE.RAW.LANDING</code></td>
+</tr>
+<tr>
+<td>External</td>
+<td>In your own cloud storage: Amazon S3, Google Cloud Storage or Azure</td>
+<td>A stage with a <code>URL</code> such as <code>s3://...</code></td>
+</tr>
+</tbody>
+</table>
+<p>Internal stages come in three forms:</p>
+<table>
+<thead>
+<tr>
+<th>Form</th>
+<th>Name</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>User stage</td>
+<td><code>@~</code></td>
+<td>One per user. Only that user can use it</td>
+</tr>
+<tr>
+<td>Table stage</td>
+<td><code>@%RAW_ORDERS</code></td>
+<td>One per table. Loads only into that table</td>
+</tr>
+<tr>
+<td>Named stage</td>
+<td><code>@LEARN_SNOWFLAKE.RAW.LANDING</code></td>
+<td>A schema object you create, with its own grants</td>
+</tr>
+</tbody>
+</table>
+<p>The course uses a named internal stage. It needs no cloud account, and any role you grant can use it:</p>
+<pre><code class="language-sql">CREATE STAGE IF NOT EXISTS LEARN_SNOWFLAKE.RAW.LANDING;
+</code></pre>
+<p><code>@</code> marks a stage name in SQL. <code>LIST @LEARN_SNOWFLAKE.RAW.LANDING</code> shows its files with their <code>name</code>, <code>size</code>, <code>md5</code> and <code>last_modified</code>.</p>
+<h2>File formats</h2>
+<p>A file format is a named object that says how to read a file. For CSV the main options are:</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>What it does</th>
+<th>Course value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TYPE</code></td>
+<td>CSV, JSON, Parquet, Avro, ORC or XML</td>
+<td><code>CSV</code></td>
+</tr>
+<tr>
+<td><code>SKIP_HEADER</code></td>
+<td>Number of lines to skip at the top</td>
+<td><code>1</code></td>
+</tr>
+<tr>
+<td><code>FIELD_OPTIONALLY_ENCLOSED_BY</code></td>
+<td>The quote character around a field</td>
+<td><code>'"'</code></td>
+</tr>
+<tr>
+<td><code>PARSE_HEADER</code></td>
+<td>Read column names from the first line</td>
+<td>Used in the next lesson</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-sql">CREATE OR REPLACE FILE FORMAT LEARN_SNOWFLAKE.RAW.CSV_FMT
+  TYPE = CSV
+  SKIP_HEADER = 1
+  FIELD_OPTIONALLY_ENCLOSED_BY = '&quot;';
+</code></pre>
+<p><code>DESC FILE FORMAT LEARN_SNOWFLAKE.RAW.CSV_FMT</code> lists every option and its value. The defaults handle the rest. For example, a new line means <code>\n</code> or <code>\r\n</code>, so a file saved on Windows loads the same way. <code>raw_orders.csv</code> happens to be one of those.</p>
+<p><code>OR REPLACE</code> is fine on a file format, because it holds no data. It is not fine on a stage: replacing a stage drops it, and its files with it.</p>
+<h2>PUT: upload a file</h2>
+<p><code>PUT</code> copies a local file to an internal stage:</p>
+<pre><code class="language-sql">PUT file://data/raw_orders.csv @LEARN_SNOWFLAKE.RAW.LANDING AUTO_COMPRESS = TRUE OVERWRITE = TRUE;
+</code></pre>
+<ul>
+<li><code>AUTO_COMPRESS = TRUE</code> gzips the file on the way up, so the stage holds <code>raw_orders.csv.gz</code>. This is the default. <code>COPY INTO</code> detects the compression when it reads the file.</li>
+<li><code>OVERWRITE = TRUE</code> replaces a staged file of the same name. The default, <code>FALSE</code>, leaves the staged file as it is.</li>
+<li><code>PUT</code> runs from a client: the Python connector that <code>snowflake-learn</code> uses, <code>snow sql</code>, or a driver. It does not run in a Snowsight worksheet. Snowsight has its own upload screen for small files.</li>
+</ul>
+<p>The Snowflake docs write the path as an absolute one, like <code>file:///Users/you/learn-data/snowflake/data/raw_orders.csv</code>. The course writes <code>file://data/raw_orders.csv</code> instead. That path is relative, so it is read from the folder the client runs in. <code>snowflake-learn</code> runs every exercise from the course folder, where <code>data/</code> is. Run it from the same folder if you use <code>snow sql -f</code>.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Running PUT from another folder.</strong> The relative path then points nowhere. Run it from the course folder.</li>
+<li><strong>Replacing the stage.</strong> <code>CREATE OR REPLACE STAGE</code> deletes the files you uploaded.</li>
+<li><strong>Forgetting the header.</strong> Without <code>SKIP_HEADER = 1</code>, <code>COPY</code> tries to load <code>id,user_id,order_date,status</code> as a row and fails on the types.</li>
+<li><strong>Short names.</strong> Write <code>LEARN_SNOWFLAKE.RAW.LANDING</code>, not <code>LANDING</code>. A short name depends on the session&rsquo;s current schema.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage3/stage_and_format.sql</code>. Create <code>CSV_FMT</code> and the <code>LANDING</code> stage. Press <code>v</code>.</li>
+<li>Open <code>exercises/stage3/put_files.sql</code>. <code>PUT</code> the three files. Press <code>v</code>.</li>
+<li>Run <code>LIST @LEARN_SNOWFLAKE.RAW.LANDING;</code> to see the three <code>.csv.gz</code> files.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

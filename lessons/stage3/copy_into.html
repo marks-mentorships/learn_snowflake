@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>COPY INTO</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>COPY INTO</h1>
+<p><code>COPY INTO</code> reads staged files and loads their rows into a table. It is Snowflake&rsquo;s bulk loader: you run it on a warehouse, when you choose, for a set of files.</p>
+<p>The course loads on <code>LEARN_WH_LOAD</code>, the loading warehouse from Stage 1. Every loading exercise starts with <code>USE WAREHOUSE LEARN_WH_LOAD;</code>, so loads do not compete with queries on <code>LEARN_WH</code>.</p>
+<h2>The raw tables</h2>
+<p>The three tables match the dbt course seeds, column for column:</p>
+<table>
+<thead>
+<tr>
+<th>Table</th>
+<th>Columns</th>
+<th>Rows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LEARN_SNOWFLAKE.RAW.RAW_CUSTOMERS</code></td>
+<td><code>id INTEGER, first_name VARCHAR, last_name VARCHAR</code></td>
+<td>100</td>
+</tr>
+<tr>
+<td><code>LEARN_SNOWFLAKE.RAW.RAW_ORDERS</code></td>
+<td><code>id INTEGER, user_id INTEGER, order_date DATE, status VARCHAR</code></td>
+<td>99</td>
+</tr>
+<tr>
+<td><code>LEARN_SNOWFLAKE.RAW.RAW_PAYMENTS</code></td>
+<td><code>id INTEGER, order_id INTEGER, payment_method VARCHAR, amount INTEGER</code></td>
+<td>113</td>
+</tr>
+</tbody>
+</table>
+<p><code>amount</code> is in cents, as in the dbt course. <code>1000</code> means 10.00. The dbt staging model divides it by 100. The raw table keeps the file as it is.</p>
+<h2>Load one file</h2>
+<pre><code class="language-sql">COPY INTO LEARN_SNOWFLAKE.RAW.RAW_ORDERS
+  FROM @LEARN_SNOWFLAKE.RAW.LANDING/raw_orders.csv
+  FILE_FORMAT = (FORMAT_NAME = LEARN_SNOWFLAKE.RAW.CSV_FMT);
+</code></pre>
+<ul>
+<li><code>FROM</code> names a stage and a path. The path is a prefix, so <code>raw_orders.csv</code> also matches the staged <code>raw_orders.csv.gz</code>. A <code>FROM</code> with only the stage name would read every file in it.</li>
+<li><code>FILE_FORMAT</code> points at the named format from the last lesson.</li>
+<li>Columns are matched by position: the first field goes into the first column. Keep the table&rsquo;s columns in the same order as the file.</li>
+</ul>
+<p>The result has one row per file, with <code>status</code> <code>LOADED</code>, <code>rows_parsed</code> and <code>rows_loaded</code>.</p>
+<h2>Load metadata</h2>
+<p>Each table keeps load metadata: a record of which files were loaded into it, kept for 64 days. A second <code>COPY</code> of an unchanged file into the same table skips it and loads 0 rows. This is what stops a re-run from doubling the data.</p>
+<p>To load the same file again on purpose:</p>
+<table>
+<thead>
+<tr>
+<th>Way</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CREATE OR REPLACE TABLE</code>, then <code>COPY</code></td>
+<td>A new table has no load metadata. The exercise does this, because the tables are its own output</td>
+</tr>
+<tr>
+<td><code>TRUNCATE TABLE</code>, then <code>COPY</code></td>
+<td><code>TRUNCATE</code> deletes the rows and the load metadata. The catch-up file does this</td>
+</tr>
+<tr>
+<td><code>COPY ... FORCE = TRUE</code></td>
+<td>Loads every file again, whatever the metadata says. On a full table this duplicates rows</td>
+</tr>
+</tbody>
+</table>
+<p><code>CREATE OR REPLACE TABLE</code> makes a new table, so the Stage 2 future grant gives <code>LEARN_READER</code> <code>SELECT</code> on it again.</p>
+<h2>Errors</h2>
+<p>By default a bulk <code>COPY</code> stops at the first bad row and loads nothing from the statement: <code>ON_ERROR = ABORT_STATEMENT</code>. Two tools help before and after a load.</p>
+<p><strong>Before: <code>VALIDATION_MODE</code>.</strong> It reads the files and reports, without loading anything:</p>
+<pre><code class="language-sql">COPY INTO LEARN_SNOWFLAKE.RAW.RAW_ORDERS
+  FROM @LEARN_SNOWFLAKE.RAW.LANDING/bad_orders.csv
+  FILE_FORMAT = (FORMAT_NAME = LEARN_SNOWFLAKE.RAW.CSV_FMT)
+  VALIDATION_MODE = RETURN_ERRORS;
+</code></pre>
+<p><code>RETURN_ERRORS</code> returns one row per error, with the columns <code>ERROR</code>, <code>FILE</code>, <code>LINE</code>, <code>CHARACTER</code>, <code>BYTE_OFFSET</code>, <code>CATEGORY</code>, <code>CODE</code>, <code>SQL_STATE</code>, <code>COLUMN_NAME</code>, <code>ROW_NUMBER</code> and <code>ROW_START_LINE</code>. <code>RETURN_10_ROWS</code> instead returns the first 10 rows as they would load, or fails on the first error.</p>
+<p><code>data/bad_orders.csv</code> has five orders. Two have an <code>order_date</code> that is not a date, <code>not-a-date</code> and <code>unknown</code>, so <code>RETURN_ERRORS</code> returns two rows.</p>
+<p><strong>Skip the bad rows: <code>ON_ERROR = CONTINUE</code>.</strong> The load keeps the good rows and drops the bad ones. On <code>bad_orders.csv</code> that would load three rows. The exercise does not do this, because <code>RAW_ORDERS</code> must stay at 99 rows.</p>
+<p><strong>After: <code>VALIDATE</code> and <code>COPY_HISTORY</code>.</strong> These look back at loads that already ran:</p>
+<ul>
+<li><code>SELECT * FROM TABLE(VALIDATE(LEARN_SNOWFLAKE.RAW.RAW_ORDERS, JOB_ID =&gt; '_last'));</code> returns every error from the last <code>COPY</code> in your session. It returns nothing for a load that used the default <code>ON_ERROR = ABORT_STATEMENT</code>, so it is for loads run with <code>CONTINUE</code>.</li>
+<li><code>LEARN_SNOWFLAKE.INFORMATION_SCHEMA.COPY_HISTORY(TABLE_NAME =&gt; 'LEARN_SNOWFLAKE.RAW.RAW_ORDERS', START_TIME =&gt; DATEADD(hour, -1, CURRENT_TIMESTAMP()))</code> lists each file loaded into a table in the last 14 days, with its status, row counts and first error. It covers Snowpipe loads too.</li>
+</ul>
+<h2>INFER_SCHEMA</h2>
+<p><code>INFER_SCHEMA</code> reads staged files and guesses their columns. It returns one row per column, with <code>COLUMN_NAME</code>, <code>TYPE</code>, <code>NULLABLE</code>, <code>EXPRESSION</code>, <code>FILENAMES</code> and <code>ORDER_ID</code>.</p>
+<p>For CSV, the column names come from the header only if the file format sets <code>PARSE_HEADER = TRUE</code>. Otherwise they are <code>c1</code>, <code>c2</code> and so on. <code>PARSE_HEADER</code> cannot be combined with <code>SKIP_HEADER</code>, so the exercise makes a second format:</p>
+<pre><code class="language-sql">CREATE OR REPLACE FILE FORMAT LEARN_SNOWFLAKE.RAW.CSV_HEADER_FMT
+  TYPE = CSV
+  PARSE_HEADER = TRUE
+  FIELD_OPTIONALLY_ENCLOSED_BY = '&quot;';
+
+SELECT *
+  FROM TABLE(INFER_SCHEMA(
+    LOCATION =&gt; '@LEARN_SNOWFLAKE.RAW.LANDING/raw_orders.csv',
+    FILE_FORMAT =&gt; 'LEARN_SNOWFLAKE.RAW.CSV_HEADER_FMT'
+  ));
+</code></pre>
+<p><code>CREATE TABLE ... USING TEMPLATE</code> turns that output into a table, so you do not type the columns:</p>
+<pre><code class="language-sql">CREATE TABLE my_orders USING TEMPLATE (
+  SELECT ARRAY_AGG(OBJECT_CONSTRUCT(*)) WITHIN GROUP (ORDER BY order_id)
+    FROM TABLE(INFER_SCHEMA(
+      LOCATION =&gt; '@LEARN_SNOWFLAKE.RAW.LANDING/raw_orders.csv',
+      FILE_FORMAT =&gt; 'LEARN_SNOWFLAKE.RAW.CSV_HEADER_FMT'
+    ))
+);
+</code></pre>
+<p>The guess comes from the data it reads, so check the types before you rely on them. The course types the raw tables by hand.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Loading the whole stage.</strong> <code>FROM @LEARN_SNOWFLAKE.RAW.LANDING</code> reads every file, including <code>bad_orders.csv</code>. Name the file.</li>
+<li><strong>Expecting a re-run to reload.</strong> Load metadata skips files already loaded. Recreate or truncate the table first.</li>
+<li><strong>Using FORCE on a full table.</strong> It duplicates every row.</li>
+<li><strong>Loading bad rows to see the errors.</strong> Use <code>VALIDATION_MODE</code> first. It loads nothing.</li>
+<li><strong>INFER_SCHEMA with the loading format.</strong> <code>CSV_FMT</code> skips the header, so the names come back as <code>c1</code>, <code>c2</code>.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage3/copy_raw.sql</code>. Create the three tables and <code>COPY</code> each file. Press <code>v</code>: 100, 99 and 113 rows.</li>
+<li>Open <code>exercises/stage3/copy_errors.sql</code>. <code>PUT</code> <code>bad_orders.csv</code> and validate it. Press <code>v</code>: two errors.</li>
+<li>Open <code>exercises/stage3/infer_schema.sql</code>. Create <code>CSV_HEADER_FMT</code> and run <code>INFER_SCHEMA</code>. Press <code>v</code>: four columns.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

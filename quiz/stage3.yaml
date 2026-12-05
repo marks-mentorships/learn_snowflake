@@ -1,0 +1,85 @@
+topic: stage3
+questions:
+  - id: stage3_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "Why does the exercise use CREATE STAGE IF NOT EXISTS instead of CREATE OR REPLACE STAGE?"
+    options:
+      a: "OR REPLACE is not allowed on stages"
+      b: "Replacing a stage drops it and every file in it, so the uploaded files would be lost"
+      c: "IF NOT EXISTS makes the stage faster"
+      d: "OR REPLACE would also replace the file format"
+    answer: b
+    explanation: |
+      `CREATE OR REPLACE` drops the old object and makes a new one. For an internal stage, the files go with it. A file format holds no data, so replacing it is harmless.
+    related_item: stage_and_format
+
+  - id: stage3_02
+    difficulty: easy
+    type: multiple_choice
+    prompt: "You run PUT file://data/raw_orders.csv @LEARN_SNOWFLAKE.RAW.LANDING AUTO_COMPRESS = TRUE. What does LIST @LEARN_SNOWFLAKE.RAW.LANDING show?"
+    options:
+      a: "landing/raw_orders.csv"
+      b: "landing/raw_orders.csv.gz"
+      c: "The rows of the file"
+      d: "Nothing, until COPY INTO runs"
+    answer: b
+    explanation: |
+      `AUTO_COMPRESS = TRUE` gzips the file during upload, so the stage holds `raw_orders.csv.gz`. `COPY INTO` detects the compression and reads it as usual.
+    related_item: put_files
+
+  - id: stage3_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You run the same COPY INTO RAW_ORDERS FROM @LANDING/raw_orders.csv twice, with the file unchanged. How many rows does the second run load?"
+    options:
+      a: "99, so the table now has 198 rows"
+      b: "0, because the table's load metadata records that the file was already loaded"
+      c: "It fails with a duplicate key error"
+      d: "99, replacing the old rows"
+    answer: b
+    explanation: |
+      Each table keeps load metadata for 64 days and skips files it has already loaded. To load again, use `FORCE = TRUE` (which duplicates rows), `TRUNCATE TABLE` first (which also clears the load metadata), or recreate the table.
+    related_item: copy_raw
+
+  - id: stage3_04
+    difficulty: medium
+    type: multiple_choice
+    prompt: "What does COPY INTO ... VALIDATION_MODE = RETURN_ERRORS do?"
+    options:
+      a: "Loads the good rows and returns the bad ones"
+      b: "Checks the files and returns one row per error, without loading anything"
+      c: "Loads every row and turns bad values into NULL"
+      d: "Returns the first 10 rows of the file"
+    answer: b
+    explanation: |
+      Validation mode only reads. Each error comes back as a row with columns such as `ERROR`, `FILE` and `LINE`. To load the good rows and skip the bad ones, you would use `ON_ERROR = CONTINUE` instead.
+    related_item: copy_errors
+
+  - id: stage3_05
+    difficulty: hard
+    type: multiple_choice
+    prompt: "INFER_SCHEMA on raw_orders.csv returns columns named c1, c2, c3, c4. What is wrong?"
+    options:
+      a: "The file is compressed"
+      b: "The file format does not set PARSE_HEADER = TRUE, so the header line is not used for names"
+      c: "INFER_SCHEMA only works on Parquet"
+      d: "The stage needs a directory table"
+    answer: b
+    explanation: |
+      For CSV, `INFER_SCHEMA` takes column names from the header only when the format sets `PARSE_HEADER = TRUE`. That option cannot be combined with `SKIP_HEADER`, which is why the exercise makes a second format, `CSV_HEADER_FMT`.
+    related_item: infer_schema
+
+  - id: stage3_06
+    difficulty: hard
+    type: multiple_choice
+    prompt: "How is Snowpipe billed?"
+    options:
+      a: "By the warehouse it runs on, per second"
+      b: "A fixed number of credits per GB loaded, with no warehouse; text files count at their uncompressed size"
+      c: "A flat fee per pipe per month"
+      d: "It is free on every edition"
+    answer: b
+    explanation: |
+      Snowpipe runs on serverless compute that Snowflake manages. It charges a fixed rate per GB of data loaded, and CSV or JSON files are measured uncompressed. There is no per-file charge and no warehouse to size.
+    related_item: snowpipe

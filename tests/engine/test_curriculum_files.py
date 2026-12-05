@@ -98,7 +98,32 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 10
+    assert len(with_quiz) == 15
     topics = load_topics_for_items(with_quiz)
-    assert len(topics) == 3
-    assert [len(t.questions) for t in topics] == [4, 6, 6]
+    assert len(topics) == 4
+    assert [len(t.questions) for t in topics] == [4, 6, 6, 6]
+
+
+def test_raw_data_files_are_copies_of_the_dbt_seeds():
+    for name in ("raw_customers", "raw_orders", "raw_payments"):
+        copy = ROOT / "data" / f"{name}.csv"
+        seed = ROOT.parent / "dbt" / "data" / f"{name}.csv"
+        assert copy.read_bytes() == seed.read_bytes(), name
+
+
+def test_bad_orders_has_three_good_rows_and_two_bad_dates():
+    import datetime
+
+    lines = (ROOT / "data" / "bad_orders.csv").read_text().splitlines()
+    assert lines[0] == "id,user_id,order_date,status"
+    rows = [ln.split(",") for ln in lines[1:]]
+    assert len(rows) == 5
+
+    def is_date(value):
+        try:
+            datetime.date.fromisoformat(value)
+            return True
+        except ValueError:
+            return False
+
+    assert sum(is_date(r[2]) for r in rows) == 3
