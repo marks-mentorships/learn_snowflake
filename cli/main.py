@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """snowflake-learn CLI — interactive learning environment for Snowflake."""
 
+import contextlib
 import html
 import os
+import re
 import tempfile
 import webbrowser
 import typer
@@ -19,7 +21,7 @@ from cli.state import is_done, is_verified, load_state, mark_done, mark_verified
 # ---------------------------------------------------------------------------
 from verifier.local import LocalVerifier
 from verifier.file import FileVerifier
-from verifier.snowflake import SnowflakeVerifier
+from verifier.snowflake import SnowflakeVerifier, connect, drop_course_objects
 
 VERIFIER_REGISTRY: dict[str, type] = {
     "local":     LocalVerifier,
@@ -451,8 +453,10 @@ def list_cmd() -> None:
 
 
 @app.command()
-def reset() -> None:
-    """Reset all progress and restore exercise scaffolds."""
+def reset(
+    yes: bool = typer.Option(False, "--yes", "-y", help="Drop Snowflake course objects without asking."),
+) -> None:
+    """Reset progress, restore exercise scaffolds and drop the course objects in Snowflake."""
     console.print("[dim]Resetting progress...[/]")
     save_state({"current": CURRICULUM[0].id, "done": [], "verified": []})
 
@@ -461,7 +465,59 @@ def reset() -> None:
         if item.type == "exercise" and item.original:
             reset_exercise(item)
 
+    if yes or typer.confirm(
+        "Drop LEARN_SNOWFLAKE, LEARN_WH and LEARN_WH_LOAD in your Snowflake account?", default=False
+    ):
+        try:
+            conn = connect()
+        except Exception as e:
+            console.print(f"Snowflake objects were not dropped: could not connect ({e}).", markup=False)
+        else:
+            try:
+                drop_course_objects(conn)
+                console.print("[dim]Dropped the course objects in Snowflake.[/]")
+            except Exception as e:
+                console.print(f"Snowflake objects were not dropped: {e}", markup=False)
+            finally:
+                conn.close()
+    else:
+        console.print("Snowflake objects were not dropped.")
+
     console.print("[green]Reset complete.[/]")
+
+
+@app.command(name="catch-up")
+def catch_up(stage: int = typer.Argument(..., help="Stage number to rebuild the account state for.")) -> None:
+    """Rebuild in Snowflake every object the course expects by the end of STAGE."""
+    catch_dir = ROOT / "setup" / "catch_up"
+    path = catch_dir / f"stage{stage}.sql"
+    if not path.exists():
+        available = sorted(
+            int(m.group(1)) for p in catch_dir.glob("stage*.sql") if (m := re.fullmatch(r"stage(\d+)\.sql", p.name))
+        )
+        listing = ", ".join(str(n) for n in available) or "none"
+        console.print(f"No catch-up file for stage {stage}. Available stages: {listing}.", markup=False)
+        raise typer.Exit(1)
+
+    connection_name = os.environ.get("SNOWFLAKE_CONNECTION", "learn")
+    try:
+        conn = connect()
+    except Exception as e:
+        console.print(
+            f"Could not connect to Snowflake using connection '{connection_name}' "
+            f"from ~/.snowflake/connections.toml: {e}",
+            markup=False,
+        )
+        raise typer.Exit(1)
+    try:
+        with contextlib.chdir(ROOT):
+            conn.execute_string(path.read_text(), remove_comments=True)
+    except Exception as e:
+        console.print(f"Catch-up for stage {stage} failed: {e}", markup=False)
+        raise typer.Exit(1)
+    finally:
+        conn.close()
+    console.print(f"[green]Caught up to the end of stage {stage}.[/]")
 
 
 @app.command(name="reset-progress")
