@@ -19,10 +19,12 @@ from cli.state import is_done, is_verified, load_state, mark_done, mark_verified
 # ---------------------------------------------------------------------------
 from verifier.local import LocalVerifier
 from verifier.file import FileVerifier
+from verifier.snowflake import SnowflakeVerifier
 
 VERIFIER_REGISTRY: dict[str, type] = {
-    "local": LocalVerifier,
-    "file":  FileVerifier,
+    "local":     LocalVerifier,
+    "file":      FileVerifier,
+    "snowflake": SnowflakeVerifier,
 }
 
 # Course branding — override via env vars if needed.
