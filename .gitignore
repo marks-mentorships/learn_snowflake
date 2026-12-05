@@ -3,3 +3,4 @@ __pycache__/
 progress.txt
 drawings/node_modules/
 *.egg-info/
+*.p8

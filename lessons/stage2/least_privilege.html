@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Least privilege</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Least privilege</h1>
+<p>Least privilege means each role gets only the access its job needs. A dashboard or an AI agent that only reads data should run as a role that only reads data. If it is misused, it can do little harm.</p>
+<p>This lesson builds <code>LEARN_READER</code> into that role for the new <code>RAW</code> schema.</p>
+<h2>The USAGE chain</h2>
+<p>Objects live inside containers: a table is in a schema, and a schema is in a database. To reach a table, a role needs a privilege at every level:</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Privilege</th>
+<th>Statement</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Database</td>
+<td><code>USAGE</code></td>
+<td><code>GRANT USAGE ON DATABASE LEARN_SNOWFLAKE TO ROLE LEARN_READER;</code></td>
+</tr>
+<tr>
+<td>Schema</td>
+<td><code>USAGE</code></td>
+<td><code>GRANT USAGE ON SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_READER;</code></td>
+</tr>
+<tr>
+<td>Table</td>
+<td><code>SELECT</code></td>
+<td><code>GRANT SELECT ON TABLE ... TO ROLE LEARN_READER;</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>SELECT</code> on a table without <code>USAGE</code> on its schema and database does nothing. The query fails with &ldquo;does not exist or not authorized&rdquo;. Even <code>SHOW TABLES IN SCHEMA</code> needs <code>USAGE</code> on the database and the schema.</p>
+<p>To run a query, the role also needs a warehouse:</p>
+<pre><code class="language-sql">GRANT USAGE ON WAREHOUSE LEARN_WH TO ROLE LEARN_READER;
+</code></pre>
+<p>Always write the full name, <code>LEARN_SNOWFLAKE.RAW</code>. A plain <code>RAW</code> means whatever database the session happens to be in.</p>
+<h2>Future grants</h2>
+<p><code>RAW</code> is empty now. Stage 3 loads tables into it. A grant on a table only works once the table exists, so you would have to grant again after every load.</p>
+<p>A future grant solves this. It applies to each new object of a type in a schema:</p>
+<pre><code class="language-sql">GRANT SELECT ON FUTURE TABLES IN SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_READER;
+</code></pre>
+<p>Each table created in <code>RAW</code> from now on comes with <code>SELECT</code> for <code>LEARN_READER</code>. A future grant does not touch tables that already exist. For those, use:</p>
+<pre><code class="language-sql">GRANT SELECT ON ALL TABLES IN SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_READER;
+</code></pre>
+<p>Read future grants back with <code>SHOW FUTURE GRANTS IN SCHEMA LEARN_SNOWFLAKE.RAW</code>. The row&rsquo;s <code>name</code> is <code>LEARN_SNOWFLAKE.RAW.&lt;TABLE&gt;</code>, the schema plus the object type in angle brackets.</p>
+<p>Granting on future objects in a standard schema needs the global <code>MANAGE GRANTS</code> privilege, which only <code>SECURITYADMIN</code> and <code>ACCOUNTADMIN</code> have by default. The exercise runs as <code>ACCOUNTADMIN</code>, the role that owns the course database.</p>
+<h2>What a read-only role holds</h2>
+<p>When this stage is done, <code>LEARN_READER</code> holds exactly:</p>
+<ul>
+<li><code>USAGE</code> on the database <code>LEARN_SNOWFLAKE</code></li>
+<li><code>USAGE</code> on the schema <code>LEARN_SNOWFLAKE.RAW</code></li>
+<li><code>USAGE</code> on the warehouse <code>LEARN_WH</code></li>
+<li><code>SELECT</code> on future tables in <code>LEARN_SNOWFLAKE.RAW</code></li>
+</ul>
+<p>It owns nothing and cannot create, change or drop anything. <code>LEARN_ROLE</code> inherits all of it, because <code>LEARN_READER</code> is granted to <code>LEARN_ROLE</code>.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Granting SELECT without the USAGE chain.</strong> The role still cannot see the table.</li>
+<li><strong>Expecting a future grant to cover existing tables.</strong> It covers new ones only. Add <code>ON ALL TABLES</code> for the rest.</li>
+<li><strong>Mixing database and schema future grants.</strong> If the same object type has future grants at both the database and the schema level, the schema-level grants win and the database-level ones are ignored, even when they are for different roles.</li>
+<li><strong>Granting ALL to be safe.</strong> <code>ALL</code> on a schema lets a role create objects in it. A reader needs only <code>USAGE</code> and <code>SELECT</code>.</li>
+<li><strong>Forgetting the warehouse.</strong> A role with read access but no warehouse cannot run a query.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage2/schema_grants.sql</code>.</li>
+<li>Create <code>LEARN_SNOWFLAKE.RAW</code>, grant the three <code>USAGE</code> privileges and the future <code>SELECT</code>.</li>
+<li>Press <code>v</code> to verify.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

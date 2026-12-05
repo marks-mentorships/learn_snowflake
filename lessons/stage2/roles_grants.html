@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Roles and grants</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Roles and grants</h1>
+<p>Snowflake never gives a privilege straight to a person by default. It gives privileges to roles, and gives roles to users. This is role-based access control, and every <code>GRANT</code> in this stage follows it.</p>
+<h2>Privileges, roles and users</h2>
+<ul>
+<li>A <strong>privilege</strong> is one allowed action on one object, like <code>USAGE</code> on a warehouse or <code>SELECT</code> on a table.</li>
+<li>A <strong>role</strong> holds a set of privileges.</li>
+<li>A <strong>user</strong> holds one or more roles. A session runs as one primary role at a time.</li>
+</ul>
+<p>When you create an object, the role you are using becomes its owner. The owner holds the <code>OWNERSHIP</code> privilege and can grant access to others.</p>
+<h2>Role hierarchy</h2>
+<p>A role can be granted to another role:</p>
+<pre><code class="language-sql">GRANT ROLE LEARN_READER TO ROLE LEARN_ROLE;
+</code></pre>
+<p>The role after <code>TO ROLE</code> is the parent. It inherits every privilege of the role it received, and of every role below that. Here, <code>LEARN_ROLE</code> can do everything <code>LEARN_READER</code> can. <code>LEARN_READER</code> gains nothing from <code>LEARN_ROLE</code>.</p>
+<p>Owning a role is not the same as inheriting from it. The role that created <code>LEARN_READER</code> owns it but does not get its privileges unless it is above it in the hierarchy.</p>
+<p><code>SHOW GRANTS TO ROLE LEARN_ROLE</code> lists a granted role as a row with <code>privilege</code> <code>USAGE</code>, <code>granted_on</code> <code>ROLE</code> and the child role in <code>name</code>.</p>
+<h2>System roles</h2>
+<p>Every account comes with these roles:</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>What it is for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ACCOUNTADMIN</code></td>
+<td>The top role. It holds <code>SYSADMIN</code> and <code>SECURITYADMIN</code>. Give it to very few people</td>
+</tr>
+<tr>
+<td><code>SECURITYADMIN</code></td>
+<td>Manages grants. It holds the global <code>MANAGE GRANTS</code> privilege and inherits <code>USERADMIN</code></td>
+</tr>
+<tr>
+<td><code>USERADMIN</code></td>
+<td>Creates and manages users and roles</td>
+</tr>
+<tr>
+<td><code>SYSADMIN</code></td>
+<td>Creates warehouses and databases. Custom roles should sit under it</td>
+</tr>
+<tr>
+<td><code>PUBLIC</code></td>
+<td>Granted to every user and every role. Anything it owns, everyone can use</td>
+</tr>
+</tbody>
+</table>
+<p>Snowflake recommends granting the top of your custom role tree to <code>SYSADMIN</code>. Then system administrators can manage every object those roles own. That is why Stage 0 ran:</p>
+<pre><code class="language-sql">GRANT ROLE LEARN_ROLE TO ROLE SYSADMIN;
+</code></pre>
+<p>After this stage the course tree is <code>SYSADMIN</code>, then <code>LEARN_ROLE</code>, then <code>LEARN_READER</code>.</p>
+<h2>Which role runs the exercises</h2>
+<p>In a team account you would create roles and users as <code>USERADMIN</code> and grant as <code>SECURITYADMIN</code>. The course objects from Stage 0 are owned by <code>ACCOUNTADMIN</code>, so the Stage 2 exercises keep using <code>ACCOUNTADMIN</code> and every course object has one owner on your one-person trial.</p>
+<h2>Make it safe to run again</h2>
+<p><code>CREATE ROLE IF NOT EXISTS</code> makes the role only when it is missing. A <code>GRANT</code> that already exists changes nothing, so the file has the same end state every time you run it. Avoid <code>CREATE OR REPLACE ROLE</code>. It drops the role and every grant on it.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Granting the wrong way round.</strong> <code>GRANT ROLE LEARN_ROLE TO ROLE LEARN_READER</code> puts the course role under the read-only role. Read it as &ldquo;give the child to the parent&rdquo;.</li>
+<li><strong>Creating a role and never granting it.</strong> A role that is not granted to a user or to a parent role is useless. A custom role that is not under <code>SYSADMIN</code> is also out of reach of system administrators.</li>
+<li><strong>Doing daily work as ACCOUNTADMIN.</strong> It can do anything, including mistakes. Use it for setup only.</li>
+<li><strong>Replacing a role.</strong> <code>CREATE OR REPLACE ROLE</code> loses its grants.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage2/reader_role.sql</code>.</li>
+<li>Create <code>LEARN_READER</code> and grant it to <code>LEARN_ROLE</code>.</li>
+<li>Press <code>v</code> to verify.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

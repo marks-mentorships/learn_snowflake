@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Service users and key pairs</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Service users and key pairs</h1>
+<p>Programs connect to Snowflake too: a scheduled load, a dbt job, the AI agent you build later. They should not borrow your login. Each one gets its own user, with its own role, that signs in without a person.</p>
+<h2>Service users</h2>
+<p>A user&rsquo;s <code>TYPE</code> says whether it is a person or a program:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>PERSON</code></td>
+<td>A human. The default</td>
+</tr>
+<tr>
+<td><code>SERVICE</code></td>
+<td>A program that runs with no person present</td>
+</tr>
+<tr>
+<td><code>LEGACY_SERVICE</code></td>
+<td>Like <code>SERVICE</code>, but still allows a password. Being deprecated</td>
+</tr>
+</tbody>
+</table>
+<p>A <code>SERVICE</code> user cannot log in with a password and cannot enroll in MFA, because there is no one to approve a prompt. It cannot have a <code>PASSWORD</code>, <code>FIRST_NAME</code> or <code>LAST_NAME</code>. It signs in with a key pair, a programmatic access token (PAT), or workload identity federation.</p>
+<p>The course uses a key pair. A PAT for a <code>SERVICE</code> user needs a network policy first, and as Stage 0 explained, a network policy that locks the account to your home IP address is more setup than a trial needs.</p>
+<h2>Why not a password</h2>
+<p>A password is a shared secret. It travels to Snowflake on every login and sits in every config file that uses it. Anyone who copies it can log in.</p>
+<p>A key pair has two halves:</p>
+<ul>
+<li>The <strong>private key</strong> stays on your machine. It is never sent anywhere.</li>
+<li>The <strong>public key</strong> is stored on the Snowflake user. It is safe to share.</li>
+</ul>
+<p>To log in, the client signs a short token, a JSON Web Token (JWT), with the private key. Snowflake checks the signature with the public key. A stolen copy of the public key lets no one in.</p>
+<h2>Make the key pair</h2>
+<p>Make the keys in <code>~/.snowflake/keys/</code>, outside the course folder:</p>
+<pre><code class="language-bash">mkdir -p ~/.snowflake/keys &amp;&amp; chmod 700 ~/.snowflake/keys
+openssl genrsa 2048 | openssl pkcs8 -topk8 -inform PEM -out ~/.snowflake/keys/learn_svc.p8 -nocrypt
+chmod 600 ~/.snowflake/keys/learn_svc.p8
+openssl rsa -in ~/.snowflake/keys/learn_svc.p8 -pubout
+</code></pre>
+<p>The last command prints the public key between <code>-----BEGIN PUBLIC KEY-----</code> and <code>-----END PUBLIC KEY-----</code>. Snowflake wants only the body, on one line. This prints it that way:</p>
+<pre><code class="language-bash">openssl rsa -in ~/.snowflake/keys/learn_svc.p8 -pubout | grep -v -- '-----' | tr -d '\n'
+</code></pre>
+<p><code>-nocrypt</code> writes the private key without a passphrase, which keeps the course simple. For real work Snowflake suggests an encrypted key: drop <code>-nocrypt</code>, add <code>-v2 aes-256-cbc</code>, and give the passphrase to the client.</p>
+<p>The course <code>.gitignore</code> ignores <code>*.p8</code>, but the key should never be in the course folder in the first place.</p>
+<h2>Give the public key to the user</h2>
+<p>The exercise creates <code>LEARN_SVC</code> and then sets its properties:</p>
+<pre><code class="language-sql">ALTER USER LEARN_SVC SET
+  TYPE = SERVICE
+  DEFAULT_ROLE = LEARN_READER
+  DEFAULT_WAREHOUSE = LEARN_WH
+  RSA_PUBLIC_KEY = '&lt;paste the public key body here&gt;';
+GRANT ROLE LEARN_READER TO USER LEARN_SVC;
+</code></pre>
+<p><code>DEFAULT_ROLE</code> only names the role a session starts in. It does not grant the role, so the <code>GRANT</code> is still needed.</p>
+<p><code>DESC USER LEARN_SVC</code> shows the result. <code>RSA_PUBLIC_KEY_FP</code> holds the key&rsquo;s fingerprint, which starts with <code>SHA256:</code>. <code>SHOW GRANTS TO USER LEARN_SVC</code> lists the user&rsquo;s roles in its <code>role</code> column.</p>
+<p>Snowflake also has named key pairs (<code>ALTER USER ... ADD KEY PAIR</code>), which add role limits and expiry. The exercise uses <code>RSA_PUBLIC_KEY</code>, which the checker reads through <code>RSA_PUBLIC_KEY_FP</code>.</p>
+<h2>Connect as the service user</h2>
+<p>Add a second block to <code>~/.snowflake/connections.toml</code>, under your <code>[learn]</code> block:</p>
+<pre><code class="language-toml">[learn_svc]
+account = &quot;myorg-myaccount&quot;
+user = &quot;LEARN_SVC&quot;
+authenticator = &quot;SNOWFLAKE_JWT&quot;
+private_key_file = &quot;/Users/YOUR_NAME/.snowflake/keys/learn_svc.p8&quot;
+role = &quot;LEARN_READER&quot;
+warehouse = &quot;LEARN_WH&quot;
+</code></pre>
+<p>Use the same <code>account</code> as <code>[learn]</code> and the full path to your key. Test it after the exercise passes:</p>
+<pre><code class="language-bash">snow connection test -c learn_svc
+</code></pre>
+<p><code>snowflake-learn</code> keeps using <code>[learn]</code> for its checks. <code>[learn_svc]</code> is the login a program would use.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Pasting the BEGIN and END lines, or line breaks.</strong> <code>RSA_PUBLIC_KEY</code> takes the body only, on one line.</li>
+<li><strong>Pasting the private key.</strong> Only the public key goes into Snowflake or into any file in the course folder.</li>
+<li><strong>Setting DEFAULT_ROLE without a GRANT.</strong> The user cannot use a role it does not hold.</li>
+<li><strong>Keeping the key in the course folder.</strong> Keep it in <code>~/.snowflake/keys/</code> with <code>chmod 600</code>.</li>
+<li><strong>Using a person&rsquo;s user for a program.</strong> It breaks when that person turns on MFA or leaves.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Make the key pair in <code>~/.snowflake/keys/</code>.</li>
+<li>Open <code>exercises/stage2/service_user.sql</code> and paste the public key body where the header shows.</li>
+<li>Create <code>LEARN_SVC</code>, set its properties and key, and grant it <code>LEARN_READER</code>. Press <code>v</code>.</li>
+<li>Add the <code>[learn_svc]</code> block and run <code>snow connection test -c learn_svc</code>.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

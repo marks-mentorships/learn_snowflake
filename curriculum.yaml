@@ -221,3 +221,111 @@ stages:
             - type: last_result
               columns: [QUERY_ID, WAREHOUSE_NAME, TOTAL_ELAPSED_TIME]
               min_rows: 1
+
+  - id: stage_2_access_control
+    title: "Stage 2 — Access control"
+    items:
+      - id: roles_grants
+        title: "Roles and grants"
+        type: lesson
+        file: lessons/stage2/roles_grants.html
+
+      - id: reader_role
+        title: "Create a read-only role"
+        type: exercise
+        lesson:   lessons/stage2/roles_grants.html
+        exercise: exercises/stage2/reader_role.sql
+        original: originals/stage2/reader_role.sql
+        hints:    hints/stage2/reader_role.md
+        quiz:     quiz/stage2.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: ROLES
+              name: LEARN_READER
+            - type: grant_exists
+              role: LEARN_ROLE
+              privilege: USAGE
+              "on": ROLE
+              name: LEARN_READER
+
+      - id: least_privilege
+        title: "Least privilege"
+        type: lesson
+        file: lessons/stage2/least_privilege.html
+
+      - id: schema_grants
+        title: "Grant read access to a schema"
+        type: exercise
+        lesson:   lessons/stage2/least_privilege.html
+        exercise: exercises/stage2/schema_grants.sql
+        original: originals/stage2/schema_grants.sql
+        hints:    hints/stage2/schema_grants.md
+        quiz:     quiz/stage2.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: SCHEMAS
+              name: RAW
+              in: DATABASE LEARN_SNOWFLAKE
+            - type: grant_exists
+              role: LEARN_READER
+              privilege: USAGE
+              "on": DATABASE
+              name: LEARN_SNOWFLAKE
+            - type: grant_exists
+              role: LEARN_READER
+              privilege: USAGE
+              "on": SCHEMA
+              name: LEARN_SNOWFLAKE.RAW
+            - type: grant_exists
+              role: LEARN_READER
+              privilege: USAGE
+              "on": WAREHOUSE
+              name: LEARN_WH
+            - type: grant_exists
+              future: true
+              role: LEARN_READER
+              privilege: SELECT
+              "on": TABLE
+              schema: LEARN_SNOWFLAKE.RAW
+
+      - id: key_pair_auth
+        title: "Service users and key pairs"
+        type: lesson
+        file: lessons/stage2/key_pair_auth.html
+
+      - id: service_user
+        title: "Create a service user"
+        type: exercise
+        lesson:   lessons/stage2/key_pair_auth.html
+        exercise: exercises/stage2/service_user.sql
+        original: originals/stage2/service_user.sql
+        hints:    hints/stage2/service_user.md
+        quiz:     quiz/stage2.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: describe_property
+              describe: USER LEARN_SVC
+              property: TYPE
+              expected: SERVICE
+            - type: describe_property
+              describe: USER LEARN_SVC
+              property: DEFAULT_ROLE
+              expected: LEARN_READER
+            - type: describe_property
+              describe: USER LEARN_SVC
+              property: RSA_PUBLIC_KEY_FP
+              startswith: "SHA256:"
+            - type: query_value
+              name: LEARN_SVC holds LEARN_READER
+              sql: >-
+                SHOW GRANTS TO USER LEARN_SVC;
+                SELECT COUNT(*) FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE "role" = 'LEARN_READER'
+              expected: "1"

@@ -1,0 +1,85 @@
+topic: stage2
+questions:
+  - id: stage2_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "You run GRANT ROLE LEARN_READER TO ROLE LEARN_ROLE. Which role gains privileges?"
+    options:
+      a: "LEARN_READER gains every privilege of LEARN_ROLE"
+      b: "LEARN_ROLE gains every privilege of LEARN_READER"
+      c: "Both roles swap privileges"
+      d: "Neither, until a user is granted both roles"
+    answer: b
+    explanation: |
+      The role after `TO ROLE` is the parent. It inherits the privileges of the role it receives. `LEARN_ROLE` can now do everything `LEARN_READER` can, and `LEARN_READER` gains nothing.
+    related_item: roles_grants
+
+  - id: stage2_02
+    difficulty: easy
+    type: multiple_choice
+    prompt: "Which system role is meant to own warehouses, databases and the custom roles that use them?"
+    options:
+      a: "PUBLIC"
+      b: "USERADMIN"
+      c: "SYSADMIN"
+      d: "ORGADMIN"
+    answer: c
+    explanation: |
+      Snowflake recommends granting every custom role up to `SYSADMIN`, so system administrators can manage the objects those roles own. `USERADMIN` manages users and roles, and `SECURITYADMIN` manages grants. That is why Stage 0 ran `GRANT ROLE LEARN_ROLE TO ROLE SYSADMIN`.
+    related_item: roles_grants
+
+  - id: stage2_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "LEARN_READER has SELECT on LEARN_SNOWFLAKE.RAW.RAW_ORDERS but its queries fail with \"does not exist or not authorized\". What is the most likely cause?"
+    options:
+      a: "SELECT needs the OWNERSHIP privilege as well"
+      b: "LEARN_READER is missing USAGE on the database or the schema"
+      c: "The table must be granted to a user, not a role"
+      d: "Read-only roles cannot query tables in RAW"
+    answer: b
+    explanation: |
+      A role reaches an object only through its containers. It needs `USAGE` on `LEARN_SNOWFLAKE`, `USAGE` on `LEARN_SNOWFLAKE.RAW`, and `SELECT` on the table. To run the query it also needs `USAGE` on a warehouse.
+    related_item: least_privilege
+
+  - id: stage2_04
+    difficulty: medium
+    type: multiple_choice
+    prompt: "RAW already holds one table when you run GRANT SELECT ON FUTURE TABLES IN SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_READER. Can LEARN_READER read that table?"
+    options:
+      a: "Yes, future grants cover existing and new tables"
+      b: "No. A future grant applies only to tables created after it. Use GRANT SELECT ON ALL TABLES IN SCHEMA for the existing ones"
+      c: "Yes, but only after the warehouse resumes"
+      d: "No, future grants only work at the database level"
+    answer: b
+    explanation: |
+      `ON FUTURE` covers new objects only. `ON ALL TABLES IN SCHEMA` grants on the tables that exist right now. A read-only role usually gets both.
+    related_item: least_privilege
+
+  - id: stage2_05
+    difficulty: medium
+    type: multiple_choice
+    prompt: "Why does the course give LEARN_SVC a key pair instead of a password?"
+    options:
+      a: "Key pairs make queries run faster"
+      b: "A user with TYPE = SERVICE cannot log in with a password, and the private key never leaves your machine"
+      c: "Passwords are not allowed in connections.toml"
+      d: "Key pairs skip the need for a role"
+    answer: b
+    explanation: |
+      `SERVICE` users cannot have a password and cannot enroll in MFA. With a key pair, Snowflake stores only the public key. The client signs a JWT with the private key, so no secret is ever sent.
+    related_item: key_pair_auth
+
+  - id: stage2_06
+    difficulty: hard
+    type: multiple_choice
+    prompt: "You create LEARN_SVC with DEFAULT_ROLE = LEARN_READER but run no GRANT. What happens when it connects?"
+    options:
+      a: "It uses LEARN_READER, because the default role is a grant"
+      b: "It cannot use LEARN_READER. DEFAULT_ROLE only names the role to start in; the role must also be granted to the user"
+      c: "It gets ACCOUNTADMIN"
+      d: "The CREATE USER statement fails"
+    answer: b
+    explanation: |
+      `DEFAULT_ROLE` does not grant anything. Without `GRANT ROLE LEARN_READER TO USER LEARN_SVC`, the user does not hold the role and cannot use it. Check with `SHOW GRANTS TO USER LEARN_SVC`, which lists the user's roles in the `role` column.
+    related_item: service_user
