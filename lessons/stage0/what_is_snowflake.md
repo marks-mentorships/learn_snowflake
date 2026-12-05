@@ -12,6 +12,8 @@ This course teaches Snowflake in the order a data team meets it: set up, pay att
 - **Sharing.** You can share live tables with another account without copying files.
 - **One place for many jobs.** SQL, Python, dashboards, dbt projects and AI functions all run inside the same account.
 
+![Three warehouses read one copy of the tables in storage, and the suspended one uses 0 credits.](../../images/stage0/what_is_snowflake/storage_compute.png)
+
 ## A minimal example
 
 Every trial account comes with a sample database called `SNOWFLAKE_SAMPLE_DATA`. This query counts customers by market segment:

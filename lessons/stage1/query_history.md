@@ -43,6 +43,8 @@ The function shows queries your current role is allowed to see. Run as `ACCOUNTA
 | `TOTAL_ELAPSED_TIME` | Time from start to finish, in milliseconds |
 | `BYTES_SCANNED` | How much data it read |
 
+![Sorted by elapsed time, the slowest query comes first at 48210 milliseconds, which is 48.2 seconds.](../../images/stage1/query_history/slowest_queries.png)
+
 `TOTAL_ELAPSED_TIME` is in milliseconds. Divide by 1000 for seconds.
 
 ## Reading the result

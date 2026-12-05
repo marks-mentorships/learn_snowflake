@@ -9,6 +9,8 @@ You need your own Snowflake account to do this course. A free trial is enough. T
 - Choose **Enterprise** edition. Masking policies, row access policies and multi-cluster warehouses need it.
 - Choose **AWS** as the cloud. The course is written and tested on AWS. Pick the region closest to you.
 
+![A trial lasts 30 days or $400 on Enterprise and AWS, and snowflake-learn reads the learn block in connections.toml.](../../images/stage0/sign_up/trial_connection.png)
+
 ## What needs a credit card
 
 Most of the course works without a card. Three limits matter:

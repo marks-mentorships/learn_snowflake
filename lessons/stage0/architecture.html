@@ -39,6 +39,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 </tr>
 </tbody>
 </table>
+<p><img alt="Cloud services, compute and storage are stacked layers, and compute is billed in credits per second while it runs." src="../../images/stage0/architecture/three_layers.png" /></p>
 <h2>Micro-partitions and pruning</h2>
 <p>Each table is split into micro-partitions of 50 to 500 MB uncompressed. Snowflake stores the minimum and maximum of every column for each partition.</p>
 <p>A filter like <code>WHERE order_date = '2026-01-01'</code> skips every partition whose range cannot match. This is called pruning. It is the main reason a well-filtered query is cheap.</p>
@@ -96,6 +97,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 </tr>
 </tbody>
 </table>
+<p><img alt="The course creates LEARN_MONITOR, LEARN_WH, LEARN_ROLE and LEARN_SNOWFLAKE with schema WORK, and the monitor is attached to the warehouse." src="../../images/stage0/course_setup/course_objects.png" /></p>
 <p>Creating a resource monitor needs the <code>ACCOUNTADMIN</code> role or the <code>CREATE RESOURCE MONITOR</code> privilege. Create it, then attach it to the warehouse:</p>
 <pre><code class="language-sql">USE ROLE ACCOUNTADMIN;
 

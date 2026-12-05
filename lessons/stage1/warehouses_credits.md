@@ -27,6 +27,8 @@ A bigger warehouse has more compute, so a large query usually finishes sooner. A
 
 An X-Small warehouse that runs for 10 minutes uses about 0.17 credits. A Small warehouse for the same 10 minutes uses about 0.33.
 
+![X-Small uses 1 credit per hour, Small 2, Medium 4 and Large 8, and a 10 second query is billed for 60 seconds.](../../images/stage1/warehouses_credits/size_credits.png)
+
 ## Auto-suspend and auto-resume
 
 Two properties keep an idle warehouse from billing:

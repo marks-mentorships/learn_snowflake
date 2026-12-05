@@ -29,6 +29,8 @@ Credits are the size multiplied by the number of clusters that run.
 
 A Medium warehouse (4 credits per hour) with a maximum of 3 clusters can use up to 12 credits per hour. If only one cluster runs for the hour, it uses 4.
 
+![Queued queries run on three Medium clusters at once, which can use up to 12 credits per hour.](../../images/stage1/multi_cluster/clusters_queue.png)
+
 Auto-suspend works on the whole warehouse. It happens only when the minimum number of clusters is running and the warehouse has been idle. Auto-resume works when the whole warehouse is suspended.
 
 ## Scaling policy

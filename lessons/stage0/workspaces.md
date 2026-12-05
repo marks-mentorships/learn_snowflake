@@ -12,6 +12,8 @@ A workspace holds files, not just one query. It can hold SQL, Python, notebooks 
 | Git-synced | Private, synced to a branch in a Git repository | Only you. It cannot be shared |
 | Shared | A schema-level object | Roles that you grant `READ` or `WRITE` on it |
 
+![Private and Git-synced workspaces are only for you, and a shared workspace is a schema object that the course uses.](../../images/stage0/workspaces/workspace_kinds.png)
+
 A shared workspace is a real Snowflake object. You create it and list it with SQL:
 
 ```sql
@@ -45,6 +47,8 @@ PUT file://exercises/stage0/hello.sql
 
 LIST 'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/';
 ```
+
+![PUT copies hello.sql from your machine into COURSE_WS, where the checker lists it.](../../images/stage0/course_workspace/put_into_workspace.png)
 
 `AUTO_COMPRESS = FALSE` keeps the file as plain `.sql`. `OVERWRITE = TRUE` lets you upload the same file again after an edit.
 

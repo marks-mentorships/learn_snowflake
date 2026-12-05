@@ -8,6 +8,8 @@ Snowflake has three layers. Knowing them explains most of its pricing and perfor
 | Compute (virtual warehouses) | Clusters that run your queries. Each warehouse is independent. | Credits per second while running |
 | Cloud services | Login, query planning, metadata, security, the result cache. | Mostly free (up to 10% of daily compute) |
 
+![Cloud services, compute and storage are stacked layers, and compute is billed in credits per second while it runs.](../../images/stage0/architecture/three_layers.png)
+
 ## Micro-partitions and pruning
 
 Each table is split into micro-partitions of 50 to 500 MB uncompressed. Snowflake stores the minimum and maximum of every column for each partition.
@@ -45,6 +47,8 @@ The course keeps everything it creates in a few named objects, so you can find t
 | Role | `LEARN_ROLE` | The role the course works with |
 | Database | `LEARN_SNOWFLAKE` | Holds everything you build |
 | Schema | `LEARN_SNOWFLAKE.WORK` | Your working schema |
+
+![The course creates LEARN_MONITOR, LEARN_WH, LEARN_ROLE and LEARN_SNOWFLAKE with schema WORK, and the monitor is attached to the warehouse.](../../images/stage0/course_setup/course_objects.png)
 
 Creating a resource monitor needs the `ACCOUNTADMIN` role or the `CREATE RESOURCE MONITOR` privilege. Create it, then attach it to the warehouse:
 
