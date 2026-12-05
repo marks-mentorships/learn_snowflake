@@ -82,6 +82,17 @@ def test_every_lesson_markdown_source_is_built():
         assert md.with_suffix(".html").exists(), f"{md} has no built .html"
 
 
+def test_every_lesson_html_has_a_markdown_source():
+    for html in (ROOT / "lessons").rglob("*.html"):
+        assert html.with_suffix(".md").exists(), f"{html} has no Markdown source"
+
+
+def test_every_exercise_has_three_hints():
+    for item in _exercises():
+        text = (ROOT / item["hints"]).read_text()
+        assert [f"## Hint {n}" in text for n in (1, 2, 3)] == [True] * 3, item["hints"]
+
+
 def test_a_quiz_shared_by_several_items_is_loaded_once():
     from cli.curriculum import CURRICULUM
     from quiz.loader import load_topics_for_items

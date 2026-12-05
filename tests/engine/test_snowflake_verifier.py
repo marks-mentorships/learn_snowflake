@@ -126,6 +126,40 @@ def test_object_property_is_case_insensitive(tmp_path):
     assert len(result.tests) == 2
 
 
+@pytest.mark.parametrize("actual, expected, same", [
+    ("10.00", "10", True),
+    ("10", 10, True),
+    ("600", "600.0", True),
+    (" 1e1 ", "10", True),
+    ("10.5", "10", False),
+    ("X-Small", "10", False),
+    ("nan", "nan", True),
+])
+def test_values_compare_numerically_when_both_are_numbers(actual, expected, same):
+    from verifier.snowflake import _same
+
+    assert _same(actual, expected) is same
+
+
+def test_parameter_value_check_needs_no_warehouse(tmp_path):
+    show = "SHOW PARAMETERS LIKE 'STATEMENT_TIMEOUT_IN_SECONDS' IN WAREHOUSE LEARN_WH_LOAD"
+    conn = FakeConnection({show: (["key", "value", "default"], [("STATEMENT_TIMEOUT_IN_SECONDS", "600", "172800")])})
+    rule = {"type": "object_property", "show": "PARAMETERS", "name": "STATEMENT_TIMEOUT_IN_SECONDS",
+            "in": "WAREHOUSE LEARN_WH_LOAD", "column": "value", "expected": "600"}
+    result = run(tmp_path, [rule], conn)
+    assert result.passed, result.tests
+    assert conn.executed == [show]
+
+
+def test_cost_guardrails_checks_the_timeout_with_show_parameters():
+    root = Path(__file__).resolve().parents[2]
+    items = [i for s in yaml.safe_load((root / "curriculum.yaml").read_text())["stages"] for i in s["items"]]
+    rules = next(i for i in items if i["id"] == "cost_guardrails")["snowflake_checks"]["rules"]
+    assert not any("RESULT_SCAN" in str(r) for r in rules)
+    assert {"type": "object_property", "show": "PARAMETERS", "name": "STATEMENT_TIMEOUT_IN_SECONDS",
+            "in": "WAREHOUSE LEARN_WH_LOAD", "column": "value", "expected": "600"} in rules
+
+
 def test_object_property_mismatch_fails(tmp_path):
     conn = FakeConnection({
         "SHOW WAREHOUSES": (["name", "size"], [("LEARN_WH", "Medium")]),

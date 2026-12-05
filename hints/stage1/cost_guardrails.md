@@ -24,4 +24,4 @@ ALTER WAREHOUSE LEARN_WH_LOAD SET
   STATEMENT_TIMEOUT_IN_SECONDS = 600;
 ```
 
-If the monitor is not found, run `snowflake-learn catch-up 0` to rebuild the Stage 0 objects. To see what the checker reads, run `SHOW WAREHOUSES LIKE 'LEARN_WH_LOAD';` and `SHOW PARAMETERS LIKE 'STATEMENT_TIMEOUT_IN_SECONDS' IN WAREHOUSE LEARN_WH_LOAD;`.
+If the monitor is not found, run `snowflake-learn catch-up 0` to rebuild the Stage 0 objects. To see what the checker reads, run `SHOW WAREHOUSES LIKE 'LEARN_WH_LOAD';` (the `resource_monitor` column) and `SHOW PARAMETERS LIKE 'STATEMENT_TIMEOUT_IN_SECONDS' IN WAREHOUSE LEARN_WH_LOAD;` (the `value` column, which should be `600`). Neither `SHOW` needs a running warehouse.

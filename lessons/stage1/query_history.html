@@ -72,11 +72,11 @@ LIMIT 10;
 </tr>
 <tr>
 <td><code>WAREHOUSE_NAME</code></td>
-<td>The warehouse it ran on, or NULL if it used none</td>
+<td>The warehouse set in the session when it ran. It can be set even if the statement used no warehouse</td>
 </tr>
 <tr>
 <td><code>WAREHOUSE_SIZE</code></td>
-<td>The size at that time</td>
+<td>The size at that time, or NULL if the statement used no warehouse</td>
 </tr>
 <tr>
 <td><code>EXECUTION_STATUS</code></td>
@@ -98,7 +98,7 @@ LIMIT 10;
 <ul>
 <li>A query with a high <code>TOTAL_ELAPSED_TIME</code> and a high <code>BYTES_SCANNED</code> probably scans too much. Add a filter.</li>
 <li>A high elapsed time with a low scan can mean queueing, or a slow resume of a suspended warehouse.</li>
-<li>Statements that ran with no warehouse, like <code>CREATE</code> and <code>ALTER</code>, have a NULL <code>WAREHOUSE_NAME</code>. Filter them out when you look for slow queries.</li>
+<li>Statements that ran with no warehouse, like <code>CREATE</code> and <code>ALTER</code>, have a NULL <code>WAREHOUSE_SIZE</code>. Their <code>WAREHOUSE_NAME</code> can still show the session&rsquo;s warehouse, so filter on <code>WAREHOUSE_SIZE IS NOT NULL</code> when you look for slow queries.</li>
 </ul>
 <h2>Common pitfalls</h2>
 <ul>

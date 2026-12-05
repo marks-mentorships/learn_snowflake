@@ -8,7 +8,7 @@ A multi-cluster warehouse can add more clusters of the same size. The new cluste
 
 Multi-cluster warehouses need Enterprise edition or higher. You chose the edition when you signed up, in the lesson "Sign up and connect". The course asked for Enterprise.
 
-If the `ALTER WAREHOUSE` in the exercise fails with an error about multi-cluster warehouses or Enterprise edition, your account is on Standard. Check it in Snowsight. Open the account selector at the bottom left and choose View account details. The dialog shows the edition. Then go back to the sign-up lesson. Starting a new trial on Enterprise is the simplest fix, and `snowflake-learn catch-up` rebuilds your objects on the new account.
+If the `ALTER WAREHOUSE` in the exercise fails with an error about multi-cluster warehouses or Enterprise edition, your account is on Standard. Check it in Snowsight. Open the account selector at the bottom left and choose View account details. The dialog shows the edition. Then go back to the sign-up lesson. Starting a new trial on Enterprise is the simplest fix, and `snowflake-learn catch-up 1` rebuilds your objects on the new account.
 
 ## Two properties
 

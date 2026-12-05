@@ -466,7 +466,9 @@ def reset(
             reset_exercise(item)
 
     if yes or typer.confirm(
-        "Drop LEARN_SNOWFLAKE, LEARN_WH and LEARN_WH_LOAD in your Snowflake account?", default=False
+        "Drop LEARN_SNOWFLAKE (with the COURSE_WS workspace in it), LEARN_WH and LEARN_WH_LOAD"
+        " in your Snowflake account?",
+        default=False,
     ):
         try:
             conn = connect()
@@ -513,6 +515,12 @@ def catch_up(stage: int = typer.Argument(..., help="Stage number to rebuild the 
             conn.execute_string(path.read_text(), remove_comments=True)
     except Exception as e:
         console.print(f"Catch-up for stage {stage} failed: {e}", markup=False)
+        if "live version" in str(e).lower():
+            console.print(
+                "An earlier run stopped before COMMIT. In Snowsight run "
+                "ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT; (or ABORT;), then run catch-up again.",
+                markup=False,
+            )
         raise typer.Exit(1)
     finally:
         conn.close()

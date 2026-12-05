@@ -194,11 +194,11 @@ stages:
               name: LEARN_WH_LOAD
               column: resource_monitor
               expected: LEARN_MONITOR
-            - type: query_value
-              name: LEARN_WH_LOAD STATEMENT_TIMEOUT_IN_SECONDS = 600
-              sql: >-
-                SHOW PARAMETERS LIKE 'STATEMENT_TIMEOUT_IN_SECONDS' IN WAREHOUSE LEARN_WH_LOAD;
-                SELECT "value" FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+            - type: object_property
+              show: PARAMETERS
+              name: STATEMENT_TIMEOUT_IN_SECONDS
+              in: WAREHOUSE LEARN_WH_LOAD
+              column: value
               expected: "600"
 
       - id: query_history

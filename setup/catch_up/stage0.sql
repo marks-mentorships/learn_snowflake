@@ -28,5 +28,11 @@ GRANT USAGE ON WAREHOUSE LEARN_WH TO ROLE LEARN_ROLE;
 GRANT USAGE ON DATABASE LEARN_SNOWFLAKE TO ROLE LEARN_ROLE;
 GRANT ALL ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE LEARN_ROLE;
 
+-- The workspace goes last so a workspace error cannot block the objects above.
+-- A PUT needs a live version. COMMIT publishes the file and ends the live version,
+-- so the next run can add one again. If a run stopped before COMMIT, run
+-- ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT (or ABORT), then run catch-up again.
 CREATE WORKSPACE IF NOT EXISTS LEARN_SNOWFLAKE.WORK.COURSE_WS;
+ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS ADD LIVE VERSION FROM LAST;
 PUT file://exercises/stage0/hello.sql 'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/' AUTO_COMPRESS = FALSE OVERWRITE = TRUE;
+ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;

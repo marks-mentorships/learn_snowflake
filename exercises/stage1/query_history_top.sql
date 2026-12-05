@@ -12,7 +12,8 @@
 --   The function is in the INFORMATION_SCHEMA of your course database:
 --   TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.QUERY_HISTORY(...)).
 --   It shows the last 7 days and has no delay. Do not use ACCOUNT_USAGE.
---   Queries that did not use a warehouse have a NULL WAREHOUSE_NAME.
+--   Queries that did not use a warehouse have a NULL WAREHOUSE_SIZE
+--   (WAREHOUSE_NAME can still show the session's warehouse).
 --   The SELECT must be the last statement in this file.
 --
 -- Check it: press v in snowflake-learn.

@@ -55,29 +55,40 @@ SHOW WORKSPACES IN SCHEMA LEARN_SNOWFLAKE.WORK;
 <p>For the course workspace, a file called <code>hello.sql</code> is here:</p>
 <pre><code>snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/hello.sql
 </code></pre>
-<p>You can upload and list files at that path with SQL. Run <code>PUT</code> from the course folder, because the local path is relative:</p>
-<pre><code class="language-sql">PUT file://exercises/stage0/hello.sql
+<p>You can upload and list files at that path with SQL. An upload takes three statements:</p>
+<ol>
+<li>Add a live version. A workspace only takes uploads while it has one.</li>
+<li><code>PUT</code> the file. Run it from the course folder, because the local path is relative.</li>
+<li>Commit. This publishes the upload and ends the live version.</li>
+</ol>
+<pre><code class="language-sql">ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS ADD LIVE VERSION FROM LAST;
+
+PUT file://exercises/stage0/hello.sql
   'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/'
   AUTO_COMPRESS = FALSE OVERWRITE = TRUE;
+
+ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;
 
 LIST 'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/';
 </code></pre>
 <p><img alt="PUT copies hello.sql from your machine into COURSE_WS, where the checker lists it." src="../../images/stage0/course_workspace/put_into_workspace.png" /></p>
-<p><code>AUTO_COMPRESS = FALSE</code> keeps the file as plain <code>.sql</code>. <code>OVERWRITE = TRUE</code> lets you upload the same file again after an edit.</p>
+<p><code>AUTO_COMPRESS = FALSE</code> keeps the file as plain <code>.sql</code>. <code>OVERWRITE = TRUE</code> lets you upload the same file again after an edit. Because the commit ends the live version, every new upload starts with <code>ADD LIVE VERSION</code> again.</p>
 <h2>Local files or Snowsight</h2>
 <p>You can edit in either place:</p>
 <ul>
 <li>Edit the file on your machine, then run <code>PUT</code> to push it.</li>
 <li>Edit in Snowsight, in the Workspaces editor.</li>
 </ul>
-<p>The course keeps your local file as the starting copy. <code>reset</code> restores the local copy only. It does not change what is already in the workspace.</p>
+<p>The course keeps your local file as the starting copy. <code>reset</code> restores the local copy. If you let it drop the course objects, it also drops <code>LEARN_SNOWFLAKE</code>, and <code>COURSE_WS</code> with it, because the workspace lives in that database. Run this exercise again, or <code>snowflake-learn catch-up 0</code>, to make it again.</p>
 <h2>Git workspaces</h2>
 <p>A Git-synced workspace connects to a branch of a Git repository. You pull and push from Snowsight. A later stage covers this. For now, remember that a Git workspace is private, so you cannot grant it to a role.</p>
 <h2>Common pitfalls</h2>
 <ul>
 <li><strong>Wrong path form.</strong> The path starts with <code>snow://workspace/</code>, names the workspace as <code>&lt;database&gt;.&lt;schema&gt;.&lt;workspace&gt;</code>, and then continues with <code>/versions/head/</code>. Copy it from the example.</li>
 <li><strong>Running <code>PUT</code> from another folder.</strong> <code>file://exercises/...</code> is relative to where you run it. The checker runs from the course folder. Do the same.</li>
-<li><strong>Missing files for teammates.</strong> In a shared workspace, files uploaded by one user must be published before other users see them. The course workspace is only yours, so you do not need this yet.</li>
+<li><strong><code>PUT</code> with no live version.</strong> The upload fails until you run <code>ADD LIVE VERSION FROM LAST</code>. Run it again after every commit.</li>
+<li><strong>Forgetting to commit.</strong> Until you commit, an upload in a shared workspace is visible only to you. Other users see it after the commit.</li>
+<li><strong>&ldquo;Already has a live version&rdquo;.</strong> An earlier run stopped between <code>ADD LIVE VERSION</code> and <code>COMMIT</code>. Run <code>ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;</code> to keep that upload, or <code>... ABORT;</code> to drop it, then run the file again.</li>
 <li><strong>Looking for Legacy Worksheets.</strong> They are gone. Use Workspaces.</li>
 <li><strong>Granting a Git workspace.</strong> You cannot. Use a shared workspace for anything others must read.</li>
 </ul>
@@ -85,7 +96,7 @@ LIST 'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/';
 <ol>
 <li>Open <code>exercises/stage0/hello.sql</code> and write a short <code>SELECT</code>. See the example below.</li>
 <li>Open <code>exercises/stage0/course_workspace.sql</code>.</li>
-<li>Create the workspace, then upload <code>hello.sql</code> into it.</li>
+<li>Create the workspace, add a live version, upload <code>hello.sql</code> with <code>PUT</code>, then commit.</li>
 <li>Press <code>v</code> to verify. The checker lists the workspace and looks for <code>hello.sql</code>.</li>
 <li>In Snowsight, open Workspaces, find <code>COURSE_WS</code> and see your file.</li>
 </ol>

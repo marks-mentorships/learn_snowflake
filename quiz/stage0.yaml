@@ -53,5 +53,5 @@ questions:
       d: "snow://LEARN_SNOWFLAKE.WORK/COURSE_WS/head/hello.sql"
     answer: c
     explanation: |
-      Files in a shared workspace are addressed as `snow://workspace/<database>.<schema>.<workspace>/versions/head/<path>`. You can `PUT` and `LIST` files at that path with SQL.
+      Files in a shared workspace are addressed as `snow://workspace/<database>.<schema>.<workspace>/versions/head/<path>`. You can `PUT` and `LIST` files at that path with SQL. A `PUT` needs a live version first (`ALTER WORKSPACE ... ADD LIVE VERSION FROM LAST`) and an `ALTER WORKSPACE ... COMMIT` after it to publish the file.
     related_item: workspaces

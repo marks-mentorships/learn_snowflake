@@ -12,7 +12,7 @@ Rule types:
     statement's columns and rows are kept for `last_result`.
   - object_exists: `SHOW {show} LIKE '{name}' [IN {in}]` returns a row.
   - object_property: same SHOW, then `column` equals `expected`
-    (case-insensitive, whitespace-trimmed).
+    (case-insensitive, whitespace-trimmed; numbers by value, so `10.00` = `10`).
   - query_value: run `sql` (may be several statements); the first column of
     the first row of the last statement equals `expected`.
   - last_result: the last `run_file` result has every name in `columns`
@@ -24,6 +24,7 @@ Rule types:
 from __future__ import annotations
 
 import contextlib
+import math
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -106,7 +107,19 @@ def _run(conn, sql: str) -> tuple[list[str], list[tuple]]:
     return _result_of(cursors[-1] if cursors else None)
 
 
+def _number(value) -> float | None:
+    try:
+        n = float(str(value).strip())
+    except ValueError:
+        return None
+    return n if math.isfinite(n) else None
+
+
 def _same(actual, expected) -> bool:
+    """Numbers compare by value, so `10.00` equals `10`. Anything else compares as trimmed, case-insensitive text."""
+    a, b = _number(actual), _number(expected)
+    if a is not None and b is not None:
+        return a == b
     return str(actual).strip().lower() == str(expected).strip().lower()
 
 

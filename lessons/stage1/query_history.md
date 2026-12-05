@@ -37,8 +37,8 @@ The function shows queries your current role is allowed to see. Run as `ACCOUNTA
 |---|---|
 | `QUERY_ID` | The statement's unique id |
 | `QUERY_TEXT` | The SQL |
-| `WAREHOUSE_NAME` | The warehouse it ran on, or NULL if it used none |
-| `WAREHOUSE_SIZE` | The size at that time |
+| `WAREHOUSE_NAME` | The warehouse set in the session when it ran. It can be set even if the statement used no warehouse |
+| `WAREHOUSE_SIZE` | The size at that time, or NULL if the statement used no warehouse |
 | `EXECUTION_STATUS` | `SUCCESS`, `FAILED_WITH_ERROR`, `RUNNING` and others |
 | `TOTAL_ELAPSED_TIME` | Time from start to finish, in milliseconds |
 | `BYTES_SCANNED` | How much data it read |
@@ -51,7 +51,7 @@ The function shows queries your current role is allowed to see. Run as `ACCOUNTA
 
 - A query with a high `TOTAL_ELAPSED_TIME` and a high `BYTES_SCANNED` probably scans too much. Add a filter.
 - A high elapsed time with a low scan can mean queueing, or a slow resume of a suspended warehouse.
-- Statements that ran with no warehouse, like `CREATE` and `ALTER`, have a NULL `WAREHOUSE_NAME`. Filter them out when you look for slow queries.
+- Statements that ran with no warehouse, like `CREATE` and `ALTER`, have a NULL `WAREHOUSE_SIZE`. Their `WAREHOUSE_NAME` can still show the session's warehouse, so filter on `WAREHOUSE_SIZE IS NOT NULL` when you look for slow queries.
 
 ## Common pitfalls
 
