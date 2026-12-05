@@ -227,9 +227,33 @@ def test_catch_up_workspace_upload_has_live_version_and_commit():
 
 
 def test_catch_up_sql_is_idempotent():
-    for name in ("stage0", "stage1", "stage2", "stage3"):
-        text = (ROOT / f"setup/catch_up/{name}.sql").read_text()
-        assert "OR REPLACE" not in text.upper(), name
+    for name in ("stage0", "stage1", "stage2", "stage3", "stage4"):
+        text = (ROOT / f"setup/catch_up/{name}.sql").read_text().upper()
+        without_views = re.sub(r"CREATE\s+OR\s+REPLACE\s+VIEW\b", "", text)
+        assert not re.search(r"OR\s+REPLACE", without_views), name
+
+
+def test_stage4_reloads_order_events_and_rebuilds_the_view():
+    stage4 = _statements("stage4")
+    assert stage4[0] == "USE ROLE ACCOUNTADMIN"
+    assert "USE WAREHOUSE LEARN_WH_LOAD" in stage4
+    fmt = "LEARN_SNOWFLAKE.RAW.JSON_FMT"
+    assert any(s.startswith(f"CREATE FILE FORMAT IF NOT EXISTS {fmt}") for s in stage4)
+    assert any(s.startswith(f"ALTER FILE FORMAT {fmt} SET") for s in stage4)
+    put = next(i for i, s in enumerate(stage4)
+               if s.startswith("PUT file://data/order_events.json @LEARN_SNOWFLAKE.RAW.LANDING"))
+    full = "LEARN_SNOWFLAKE.RAW.ORDER_EVENTS"
+    create = next(i for i, s in enumerate(stage4) if s.startswith(f"CREATE TABLE IF NOT EXISTS {full}"))
+    truncate = stage4.index(f"TRUNCATE TABLE {full}")
+    copy = next(i for i, s in enumerate(stage4) if s.startswith(f"COPY INTO {full} "))
+    view = next(i for i, s in enumerate(stage4)
+                if s.startswith("CREATE OR REPLACE VIEW LEARN_SNOWFLAKE.WORK.LATEST_ORDER_STATUS"))
+    assert put < copy and create < truncate < copy < view
+    assert "order_events.json" in stage4[copy] and fmt in stage4[copy]
+    assert "QUALIFY" in stage4[view]
+    assert sum("OR REPLACE" in s for s in stage4) == 1
+    header = (ROOT / "setup/catch_up/stage4.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage3.sql" in header
 
 
 def test_catch_up_error_names_connection(monkeypatch):

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>FLATTEN</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>FLATTEN</h1>
+<p>A <code>placed</code> event holds its items as an array. Order 3 bought two items:</p>
+<pre><code class="language-json">{&quot;order_id&quot;: 3, &quot;event&quot;: &quot;placed&quot;, &quot;at&quot;: &quot;2018-08-05T12:23:17+00:00&quot;, &quot;items&quot;: [{&quot;sku&quot;: &quot;SKU-105&quot;, &quot;qty&quot;: 1, &quot;price&quot;: 46.83}, {&quot;sku&quot;: &quot;SKU-368&quot;, &quot;qty&quot;: 3, &quot;price&quot;: 73.24}]}
+</code></pre>
+<p>A report on items needs one row per item, not one row per event: two rows for order 3. <code>FLATTEN</code> does that: it turns an array into rows.</p>
+<h2>The FLATTEN function</h2>
+<p><code>FLATTEN</code> is a table function. It takes a <code>VARIANT</code>, an <code>OBJECT</code> or an <code>ARRAY</code> and returns one row per element:</p>
+<pre><code class="language-sql">SELECT * FROM TABLE(FLATTEN(INPUT =&gt; PARSE_JSON('[77, 88]')));
+</code></pre>
+<p>Every row it returns has the same six columns:</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>What it holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SEQ</code></td>
+<td>A number for the input row. Unique, but not in any order and not gap-free</td>
+</tr>
+<tr>
+<td><code>KEY</code></td>
+<td>For an object, the key of this element. <code>NULL</code> for an array</td>
+</tr>
+<tr>
+<td><code>PATH</code></td>
+<td>The path to this element, such as <code>[0]</code></td>
+</tr>
+<tr>
+<td><code>INDEX</code></td>
+<td>For an array, the position of this element, from 0. <code>NULL</code> for an object</td>
+</tr>
+<tr>
+<td><code>VALUE</code></td>
+<td>The element itself</td>
+</tr>
+<tr>
+<td><code>THIS</code></td>
+<td>The array or object being flattened</td>
+</tr>
+</tbody>
+</table>
+<p>The arguments are named:</p>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>INPUT</code></td>
+<td>The value to flatten</td>
+<td>Required</td>
+</tr>
+<tr>
+<td><code>PATH</code></td>
+<td>A path inside <code>INPUT</code> to flatten instead</td>
+<td>Empty, the whole value</td>
+</tr>
+<tr>
+<td><code>OUTER</code></td>
+<td>Keep one row of <code>NULL</code>s for an input with nothing to flatten</td>
+<td><code>FALSE</code></td>
+</tr>
+<tr>
+<td><code>RECURSIVE</code></td>
+<td>Flatten nested values too</td>
+<td><code>FALSE</code></td>
+</tr>
+</tbody>
+</table>
+<h2>LATERAL: one array per row</h2>
+<p>To flatten a column, join the table to <code>FLATTEN</code> with <code>LATERAL</code>. <code>LATERAL</code> lets the function read the row on its left, so each event is flattened on its own and its other columns are repeated on every item row:</p>
+<pre><code class="language-sql">SELECT e.v:order_id::INTEGER        AS ORDER_ID,
+       f.value:sku::STRING          AS SKU,
+       f.value:qty::INTEGER         AS QTY,
+       f.value:price::NUMBER(10,2)  AS PRICE
+  FROM LEARN_SNOWFLAKE.RAW.ORDER_EVENTS e,
+       LATERAL FLATTEN(input =&gt; e.v:items) f;
+</code></pre>
+<p><code>f.value</code> is one item object, so <code>f.value:sku</code> reads its <code>sku</code>. The 40 <code>placed</code> events hold 82 items, so the result has 82 rows.</p>
+<h2>OUTER =&gt; TRUE</h2>
+<p>The 77 <code>shipped</code>, <code>completed</code> and <code>returned</code> events have an empty <code>items</code> list. By default <code>FLATTEN</code> returns nothing for them, so they drop out of the result, the way an inner join drops rows with no match.</p>
+<p><code>OUTER =&gt; TRUE</code> keeps them. Each one gets a single row with <code>NULL</code> in <code>KEY</code>, <code>INDEX</code> and <code>VALUE</code>, like a left join:</p>
+<pre><code class="language-sql">  FROM LEARN_SNOWFLAKE.RAW.ORDER_EVENTS e,
+       LATERAL FLATTEN(input =&gt; e.v:items, outer =&gt; TRUE) f;
+</code></pre>
+<p>That query returns 82 + 77 = 159 rows. Use <code>OUTER =&gt; TRUE</code> when every input row must appear, for example to count events with no items. The exercise wants items only, so it leaves <code>OUTER</code> at <code>FALSE</code>.</p>
+<h2>Nested arrays</h2>
+<p>When an element holds another array, chain a second <code>LATERAL FLATTEN</code> that reads the first one&rsquo;s <code>VALUE</code>:</p>
+<pre><code class="language-sql">  FROM t,
+       LATERAL FLATTEN(input =&gt; t.v:orders) o,
+       LATERAL FLATTEN(input =&gt; o.value:items) i
+</code></pre>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Reading the element from the table.</strong> The item is in <code>f.value</code>, not in <code>e.v</code>.</li>
+<li><strong>Forgetting LATERAL with a column.</strong> <code>FLATTEN</code> must see the row it flattens.</li>
+<li><strong>Expecting every event back.</strong> Without <code>OUTER =&gt; TRUE</code>, rows with an empty array disappear.</li>
+<li><strong>Wrong key case.</strong> <code>e.v:Items</code> is <code>NULL</code>, so nothing is flattened and the result is empty.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage4/flatten_items.sql</code>. Flatten <code>v:items</code> and select the four columns. Press <code>v</code>: 82 rows.</li>
+<li>Add <code>outer =&gt; TRUE</code> and run the query again: 159 rows. Take it out before you press <code>v</code> again.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+-- Catch-up for the end of Stage 4. Runs after stage0.sql to stage3.sql (catch-up 4 runs all five). Safe to run more than once.
+-- Run from the course root, so the PUT path resolves: snowflake-learn catch-up 4
+-- TRUNCATE TABLE also deletes the table's load metadata, so the COPY after it loads the file again.
+-- The view holds no data, so it is the one object this file replaces.
+USE ROLE ACCOUNTADMIN;
+USE WAREHOUSE LEARN_WH_LOAD;
+
+CREATE FILE FORMAT IF NOT EXISTS LEARN_SNOWFLAKE.RAW.JSON_FMT
+  TYPE = JSON;
+ALTER FILE FORMAT LEARN_SNOWFLAKE.RAW.JSON_FMT SET
+  STRIP_OUTER_ARRAY = FALSE;
+
+PUT file://data/order_events.json @LEARN_SNOWFLAKE.RAW.LANDING AUTO_COMPRESS = TRUE OVERWRITE = TRUE;
+
+CREATE TABLE IF NOT EXISTS LEARN_SNOWFLAKE.RAW.ORDER_EVENTS (v VARIANT);
+
+TRUNCATE TABLE LEARN_SNOWFLAKE.RAW.ORDER_EVENTS;
+
+COPY INTO LEARN_SNOWFLAKE.RAW.ORDER_EVENTS
+  FROM @LEARN_SNOWFLAKE.RAW.LANDING/order_events.json
+  FILE_FORMAT = (FORMAT_NAME = LEARN_SNOWFLAKE.RAW.JSON_FMT);
+
+USE WAREHOUSE LEARN_WH;
+
+CREATE OR REPLACE VIEW LEARN_SNOWFLAKE.WORK.LATEST_ORDER_STATUS AS
+SELECT v:order_id::INTEGER     AS ORDER_ID,
+       v:event::STRING         AS EVENT,
+       v:at::TIMESTAMP_NTZ     AS AT
+  FROM LEARN_SNOWFLAKE.RAW.ORDER_EVENTS
+QUALIFY ROW_NUMBER() OVER (PARTITION BY ORDER_ID ORDER BY AT DESC) = 1;

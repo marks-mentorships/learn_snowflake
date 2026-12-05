@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>VARIANT and JSON</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>VARIANT and JSON</h1>
+<p>Not every source sends tidy CSV. Apps and event streams send JSON, and the keys change over time. Snowflake loads JSON as it is into a <code>VARIANT</code> column, then lets you read any key with SQL. You do not have to design the table before the data arrives.</p>
+<p>This stage uses <code>data/order_events.json</code>: 117 events for the 40 orders with <code>id</code> 1 to 40 in <code>RAW_ORDERS</code>. Each line is one event:</p>
+<pre><code class="language-json">{&quot;order_id&quot;: 1, &quot;event&quot;: &quot;placed&quot;, &quot;at&quot;: &quot;2018-11-24T04:03:12+00:00&quot;, &quot;items&quot;: [{&quot;sku&quot;: &quot;SKU-229&quot;, &quot;qty&quot;: 2, &quot;price&quot;: 88.9}]}
+{&quot;order_id&quot;: 1, &quot;event&quot;: &quot;shipped&quot;, &quot;at&quot;: &quot;2018-11-28T00:50:12+00:00&quot;, &quot;items&quot;: []}
+</code></pre>
+<p>Every order is <code>placed</code>, then <code>shipped</code>, and some go on to <code>completed</code> or <code>returned</code>. Only the <code>placed</code> event lists the items.</p>
+<p>The file is written by <code>data/make_order_events.py</code> with a fixed random seed, so it is the same on every machine.</p>
+<h2>VARIANT</h2>
+<p><code>VARIANT</code> is a column type that holds any JSON value: an object, an array, a string, a number, <code>true</code>, <code>false</code> or <code>null</code>. One <code>VARIANT</code> value can be up to 128 MB uncompressed. For regular data that uses plain strings and numbers, like this file, queries on a <code>VARIANT</code> column run about as fast as on ordinary columns.</p>
+<p>Two related types appear in the docs. <code>OBJECT</code> holds key-value pairs and <code>ARRAY</code> holds a list. A <code>VARIANT</code> can hold either one, which is how a whole JSON object fits in one column.</p>
+<h2>Loading JSON</h2>
+<p>A JSON load needs a file format with <code>TYPE = JSON</code> and a table with one <code>VARIANT</code> column:</p>
+<pre><code class="language-sql">CREATE OR REPLACE FILE FORMAT LEARN_SNOWFLAKE.RAW.JSON_FMT TYPE = JSON;
+
+CREATE OR REPLACE TABLE LEARN_SNOWFLAKE.RAW.ORDER_EVENTS (v VARIANT);
+
+COPY INTO LEARN_SNOWFLAKE.RAW.ORDER_EVENTS
+  FROM @LEARN_SNOWFLAKE.RAW.LANDING/order_events.json
+  FILE_FORMAT = (FORMAT_NAME = LEARN_SNOWFLAKE.RAW.JSON_FMT);
+</code></pre>
+<p>Snowflake reads JSON files in two layouts:</p>
+<table>
+<thead>
+<tr>
+<th>Layout</th>
+<th>What the file looks like</th>
+<th>Rows loaded</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Newline-delimited (NDJSON)</td>
+<td>One object per line</td>
+<td>One row per line</td>
+</tr>
+<tr>
+<td>One outer array</td>
+<td><code>[{...}, {...}, ...]</code></td>
+<td>One row for the whole array, unless the format sets <code>STRIP_OUTER_ARRAY = TRUE</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>order_events.json</code> is newline-delimited, so <code>TYPE = JSON</code> alone gives one row per event. <code>STRIP_OUTER_ARRAY</code> defaults to <code>FALSE</code> and stays that way.</p>
+<h2>Reading a key: <code>:</code></h2>
+<p>A colon after a <code>VARIANT</code> column reads a key. A dot goes one level deeper, and <code>[n]</code> reads an array element, counting from 0:</p>
+<pre><code class="language-sql">SELECT v:event, v:items[0].sku
+  FROM LEARN_SNOWFLAKE.RAW.ORDER_EVENTS;
+</code></pre>
+<p>Key names are case-sensitive. The column name is not. So <code>v:event</code> and <code>V:event</code> are the same path, but <code>v:Event</code> is a different key. A key that does not exist returns <code>NULL</code>, not an error, so a typo shows up as an empty column.</p>
+<p>A key with a space or a character that is not allowed in an identifier goes in double quotes: <code>v:"order id"</code>. Bracket notation, <code>v['event']</code>, works too.</p>
+<h2>Casting: <code>::</code></h2>
+<p>A path returns a <code>VARIANT</code>. Strings come back with their JSON double quotes, <code>"placed"</code>. Cast with <code>::</code> to get a plain SQL value:</p>
+<pre><code class="language-sql">SELECT v:order_id::INTEGER     AS ORDER_ID,
+       v:event::STRING         AS EVENT,
+       v:at::TIMESTAMP_NTZ     AS AT
+  FROM LEARN_SNOWFLAKE.RAW.ORDER_EVENTS;
+</code></pre>
+<p><code>at</code> is an ISO 8601 string with a <code>+00:00</code> offset, a format Snowflake reads by default. <code>TIMESTAMP_NTZ</code> keeps the wall-clock time and drops the offset, which is fine here because every event is in UTC.</p>
+<p><code>TRY_CAST</code> and the <code>TRY_TO_*</code> functions return <code>NULL</code> instead of failing when a value does not fit the type.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Wrong case in a path.</strong> <code>v:Order_Id</code> is <code>NULL</code> on every row. Copy the key names from the file.</li>
+<li><strong>Forgetting the cast.</strong> <code>v:event</code> shows <code>"placed"</code> with quotes and sorts as a <code>VARIANT</code>.</li>
+<li><strong>STRIP_OUTER_ARRAY on NDJSON.</strong> There is no outer array to strip. It only matters for a file that is one big array.</li>
+<li><strong>Loading the whole stage.</strong> The stage also holds the CSV files. Name <code>order_events.json</code> in the <code>COPY</code>.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage4/load_json.sql</code>. Create <code>JSON_FMT</code>, <code>PUT</code> the file, create the table and <code>COPY</code>. Press <code>v</code>: 117 rows.</li>
+<li>Open <code>exercises/stage4/query_variant.sql</code>. Select the three typed columns. Press <code>v</code>: 117 rows.</li>
+<li>Try <code>SELECT v:Event FROM LEARN_SNOWFLAKE.RAW.ORDER_EVENTS LIMIT 3;</code> to see the <code>NULL</code>s a wrong-case key gives.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

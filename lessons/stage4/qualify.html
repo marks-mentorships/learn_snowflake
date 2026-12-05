@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>QUALIFY</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>QUALIFY</h1>
+<p>A common question about an event table is &ldquo;what is the latest state of each thing?&rdquo; Each order has 2 to 4 events. The answer keeps the newest one per order and drops the rest.</p>
+<h2>Window functions first</h2>
+<p><code>ROW_NUMBER()</code> is a window function. It numbers rows inside groups without collapsing them:</p>
+<pre><code class="language-sql">SELECT v:order_id::INTEGER     AS ORDER_ID,
+       v:event::STRING         AS EVENT,
+       v:at::TIMESTAMP_NTZ     AS AT,
+       ROW_NUMBER() OVER (PARTITION BY ORDER_ID ORDER BY AT DESC) AS RN
+  FROM LEARN_SNOWFLAKE.RAW.ORDER_EVENTS;
+</code></pre>
+<p><code>PARTITION BY ORDER_ID</code> starts the count again for each order. <code>ORDER BY AT DESC</code> puts the newest event first, so it gets <code>RN = 1</code>.</p>
+<h2>Filtering on a window function</h2>
+<p><code>WHERE RN = 1</code> does not work. <code>WHERE</code> runs before window functions are computed, so <code>RN</code> does not exist yet. Standard SQL wraps the query in a subquery:</p>
+<pre><code class="language-sql">SELECT ORDER_ID, EVENT, AT
+  FROM (SELECT ..., ROW_NUMBER() OVER (...) AS RN FROM ...)
+ WHERE RN = 1;
+</code></pre>
+<p>Snowflake has a shorter way. <code>QUALIFY</code> filters on window functions the way <code>HAVING</code> filters on aggregates:</p>
+<pre><code class="language-sql">SELECT v:order_id::INTEGER     AS ORDER_ID,
+       v:event::STRING         AS EVENT,
+       v:at::TIMESTAMP_NTZ     AS AT
+  FROM LEARN_SNOWFLAKE.RAW.ORDER_EVENTS
+QUALIFY ROW_NUMBER() OVER (PARTITION BY ORDER_ID ORDER BY AT DESC) = 1;
+</code></pre>
+<p>The result has 40 rows, one per order. The window function can sit in the <code>QUALIFY</code> clause itself, as here, or in the <code>SELECT</code> list with <code>QUALIFY RN = 1</code>. Either way, the query needs at least one window function.</p>
+<h2>Where QUALIFY runs</h2>
+<p>Snowflake evaluates the clauses of a <code>SELECT</code> in this order:</p>
+<ol>
+<li><code>FROM</code></li>
+<li><code>WHERE</code></li>
+<li><code>GROUP BY</code></li>
+<li><code>HAVING</code></li>
+<li><code>WINDOW</code></li>
+<li><code>QUALIFY</code></li>
+<li><code>DISTINCT</code></li>
+<li><code>ORDER BY</code></li>
+<li><code>LIMIT</code></li>
+</ol>
+<p><code>QUALIFY</code> comes after the window functions, so it can use them. It can also use the column aliases from the <code>SELECT</code> list, which is why <code>ORDER_ID</code> and <code>AT</code> work above. <code>QUALIFY</code> is a Snowflake extension, not part of the ANSI standard, and <code>QUALIFY</code> is a reserved word.</p>
+<h2>ROW_NUMBER, RANK and ties</h2>
+<p>If two events of one order had the same <code>at</code>, <code>ROW_NUMBER</code> would still pick exactly one of them, but not always the same one. <code>RANK() = 1</code> would keep both. The course data has no ties, but in real data add a second <code>ORDER BY</code> column so the choice is stable.</p>
+<h2>A view over the result</h2>
+<p>A view saves the query under a name. It holds no data. Each <code>SELECT</code> from it runs the query again, so it always reflects the current <code>ORDER_EVENTS</code>:</p>
+<pre><code class="language-sql">CREATE OR REPLACE VIEW LEARN_SNOWFLAKE.WORK.LATEST_ORDER_STATUS AS
+SELECT ...
+QUALIFY ROW_NUMBER() OVER (PARTITION BY ORDER_ID ORDER BY AT DESC) = 1;
+</code></pre>
+<p><code>OR REPLACE</code> is safe on a view for the same reason it is safe on a file format: there is nothing in it to lose.</p>
+<p>Of the 40 orders, 17 end <code>completed</code>, 12 end <code>shipped</code> and 11 end <code>returned</code>.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Filtering with WHERE.</strong> The window function has not run yet. Use <code>QUALIFY</code>.</li>
+<li><strong>Forgetting DESC.</strong> <code>ORDER BY AT</code> keeps the oldest event, <code>placed</code>, for every order.</li>
+<li><strong>Ordering by the raw string.</strong> Order by the typed <code>AT</code>, a timestamp, not by <code>v:at</code>, a <code>VARIANT</code>.</li>
+<li><strong>Missing PARTITION BY.</strong> Without it the whole table is one group, and you get one row in total.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage4/latest_status.sql</code>. Create the view with <code>QUALIFY</code>. Press <code>v</code>: 40 rows, 17 completed.</li>
+<li>Run <code>SELECT EVENT, COUNT(*) FROM LEARN_SNOWFLAKE.WORK.LATEST_ORDER_STATUS GROUP BY EVENT;</code> to see all three statuses.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

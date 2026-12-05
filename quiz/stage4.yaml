@@ -1,0 +1,85 @@
+topic: stage4
+questions:
+  - id: stage4_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "order_events.json has one JSON object per line, 117 lines. You load it with a file format of TYPE = JSON and nothing else. How many rows does ORDER_EVENTS get?"
+    options:
+      a: "1, because the whole file is one JSON document"
+      b: "117, one per line"
+      c: "0, unless STRIP_OUTER_ARRAY = TRUE"
+      d: "It fails, because JSON needs a column per key"
+    answer: b
+    explanation: |
+      Snowflake reads newline-delimited JSON as one row per object. `STRIP_OUTER_ARRAY = TRUE` is only for a file that is one big array, `[{...}, {...}]`, which would otherwise load as a single row.
+    related_item: load_json
+
+  - id: stage4_02
+    difficulty: easy
+    type: multiple_choice
+    prompt: "What does SELECT v:Event FROM LEARN_SNOWFLAKE.RAW.ORDER_EVENTS return, when the key in the file is event?"
+    options:
+      a: "The event, because paths are case-insensitive"
+      b: "NULL on every row, because key names in a path are case-sensitive"
+      c: "An error: invalid identifier"
+      d: "The event, upper-cased"
+    answer: b
+    explanation: |
+      The column name `v` is case-insensitive, but the element names after the colon are case-sensitive. A key that does not exist returns `NULL` rather than an error, so a wrong-case path gives an empty column.
+    related_item: query_variant
+
+  - id: stage4_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "Why does the exercise write v:event::STRING instead of just v:event?"
+    options:
+      a: "v:event alone is a syntax error"
+      b: "A path returns a VARIANT, which shows strings with their JSON double quotes; the cast gives a plain SQL string"
+      c: "STRING makes the query faster"
+      d: "The checker only reads columns of type STRING"
+    answer: b
+    explanation: |
+      `v:event` is still a `VARIANT`, displayed as `"placed"`. `::` casts it to a SQL type, so it displays, compares and sorts as an ordinary string.
+    related_item: query_variant
+
+  - id: stage4_04
+    difficulty: medium
+    type: multiple_choice
+    prompt: "In SELECT f.value:sku FROM ORDER_EVENTS e, LATERAL FLATTEN(input => e.v:items) f, what is f.value?"
+    options:
+      a: "The whole event"
+      b: "The items array"
+      c: "One element of the items array: a single item object"
+      d: "The position of the item in the array"
+    answer: c
+    explanation: |
+      `FLATTEN` returns one row per element with the columns `SEQ`, `KEY`, `PATH`, `INDEX`, `VALUE` and `THIS`. `VALUE` is the element, `INDEX` is its position and `THIS` is the array being flattened.
+    related_item: flatten_items
+
+  - id: stage4_05
+    difficulty: hard
+    type: multiple_choice
+    prompt: "40 placed events hold 82 items, and 77 other events have an empty items list. How many rows does LATERAL FLATTEN(input => e.v:items, outer => TRUE) return?"
+    options:
+      a: "82"
+      b: "117"
+      c: "159"
+      d: "40"
+    answer: c
+    explanation: |
+      Without `OUTER`, an empty array produces no rows, so the result is 82. With `OUTER => TRUE`, each of the 77 empty arrays produces one row with `NULL` in `KEY`, `INDEX` and `VALUE`: 82 + 77 = 159.
+    related_item: flatten_items
+
+  - id: stage4_06
+    difficulty: hard
+    type: multiple_choice
+    prompt: "Why does the view use QUALIFY ROW_NUMBER() OVER (...) = 1 instead of WHERE ROW_NUMBER() OVER (...) = 1?"
+    options:
+      a: "WHERE runs before window functions are computed, so it cannot filter on them; QUALIFY runs after them"
+      b: "QUALIFY is faster than WHERE"
+      c: "WHERE cannot be used in a view"
+      d: "ROW_NUMBER only works in QUALIFY"
+    answer: a
+    explanation: |
+      Snowflake evaluates `FROM`, `WHERE`, `GROUP BY`, `HAVING`, the window functions, then `QUALIFY`. `QUALIFY` filters on window functions the way `HAVING` filters on aggregates, and saves wrapping the query in a subquery.
+    related_item: latest_status

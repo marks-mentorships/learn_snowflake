@@ -1,0 +1,117 @@
+{"order_id": 1, "event": "placed", "at": "2018-11-24T04:03:12+00:00", "items": [{"sku": "SKU-229", "qty": 2, "price": 88.9}]}
+{"order_id": 1, "event": "shipped", "at": "2018-11-28T00:50:12+00:00", "items": []}
+{"order_id": 1, "event": "completed", "at": "2018-12-01T03:55:12+00:00", "items": []}
+{"order_id": 2, "event": "placed", "at": "2018-01-17T01:05:05+00:00", "items": [{"sku": "SKU-617", "qty": 1, "price": 68.23}, {"sku": "SKU-734", "qty": 5, "price": 51.5}, {"sku": "SKU-460", "qty": 5, "price": 34.83}]}
+{"order_id": 2, "event": "shipped", "at": "2018-01-17T07:53:05+00:00", "items": []}
+{"order_id": 3, "event": "placed", "at": "2018-08-05T12:23:17+00:00", "items": [{"sku": "SKU-105", "qty": 1, "price": 46.83}, {"sku": "SKU-368", "qty": 3, "price": 73.24}]}
+{"order_id": 3, "event": "shipped", "at": "2018-08-06T00:09:17+00:00", "items": []}
+{"order_id": 4, "event": "placed", "at": "2018-03-05T13:46:55+00:00", "items": [{"sku": "SKU-634", "qty": 3, "price": 70.13}, {"sku": "SKU-722", "qty": 1, "price": 7.41}, {"sku": "SKU-234", "qty": 3, "price": 118.26}]}
+{"order_id": 4, "event": "shipped", "at": "2018-03-07T01:41:55+00:00", "items": []}
+{"order_id": 4, "event": "completed", "at": "2018-03-07T20:05:55+00:00", "items": []}
+{"order_id": 5, "event": "placed", "at": "2018-11-22T13:16:59+00:00", "items": [{"sku": "SKU-687", "qty": 3, "price": 84.81}]}
+{"order_id": 5, "event": "shipped", "at": "2018-11-26T10:57:59+00:00", "items": []}
+{"order_id": 5, "event": "completed", "at": "2018-11-27T02:35:59+00:00", "items": []}
+{"order_id": 6, "event": "placed", "at": "2018-10-01T08:54:47+00:00", "items": [{"sku": "SKU-948", "qty": 5, "price": 27.91}, {"sku": "SKU-333", "qty": 1, "price": 29.03}]}
+{"order_id": 6, "event": "shipped", "at": "2018-10-01T19:45:47+00:00", "items": []}
+{"order_id": 6, "event": "completed", "at": "2018-10-03T18:10:47+00:00", "items": []}
+{"order_id": 7, "event": "placed", "at": "2018-04-19T20:39:01+00:00", "items": [{"sku": "SKU-406", "qty": 4, "price": 18.86}, {"sku": "SKU-143", "qty": 2, "price": 89.91}]}
+{"order_id": 7, "event": "shipped", "at": "2018-04-22T22:55:01+00:00", "items": []}
+{"order_id": 8, "event": "placed", "at": "2018-10-26T14:32:30+00:00", "items": [{"sku": "SKU-522", "qty": 4, "price": 12.73}]}
+{"order_id": 8, "event": "shipped", "at": "2018-10-27T03:27:30+00:00", "items": []}
+{"order_id": 9, "event": "placed", "at": "2018-11-18T05:49:29+00:00", "items": [{"sku": "SKU-391", "qty": 5, "price": 119.54}, {"sku": "SKU-542", "qty": 3, "price": 116.59}]}
+{"order_id": 9, "event": "shipped", "at": "2018-11-18T13:32:29+00:00", "items": []}
+{"order_id": 9, "event": "completed", "at": "2018-11-19T10:15:29+00:00", "items": []}
+{"order_id": 10, "event": "placed", "at": "2018-05-17T23:20:12+00:00", "items": [{"sku": "SKU-162", "qty": 4, "price": 2.38}, {"sku": "SKU-740", "qty": 3, "price": 116.68}]}
+{"order_id": 10, "event": "shipped", "at": "2018-05-19T03:52:12+00:00", "items": []}
+{"order_id": 11, "event": "placed", "at": "2018-11-17T10:51:57+00:00", "items": [{"sku": "SKU-383", "qty": 2, "price": 65.65}]}
+{"order_id": 11, "event": "shipped", "at": "2018-11-20T12:49:57+00:00", "items": []}
+{"order_id": 11, "event": "returned", "at": "2018-11-20T19:27:57+00:00", "items": []}
+{"order_id": 12, "event": "placed", "at": "2018-01-10T04:04:22+00:00", "items": [{"sku": "SKU-246", "qty": 1, "price": 30.42}, {"sku": "SKU-581", "qty": 1, "price": 12.11}]}
+{"order_id": 12, "event": "shipped", "at": "2018-01-13T00:56:22+00:00", "items": []}
+{"order_id": 12, "event": "completed", "at": "2018-01-13T15:44:22+00:00", "items": []}
+{"order_id": 12, "event": "returned", "at": "2018-01-16T18:33:22+00:00", "items": []}
+{"order_id": 13, "event": "placed", "at": "2018-09-01T20:01:03+00:00", "items": [{"sku": "SKU-434", "qty": 2, "price": 111.61}, {"sku": "SKU-774", "qty": 2, "price": 86.13}, {"sku": "SKU-409", "qty": 3, "price": 53.7}]}
+{"order_id": 13, "event": "shipped", "at": "2018-09-04T20:29:03+00:00", "items": []}
+{"order_id": 14, "event": "placed", "at": "2018-04-26T02:19:52+00:00", "items": [{"sku": "SKU-236", "qty": 5, "price": 27.99}, {"sku": "SKU-073", "qty": 1, "price": 29.02}, {"sku": "SKU-928", "qty": 1, "price": 103.44}]}
+{"order_id": 14, "event": "shipped", "at": "2018-04-26T17:51:52+00:00", "items": []}
+{"order_id": 15, "event": "placed", "at": "2018-09-06T07:48:00+00:00", "items": [{"sku": "SKU-591", "qty": 4, "price": 30.67}, {"sku": "SKU-485", "qty": 4, "price": 24.47}, {"sku": "SKU-100", "qty": 4, "price": 43.81}]}
+{"order_id": 15, "event": "shipped", "at": "2018-09-08T18:17:00+00:00", "items": []}
+{"order_id": 16, "event": "placed", "at": "2018-02-20T02:12:24+00:00", "items": [{"sku": "SKU-255", "qty": 2, "price": 24.44}]}
+{"order_id": 16, "event": "shipped", "at": "2018-02-22T17:20:24+00:00", "items": []}
+{"order_id": 16, "event": "completed", "at": "2018-02-25T05:31:24+00:00", "items": []}
+{"order_id": 17, "event": "placed", "at": "2018-05-08T02:44:40+00:00", "items": [{"sku": "SKU-101", "qty": 1, "price": 78.95}, {"sku": "SKU-554", "qty": 1, "price": 116.34}, {"sku": "SKU-949", "qty": 2, "price": 21.62}]}
+{"order_id": 17, "event": "shipped", "at": "2018-05-10T23:14:40+00:00", "items": []}
+{"order_id": 17, "event": "completed", "at": "2018-05-12T09:09:40+00:00", "items": []}
+{"order_id": 17, "event": "returned", "at": "2018-05-14T19:06:40+00:00", "items": []}
+{"order_id": 18, "event": "placed", "at": "2018-07-14T00:04:42+00:00", "items": [{"sku": "SKU-293", "qty": 4, "price": 84.2}, {"sku": "SKU-749", "qty": 5, "price": 80.1}]}
+{"order_id": 18, "event": "shipped", "at": "2018-07-16T20:13:42+00:00", "items": []}
+{"order_id": 19, "event": "placed", "at": "2018-04-22T02:07:45+00:00", "items": [{"sku": "SKU-766", "qty": 3, "price": 8.75}]}
+{"order_id": 19, "event": "shipped", "at": "2018-04-25T10:37:45+00:00", "items": []}
+{"order_id": 19, "event": "returned", "at": "2018-04-28T09:35:45+00:00", "items": []}
+{"order_id": 20, "event": "placed", "at": "2018-01-30T18:29:22+00:00", "items": [{"sku": "SKU-610", "qty": 1, "price": 81.68}]}
+{"order_id": 20, "event": "shipped", "at": "2018-02-01T06:54:22+00:00", "items": []}
+{"order_id": 20, "event": "completed", "at": "2018-02-02T04:50:22+00:00", "items": []}
+{"order_id": 20, "event": "returned", "at": "2018-02-05T11:05:22+00:00", "items": []}
+{"order_id": 21, "event": "placed", "at": "2018-01-21T22:33:03+00:00", "items": [{"sku": "SKU-579", "qty": 5, "price": 39.33}, {"sku": "SKU-268", "qty": 2, "price": 81.03}, {"sku": "SKU-322", "qty": 2, "price": 33.34}]}
+{"order_id": 21, "event": "shipped", "at": "2018-01-22T21:15:03+00:00", "items": []}
+{"order_id": 21, "event": "completed", "at": "2018-01-26T13:34:03+00:00", "items": []}
+{"order_id": 22, "event": "placed", "at": "2018-02-07T00:20:20+00:00", "items": [{"sku": "SKU-103", "qty": 1, "price": 65.44}, {"sku": "SKU-519", "qty": 3, "price": 17.63}, {"sku": "SKU-358", "qty": 1, "price": 105.75}]}
+{"order_id": 22, "event": "shipped", "at": "2018-02-09T05:38:20+00:00", "items": []}
+{"order_id": 22, "event": "completed", "at": "2018-02-10T08:06:20+00:00", "items": []}
+{"order_id": 23, "event": "placed", "at": "2018-06-04T22:16:13+00:00", "items": [{"sku": "SKU-307", "qty": 1, "price": 112.79}, {"sku": "SKU-138", "qty": 3, "price": 15.62}, {"sku": "SKU-110", "qty": 5, "price": 20.34}]}
+{"order_id": 23, "event": "shipped", "at": "2018-06-06T16:54:13+00:00", "items": []}
+{"order_id": 24, "event": "placed", "at": "2018-06-25T07:24:45+00:00", "items": [{"sku": "SKU-928", "qty": 1, "price": 12.89}, {"sku": "SKU-434", "qty": 3, "price": 7.2}]}
+{"order_id": 24, "event": "shipped", "at": "2018-06-27T08:13:45+00:00", "items": []}
+{"order_id": 24, "event": "completed", "at": "2018-06-28T06:53:45+00:00", "items": []}
+{"order_id": 25, "event": "placed", "at": "2018-08-15T20:05:09+00:00", "items": [{"sku": "SKU-078", "qty": 2, "price": 66.38}]}
+{"order_id": 25, "event": "shipped", "at": "2018-08-18T01:42:09+00:00", "items": []}
+{"order_id": 25, "event": "completed", "at": "2018-08-21T05:51:09+00:00", "items": []}
+{"order_id": 26, "event": "placed", "at": "2018-01-22T11:13:24+00:00", "items": [{"sku": "SKU-921", "qty": 3, "price": 26.79}]}
+{"order_id": 26, "event": "shipped", "at": "2018-01-24T00:55:24+00:00", "items": []}
+{"order_id": 26, "event": "completed", "at": "2018-01-24T20:17:24+00:00", "items": []}
+{"order_id": 26, "event": "returned", "at": "2018-01-28T02:13:24+00:00", "items": []}
+{"order_id": 27, "event": "placed", "at": "2018-03-21T08:37:09+00:00", "items": [{"sku": "SKU-903", "qty": 4, "price": 4.92}]}
+{"order_id": 27, "event": "shipped", "at": "2018-03-23T09:27:09+00:00", "items": []}
+{"order_id": 27, "event": "completed", "at": "2018-03-25T20:18:09+00:00", "items": []}
+{"order_id": 27, "event": "returned", "at": "2018-03-29T16:13:09+00:00", "items": []}
+{"order_id": 28, "event": "placed", "at": "2018-03-23T03:56:08+00:00", "items": [{"sku": "SKU-228", "qty": 2, "price": 98.36}, {"sku": "SKU-472", "qty": 3, "price": 38.01}]}
+{"order_id": 28, "event": "shipped", "at": "2018-03-24T15:10:08+00:00", "items": []}
+{"order_id": 28, "event": "completed", "at": "2018-03-25T00:52:08+00:00", "items": []}
+{"order_id": 28, "event": "returned", "at": "2018-03-26T07:17:08+00:00", "items": []}
+{"order_id": 29, "event": "placed", "at": "2018-02-05T10:09:45+00:00", "items": [{"sku": "SKU-696", "qty": 5, "price": 41.08}, {"sku": "SKU-029", "qty": 1, "price": 105.49}]}
+{"order_id": 29, "event": "shipped", "at": "2018-02-07T01:20:45+00:00", "items": []}
+{"order_id": 29, "event": "completed", "at": "2018-02-10T09:36:45+00:00", "items": []}
+{"order_id": 30, "event": "placed", "at": "2018-11-02T15:49:19+00:00", "items": [{"sku": "SKU-447", "qty": 5, "price": 118.14}, {"sku": "SKU-119", "qty": 4, "price": 108.14}]}
+{"order_id": 30, "event": "shipped", "at": "2018-11-03T22:05:19+00:00", "items": []}
+{"order_id": 30, "event": "completed", "at": "2018-11-04T09:50:19+00:00", "items": []}
+{"order_id": 31, "event": "placed", "at": "2018-09-24T19:36:15+00:00", "items": [{"sku": "SKU-972", "qty": 3, "price": 75.53}]}
+{"order_id": 31, "event": "shipped", "at": "2018-09-28T14:30:15+00:00", "items": []}
+{"order_id": 31, "event": "completed", "at": "2018-09-29T12:16:15+00:00", "items": []}
+{"order_id": 32, "event": "placed", "at": "2018-06-08T14:52:08+00:00", "items": [{"sku": "SKU-568", "qty": 2, "price": 24.64}, {"sku": "SKU-681", "qty": 4, "price": 81.92}]}
+{"order_id": 32, "event": "shipped", "at": "2018-06-09T19:31:08+00:00", "items": []}
+{"order_id": 32, "event": "completed", "at": "2018-06-13T01:50:08+00:00", "items": []}
+{"order_id": 33, "event": "placed", "at": "2018-01-01T11:03:49+00:00", "items": [{"sku": "SKU-622", "qty": 3, "price": 56.87}, {"sku": "SKU-453", "qty": 2, "price": 62.32}, {"sku": "SKU-813", "qty": 2, "price": 79.74}]}
+{"order_id": 33, "event": "shipped", "at": "2018-01-03T05:35:49+00:00", "items": []}
+{"order_id": 34, "event": "placed", "at": "2018-11-14T12:12:13+00:00", "items": [{"sku": "SKU-689", "qty": 3, "price": 28.51}]}
+{"order_id": 34, "event": "shipped", "at": "2018-11-15T19:21:13+00:00", "items": []}
+{"order_id": 34, "event": "completed", "at": "2018-11-16T04:23:13+00:00", "items": []}
+{"order_id": 34, "event": "returned", "at": "2018-11-17T17:53:13+00:00", "items": []}
+{"order_id": 35, "event": "placed", "at": "2018-02-07T16:34:52+00:00", "items": [{"sku": "SKU-200", "qty": 4, "price": 60.34}, {"sku": "SKU-250", "qty": 2, "price": 79.41}, {"sku": "SKU-006", "qty": 1, "price": 93.85}]}
+{"order_id": 35, "event": "shipped", "at": "2018-02-09T02:45:52+00:00", "items": []}
+{"order_id": 35, "event": "completed", "at": "2018-02-13T02:18:52+00:00", "items": []}
+{"order_id": 35, "event": "returned", "at": "2018-02-15T19:21:52+00:00", "items": []}
+{"order_id": 36, "event": "placed", "at": "2018-03-04T16:37:09+00:00", "items": [{"sku": "SKU-544", "qty": 5, "price": 72.26}, {"sku": "SKU-973", "qty": 4, "price": 74.29}, {"sku": "SKU-737", "qty": 5, "price": 52.36}]}
+{"order_id": 36, "event": "shipped", "at": "2018-03-07T21:05:09+00:00", "items": []}
+{"order_id": 36, "event": "completed", "at": "2018-03-08T23:52:09+00:00", "items": []}
+{"order_id": 36, "event": "returned", "at": "2018-03-11T18:20:09+00:00", "items": []}
+{"order_id": 37, "event": "placed", "at": "2018-05-07T23:12:59+00:00", "items": [{"sku": "SKU-497", "qty": 2, "price": 34.4}, {"sku": "SKU-080", "qty": 3, "price": 29.67}, {"sku": "SKU-344", "qty": 3, "price": 107.38}]}
+{"order_id": 37, "event": "shipped", "at": "2018-05-08T15:20:59+00:00", "items": []}
+{"order_id": 37, "event": "completed", "at": "2018-05-09T16:34:59+00:00", "items": []}
+{"order_id": 38, "event": "placed", "at": "2018-03-20T07:47:23+00:00", "items": [{"sku": "SKU-556", "qty": 4, "price": 51.06}, {"sku": "SKU-212", "qty": 4, "price": 47.96}]}
+{"order_id": 38, "event": "shipped", "at": "2018-03-23T16:31:23+00:00", "items": []}
+{"order_id": 38, "event": "completed", "at": "2018-03-24T01:25:23+00:00", "items": []}
+{"order_id": 39, "event": "placed", "at": "2018-09-02T00:12:52+00:00", "items": [{"sku": "SKU-874", "qty": 4, "price": 65.51}, {"sku": "SKU-753", "qty": 5, "price": 96.38}]}
+{"order_id": 39, "event": "shipped", "at": "2018-09-03T10:43:52+00:00", "items": []}
+{"order_id": 40, "event": "placed", "at": "2018-08-12T17:40:54+00:00", "items": [{"sku": "SKU-696", "qty": 4, "price": 87.45}, {"sku": "SKU-861", "qty": 4, "price": 110.51}, {"sku": "SKU-638", "qty": 5, "price": 5.18}]}
+{"order_id": 40, "event": "shipped", "at": "2018-08-15T02:17:54+00:00", "items": []}
+{"order_id": 40, "event": "completed", "at": "2018-08-18T08:59:54+00:00", "items": []}

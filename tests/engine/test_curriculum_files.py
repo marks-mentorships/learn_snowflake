@@ -98,10 +98,10 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 15
+    assert len(with_quiz) == 19
     topics = load_topics_for_items(with_quiz)
-    assert len(topics) == 4
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6]
+    assert len(topics) == 5
+    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6]
 
 
 def test_raw_data_files_are_copies_of_the_dbt_seeds():
@@ -127,3 +127,35 @@ def test_bad_orders_has_three_good_rows_and_two_bad_dates():
             return False
 
     assert sum(is_date(r[2]) for r in rows) == 3
+
+
+def test_order_events_generator_is_deterministic_and_matches_the_curriculum(tmp_path):
+    import json
+    import subprocess
+    import sys
+
+    out = tmp_path / "order_events.json"
+    subprocess.run([sys.executable, str(ROOT / "data" / "make_order_events.py"), str(out)], check=True, capture_output=True)
+    committed = ROOT / "data" / "order_events.json"
+    assert out.read_bytes() == committed.read_bytes()
+
+    rows = [json.loads(line) for line in committed.read_text().splitlines()]
+    assert len(rows) == 117
+    assert sum(len(r["items"]) for r in rows) == 82
+    latest = {}
+    for r in rows:
+        latest[r["order_id"]] = r["event"]
+    assert sorted(latest) == list(range(1, 41))
+    assert sum(e == "completed" for e in latest.values()) == 17
+
+    for order_id in range(1, 41):
+        events = [r for r in rows if r["order_id"] == order_id]
+        names = [r["event"] for r in events]
+        assert 2 <= len(names) <= 4, order_id
+        assert names[:2] == ["placed", "shipped"], order_id
+        assert "returned" not in names[:-1], order_id
+        stamps = [r["at"] for r in events]
+        assert stamps == sorted(stamps) and len(set(stamps)) == len(stamps), order_id
+        assert all(s.startswith("2018-") for s in stamps), order_id
+        assert 1 <= len(events[0]["items"]) <= 3, order_id
+        assert all(not r["items"] for r in events[1:]), order_id

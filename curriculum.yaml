@@ -451,3 +451,95 @@ stages:
         title: "Snowpipe"
         type: lesson
         file: lessons/stage3/snowpipe.html
+
+  - id: stage_4_snowflake_sql
+    title: "Stage 4 — Snowflake SQL"
+    items:
+      - id: variant_json
+        title: "VARIANT and JSON"
+        type: lesson
+        file: lessons/stage4/variant_json.html
+
+      - id: load_json
+        title: "Load the order events"
+        type: exercise
+        lesson:   lessons/stage4/variant_json.html
+        exercise: exercises/stage4/load_json.sql
+        original: originals/stage4/load_json.sql
+        hints:    hints/stage4/load_json.md
+        quiz:     quiz/stage4.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: query_value
+              name: ORDER_EVENTS has 117 rows
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.RAW.ORDER_EVENTS
+              expected: "117"
+
+      - id: query_variant
+        title: "Query a VARIANT column"
+        type: exercise
+        lesson:   lessons/stage4/variant_json.html
+        exercise: exercises/stage4/query_variant.sql
+        original: originals/stage4/query_variant.sql
+        hints:    hints/stage4/query_variant.md
+        quiz:     quiz/stage4.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: last_result
+              columns: [ORDER_ID, EVENT, AT]
+              min_rows: 117
+
+      - id: flatten
+        title: "FLATTEN"
+        type: lesson
+        file: lessons/stage4/flatten.html
+
+      - id: flatten_items
+        title: "Flatten the order items"
+        type: exercise
+        lesson:   lessons/stage4/flatten.html
+        exercise: exercises/stage4/flatten_items.sql
+        original: originals/stage4/flatten_items.sql
+        hints:    hints/stage4/flatten_items.md
+        quiz:     quiz/stage4.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: last_result
+              columns: [ORDER_ID, SKU, QTY, PRICE]
+              min_rows: 82
+
+      - id: qualify
+        title: "QUALIFY"
+        type: lesson
+        file: lessons/stage4/qualify.html
+
+      - id: latest_status
+        title: "Latest status per order"
+        type: exercise
+        lesson:   lessons/stage4/qualify.html
+        exercise: exercises/stage4/latest_status.sql
+        original: originals/stage4/latest_status.sql
+        hints:    hints/stage4/latest_status.md
+        quiz:     quiz/stage4.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: VIEWS
+              name: LATEST_ORDER_STATUS
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: query_value
+              name: LATEST_ORDER_STATUS has 40 rows
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.LATEST_ORDER_STATUS
+              expected: "40"
+            - type: query_value
+              name: 17 orders end completed
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.LATEST_ORDER_STATUS WHERE EVENT = 'completed'
+              expected: "17"
