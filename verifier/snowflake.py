@@ -37,7 +37,8 @@ Rule types:
     is terminal (SUCCEEDED, FAILED, FAILED_AND_AUTO_SUSPENDED, CANCELLED, SKIPPED)
     or `wait_seconds` (default 90) pass; the state must equal `expected`
     (default SUCCEEDED). SCHEDULED rows are ignored, and after a `run_file` so are
-    runs scheduled before the file started (server time). No run yet and
+    runs scheduled before the file started (server time, passed as
+    SCHEDULED_TIME_RANGE_START). No run yet and
     EXECUTING keep polling.
   - object_text: same SHOW as object_property; `column` contains `contains`
     (case-insensitive, runs of whitespace collapsed on both sides).
@@ -201,7 +202,7 @@ def _check_run_file(ctx: CheckContext, rule: dict) -> list[TestResult]:
         _, now = _run(ctx.conn, "SELECT CURRENT_TIMESTAMP()")
         if now and now[0][0] is not None:
             stamp = now[0][0]
-            ctx.file_started_at = stamp.isoformat() if hasattr(stamp, "isoformat") else str(stamp)
+            ctx.file_started_at = stamp.isoformat(timespec="microseconds") if hasattr(stamp, "isoformat") else str(stamp)
         cursors = list(ctx.conn.execute_string(target.read_text(), remove_comments=True))
     if not cursors:
         return [TestResult(name=f"run {path}", passed=False, message=f"`{path}` has no SQL statements yet")]
@@ -451,19 +452,19 @@ def _check_stage_file_exists(ctx: CheckContext, rule: dict) -> list[TestResult]:
 
 TERMINAL_TASK_STATES = {"SUCCEEDED", "FAILED", "FAILED_AND_AUTO_SUSPENDED", "CANCELLED", "SKIPPED"}
 
+ISO_TIMESTAMP_FORMAT = 'YYYY-MM-DD"T"HH24:MI:SS.FFTZH:TZM'
+
 _sleep: Callable[[float], None] = time.sleep
 _clock: Callable[[], float] = time.monotonic
 
 
 def _task_history_sql(db: str, schema: str, name: str, since: str | None) -> str:
     """Newest run of the task that has been picked up; SCHEDULED rows are future or queued runs, not results."""
-    where = "WHERE STATE <> 'SCHEDULED'"
-    if since:
-        where += f" AND SCHEDULED_TIME >= '{since}'::TIMESTAMP_LTZ"
+    start = f"SCHEDULED_TIME_RANGE_START => TO_TIMESTAMP_LTZ('{since}', '{ISO_TIMESTAMP_FORMAT}'), " if since else ""
     return (
         f"SELECT STATE, ERROR_MESSAGE FROM TABLE({db}.INFORMATION_SCHEMA.TASK_HISTORY("
-        f"TASK_NAME => '{name}', DATABASE_NAME => '{db}', SCHEMA_NAME => '{schema}', RESULT_LIMIT => 10))"
-        f" {where} ORDER BY SCHEDULED_TIME DESC LIMIT 1"
+        f"{start}TASK_NAME => '{name}', DATABASE_NAME => '{db}', SCHEMA_NAME => '{schema}', RESULT_LIMIT => 10))"
+        " WHERE STATE <> 'SCHEDULED' ORDER BY SCHEDULED_TIME DESC LIMIT 1"
     )
 
 
@@ -517,7 +518,7 @@ def _run_process(argv: list[str], cwd: Path, env: dict[str, str], timeout: float
     """Run `argv`; return its exit code and stdout and stderr combined."""
     done = subprocess.run(
         argv, cwd=cwd, env=env, timeout=timeout,
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
     )
     return done.returncode, done.stdout or ""
 
@@ -540,7 +541,7 @@ def _check_dbt_command(ctx: CheckContext, rule: dict) -> list[TestResult]:
         argv += ["--target", str(target)]
     by_hand = f"To see the full output, run this from {ctx.root}:\n  {shlex.join(argv)}"
     try:
-        code, output = _run_process(argv, ctx.root, dict(os.environ), DBT_TIMEOUT_SECONDS)
+        code, output = _run_process(argv, ctx.root, {**os.environ, "DBT_USE_COLORS": "false"}, DBT_TIMEOUT_SECONDS)
     except subprocess.TimeoutExpired:
         return [TestResult(
             name=label, passed=False,

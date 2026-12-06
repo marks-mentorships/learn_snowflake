@@ -1,3 +1,4 @@
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -580,6 +581,7 @@ def test_dbt_command_passes_on_exit_zero(tmp_path, monkeypatch):
                             "--profiles-dir", PROJECT, "--target", "ci"]
     assert call["cwd"] == tmp_path
     assert call["env"]["SNOWFLAKE_PRIVATE_KEY_PASSPHRASE"] == "secret"
+    assert call["env"]["DBT_USE_COLORS"] == "false"
     assert call["timeout"] == 600
     assert "PASS=4" in result.tests[0].message
 
@@ -622,11 +624,19 @@ def test_task_history_ignores_runs_before_the_file_ran(tmp_path, clock):
     assert run(tmp_path, rules, conn, "EXECUTE TASK WORK.APPLY_ORDERS;").passed
     assert conn.executed[:2] == ["SELECT CURRENT_TIMESTAMP()", "EXECUTE TASK WORK.APPLY_ORDERS"]
     sql = next(s for s in conn.executed if "TASK_HISTORY" in s)
-    assert "SCHEDULED_TIME >= '2026-12-06T05:00:00.123456-08:00'::TIMESTAMP_LTZ" in sql
+    assert ("SCHEDULED_TIME_RANGE_START => TO_TIMESTAMP_LTZ('2026-12-06T05:00:00.123456-08:00', "
+            "'YYYY-MM-DD\"T\"HH24:MI:SS.FFTZH:TZM')") in sql
+
+    whole_second = SequenceConnection(
+        [(HISTORY_COLUMNS, [("SUCCEEDED", None)])],
+        responses={"SELECT CURRENT_TIMESTAMP()": (["CURRENT_TIMESTAMP()"], [(started.replace(microsecond=0),)])},
+    )
+    assert run(tmp_path, rules, whole_second, "EXECUTE TASK WORK.APPLY_ORDERS;").passed
+    assert "'2026-12-06T05:00:00.000000-08:00'" in next(s for s in whole_second.executed if "TASK_HISTORY" in s)
 
     alone = SequenceConnection([(HISTORY_COLUMNS, [("SUCCEEDED", None)])])
     assert run(tmp_path, [{"type": "task_history", "task": TASK}], alone).passed
-    assert "SCHEDULED_TIME >=" not in next(s for s in alone.executed if "TASK_HISTORY" in s)
+    assert "SCHEDULED_TIME_RANGE_START" not in next(s for s in alone.executed if "TASK_HISTORY" in s)
 
 
 def test_task_history_skips_scheduled_rows(tmp_path, clock):
@@ -635,3 +645,17 @@ def test_task_history_skips_scheduled_rows(tmp_path, clock):
     sql = next(s for s in conn.executed if "TASK_HISTORY" in s)
     where = sql.index("WHERE STATE <> 'SCHEDULED'")
     assert sql.index("RESULT_LIMIT") < where < sql.index("ORDER BY SCHEDULED_TIME DESC LIMIT 1")
+
+
+def test_dbt_command_timeout_says_did_not_finish(tmp_path, monkeypatch):
+    def slow(argv, cwd, env, timeout):
+        raise subprocess.TimeoutExpired(argv, timeout)
+
+    monkeypatch.setattr(sf, "_run_process", slow)
+    monkeypatch.setattr(sf, "_find_dbt", lambda: DBT)
+    result = run(tmp_path, [{"type": "dbt_command", "args": ["build"]}], FakeConnection())
+    assert not result.passed
+    assert len(result.tests) == 1
+    message = result.tests[0].message
+    assert "did not finish within 600 s" in message
+    assert f"{DBT} build --project-dir {PROJECT} --profiles-dir {PROJECT}" in message

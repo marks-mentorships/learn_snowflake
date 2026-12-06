@@ -11,6 +11,7 @@ import typer
 from pathlib import Path
 from rich.console import Console
 from rich.markdown import Markdown
+from rich.markup import escape
 from rich.panel import Panel
 
 from cli.curriculum import CURRICULUM, CurriculumItem, get_index, get_item, get_stage_items, is_last_in_stage, reset_exercise
@@ -115,7 +116,7 @@ def action_verify(item: CurriculumItem, state: dict) -> bool:
     result = _get_verifier(item).verify(str(path))
 
     if not result.syntax_ok:
-        console.print(f"\n[red]FAIL: Syntax error[/] — {result.syntax_error}\n")
+        console.print(f"\n[red]FAIL: Syntax error[/] — {escape(str(result.syntax_error))}\n")
         return False
 
     if not result.tests:
@@ -124,11 +125,11 @@ def action_verify(item: CurriculumItem, state: dict) -> bool:
 
     for t in result.tests:
         icon = "[green]PASS[/]" if t.passed else "[red]FAIL[/]"
-        suffix = f" — {t.message}" if t.message else ""
-        console.print(f"  {icon} {t.name}{suffix}")
+        suffix = f" — {escape(t.message)}" if t.message else ""
+        console.print(f"  {icon} {escape(t.name)}{suffix}")
 
     if result.extra:
-        console.print(result.extra)
+        console.print(result.extra, markup=False)
 
     if result.passed:
         mark_verified(state, item.id)
@@ -344,7 +345,7 @@ def interactive_session() -> None:
                     unmark_verified(state, item.id)
                     save_state(state)
                 icon = "[green]PASS[/]" if ok else "[red]FAIL[/]"
-                console.print(f"\n{icon} {msg}\n")
+                console.print(f"\n{icon} {escape(msg)}\n")
         elif cmd == "r":
             console.print("\n[yellow]Reset progress and jump back to step 1?[/] [dim](y/N)[/] ", end="")
             try:
@@ -637,7 +638,7 @@ def reset_exercise_cmd() -> None:
         return
     ok, msg = reset_exercise(item)
     icon = "[green]PASS[/]" if ok else "[red]FAIL[/]"
-    console.print(f"{icon} {msg}")
+    console.print(f"{icon} {escape(msg)}")
 
 
 if __name__ == "__main__":
