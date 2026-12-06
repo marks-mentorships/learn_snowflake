@@ -101,7 +101,7 @@ export SNOWFLAKE_ACCOUNT=myorg-myaccount
 
 The checker passes that terminal's environment to dbt. The profile reads the key from `~/.snowflake/keys/learn_dbt.p8`. If you keep it somewhere else, also set `LEARN_DBT_KEY` to the full path (dbt does not expand `~`).
 
-You need no extra setup for dbt Projects on Snowflake. dbt runs inside Snowflake in your session, so it needs no account, user or key. It reads `exercises/stage7/learn_dbt/dbt_projects_profiles.yml`, which Snowflake uses in place of `profiles.yml`. Local dbt never reads that file.
+You need no extra setup for dbt Projects on Snowflake. dbt runs inside Snowflake as you, or as the task owner, with `LEARN_TRANSFORMER`'s privileges, so it needs no account, user or key. It reads `exercises/stage7/learn_dbt/dbt_projects_profiles.yml`, which Snowflake uses in place of `profiles.yml`. Local dbt never reads that file.
 
 ## Running
 
@@ -179,7 +179,7 @@ The course keeps what it creates in a few named objects: database `LEARN_SNOWFLA
 
 ### Checks that run dbt
 
-Six Stage 7 exercises run dbt when you press `v`:
+Seven Stage 7 exercises run dbt when you press `v`:
 
 - **On your machine**: "Declare the sources and build staging", "A permanent table on its own warehouse", "A dynamic table built by dbt" and "Run dbt against a cloned CI schema" each run one `dbt build`, and "An incremental model with merge" runs two. A `dbt build` here takes roughly 20 to 60 seconds: dbt starts, signs in as `LEARN_DBT`, then builds on an X-Small warehouse that may have to resume first.
 - **Inside Snowflake**: "Deploy and run the project inside Snowflake" pushes the project and runs `EXECUTE DBT PROJECT`, which builds every model into `DBT_PROD`. Allow a minute or two. "Schedule the project with a task" runs the task once and waits up to 5 minutes for the run to finish.

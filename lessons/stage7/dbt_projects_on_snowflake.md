@@ -82,7 +82,7 @@ EXECUTE DBT PROJECT LEARN_SNOWFLAKE.WORK.LEARN_DBT ARGS = 'build --target prod';
 
 ## profiles.yml inside Snowflake
 
-Inside Snowflake, dbt does not sign in. It runs in your session, so the `account`, `user`, `authenticator` and key in `profiles.yml` mean nothing there. Snowflake needs a profile that names `type: snowflake`, the `database`, `schema`, `role` and `warehouse`, and dbt still wants `account` and `user` keys, which can hold any string.
+Inside Snowflake, dbt does not sign in. It runs as you, or as the task owner, with `LEARN_TRANSFORMER`'s privileges, so the `account`, `user`, `authenticator` and key in `profiles.yml` mean nothing there. Snowflake needs a profile that names `type: snowflake`, the `database`, `schema`, `role` and `warehouse`, and dbt still wants `account` and `user` keys, which can hold any string.
 
 The course `profiles.yml` reads `env_var('SNOWFLAKE_ACCOUNT')`, which has no value inside Snowflake: environment variables there come from an `env.yml` file and must start with `DBT_`. Rather than weaken the local profile, the course project carries a second file that only Snowflake reads:
 

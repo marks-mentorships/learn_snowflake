@@ -30,6 +30,6 @@ text('task DBT_NIGHTLY',560,780,44);
 text("SCHEDULE = 'USING CRON 0 6 * * * UTC'",560,840,34,'middle',GREY);
 text('runs the same EXECUTE, left suspended',560,895,34,'middle',GREY);
 arrow([[1080,820],[1210,790],[1330,820]],{strokeWidth:3,strokeDasharray:'10 10'});
-text('no key and no account in Snowflake: dbt runs in your session as LEARN_TRANSFORMER',1000,1060,36);
+text("no key, no account: dbt runs as you, or as the task owner, with LEARN_TRANSFORMER's privileges",1000,1060,36);
 text('editing the workspace changes nothing until you DEPLOY again',1000,1130,36,'middle',GREY);
 signature();

@@ -12,7 +12,7 @@
 --      grouped by customer_id.
 --
 -- Check it: press v in snowflake-learn. It runs
---   dbt build --select customer_order_counts_dt
+--   dbt build --select customer_order_counts_dt --full-refresh
 -- and expects the dynamic table CUSTOMER_ORDER_COUNTS_DT in DBT_DEV with 62
 -- rows and scheduling_state SUSPENDED.
 

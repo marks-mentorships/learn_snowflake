@@ -12,8 +12,9 @@
 --      order_date already in the table (this, the model's own relation).
 --
 -- Check it: press v in snowflake-learn. It runs
+--   dbt build --select orders --full-refresh
 --   dbt build --select orders
--- twice: the first run creates the table if it is missing, the second merges.
+-- The first run rebuilds the table from the whole select, the second merges.
 -- It expects 99 rows in DBT_DEV.ORDERS and a MERGE by LEARN_DBT in query history.
 
 -- TODO: replace this config and the select below

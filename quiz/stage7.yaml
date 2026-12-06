@@ -89,13 +89,13 @@ questions:
     type: multiple_choice
     prompt: "The deployed project has both profiles.yml and dbt_projects_profiles.yml. You run EXECUTE DBT PROJECT. Which profile does Snowflake use, and what about account and user?"
     options:
-      a: "dbt_projects_profiles.yml; account and user can be placeholders, because the run uses the current account and user"
+      a: "dbt_projects_profiles.yml; account and user can be placeholders, because dbt does not sign in inside Snowflake"
       b: "profiles.yml; account and user must match your login"
       c: "profiles.yml; Snowflake signs in as LEARN_DBT with the key pair"
       d: "Both, merged, with dbt_projects_profiles.yml winning only for the role"
     answer: a
     explanation: |
-      When both files are present, Snowflake reads `dbt_projects_profiles.yml` and ignores `profiles.yml`. dbt runs inside your session, so it needs `type`, `database`, `schema`, `role` and `warehouse`; `account` and `user` must exist but are not used. Local dbt keeps reading `profiles.yml`.
+      When both files are present, Snowflake reads `dbt_projects_profiles.yml` and ignores `profiles.yml`. dbt runs inside Snowflake as you, or as the task owner, with `LEARN_TRANSFORMER`'s privileges, so it needs `type`, `database`, `schema`, `role` and `warehouse`; `account` and `user` must exist but are not used. Local dbt keeps reading `profiles.yml`.
     related_item: dbt_project_object
 
   - id: stage7_08
