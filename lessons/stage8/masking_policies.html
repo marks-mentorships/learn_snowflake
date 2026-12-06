@@ -71,6 +71,7 @@ ALTER TABLE t MODIFY COLUMN email
 </tbody>
 </table>
 <p>The course policies decide with <code>CURRENT_ROLE()</code>. Suppose you sign in with primary role <code>LEARN_READER</code> and secondary roles <code>ALL</code>. Then <code>CURRENT_ROLE()</code> is <code>LEARN_READER</code> and you see <code>'***MASKED***'</code>. A policy written with <code>IS_ROLE_IN_SESSION('ACCOUNTADMIN')</code> would show you the real emails, because <code>ACCOUNTADMIN</code> is one of your secondary roles. Snowflake recommends <code>IS_ROLE_IN_SESSION</code> when the role hierarchy and secondary roles should count. That is usually what a real team wants: anyone who holds the analyst role sees the data, whatever their primary role.</p>
+<p><img alt="With primary role LEARN_READER and secondary roles ALL, CURRENT_ROLE() returns LEARN_READER and the email is masked, while IS_ROLE_IN_SESSION('ACCOUNTADMIN') returns TRUE and shows it; the checker uses USE SECONDARY ROLES NONE." src="../../images/stage8/masking_policies/secondary_roles.png" /></p>
 <p>The checker keeps the two cases apart. To count as <code>LEARN_READER</code>, it runs <code>USE ROLE LEARN_READER</code> and then <code>USE SECONDARY ROLES NONE</code>, so only that role is active, and afterwards it puts your own roles back. Every Stage 8 exercise file starts with <code>USE ROLE ACCOUNTADMIN</code>, so the other counts run with <code>ACCOUNTADMIN</code> as the primary role, whatever default role your user has.</p>
 <h2>Granting the reader</h2>
 <p><code>LEARN_READER</code> has <code>USAGE</code> on <code>RAW</code> from Stage 2, but nothing in <code>WORK</code>. To read <code>CUSTOMERS_PII</code> it needs two grants:</p>
@@ -78,6 +79,7 @@ ALTER TABLE t MODIFY COLUMN email
 GRANT SELECT ON TABLE LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII TO ROLE LEARN_READER;
 </code></pre>
 <p><code>USAGE</code> on the schema shows nothing by itself; only the tables with a <code>SELECT</code> grant can be read. Masking comes on top of the grant: the reader may read the table, and the policy decides what the reader sees in <code>EMAIL</code>.</p>
+<p><img alt="The same SELECT on CUSTOMERS_PII returns michael.1@example.com to ACCOUNTADMIN and ***MASKED*** to LEARN_READER, because EMAIL_MASK checks CURRENT_ROLE() at query time; the table keeps the real emails." src="../../images/stage8/mask_email/mask_email.png" /></p>
 <h2>Common pitfalls</h2>
 <ul>
 <li><strong>A policy type that does not match the column.</strong> A <code>STRING</code> policy cannot protect a <code>NUMBER</code> column. Write one policy per data type.</li>

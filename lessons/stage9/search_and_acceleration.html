@@ -143,6 +143,7 @@ FROM (SELECT PARSE_JSON(SYSTEM$ESTIMATE_QUERY_ACCELERATION($qid)) AS est);
 </tbody>
 </table>
 <p>Search optimization and query acceleration work together: search optimization prunes the partitions first, and acceleration takes on part of the rest.</p>
+<p><img alt="Search optimization on O_CUSTKEY lets WHERE O_CUSTKEY = 60001 skip most micro-partitions and, on a table that never changes, costs only storage after the build; query acceleration is only estimated on a LINEITEM scan, often ineligible, and never enabled." src="../../images/stage9/search_and_acceleration/search_vs_acceleration.png" /></p>
 <h2>Common pitfalls</h2>
 <ul>
 <li><strong>Adding search optimization without <code>ON</code>.</strong> It builds paths for every column.</li>

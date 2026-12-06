@@ -24,6 +24,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <p>A filter such as <code>WHERE O_ORDERDATE BETWEEN '1995-01-01' AND '1995-01-31'</code> lets Snowflake skip every micro-partition whose date range does not overlap January 1995. This is <strong>pruning</strong>. In the Query Profile, compare <code>partitions_scanned</code> with <code>partitions_total</code> on the <code>TableScan</code>.</p>
 <p>Pruning works best when the values of the filter column are grouped: each micro-partition then covers a narrow range, and most fall outside the filter. Data loaded day by day is naturally grouped by date. Data that arrives in random order, or a table that has seen many updates, spreads each date over many micro-partitions, and pruning skips little.</p>
 <p>Some predicates cannot prune at all, for example a filter with a subquery, even when the subquery returns a constant.</p>
+<p><img alt="Without a clustering key every micro-partition covers 1992 to 1998 and a January 1995 filter scans all six; clustered by O_ORDERDATE each covers a narrow range and the filter scans one." src="../../images/stage9/clustering/pruning.png" /></p>
 <h2>Clustering depth</h2>
 <p>Snowflake measures how well a table is grouped by some columns:</p>
 <ul>
@@ -87,6 +88,7 @@ END;
 $$;
 </code></pre>
 <p><code>RESULT_SCAN(LAST_QUERY_ID())</code> reads the <code>SHOW</code> output as a table. The <code>SHOW</code> columns are lower case, so they need double quotes.</p>
+<p><img alt="The exercise sets CLUSTER BY (O_ORDERDATE) only when cluster_by is missing, which turns Automatic Clustering on, then runs SUSPEND RECLUSTER on every run, so automatic_clustering ends OFF." src="../../images/stage9/clustering/suspend_recluster.png" /></p>
 <p>Under Optima Clustering, suspending stops billing for newly ingested data, and resuming charges a catch-up for what arrived in between. To stop clustering for good, <code>ALTER TABLE ... DROP CLUSTERING KEY</code> is the cleaner way. A table cloned from a clustered table starts with Automatic Clustering suspended.</p>
 <h2>Watching the cost</h2>
 <p>Automatic Clustering has no warehouse, so resource monitors do not cover it. Watch it instead:</p>

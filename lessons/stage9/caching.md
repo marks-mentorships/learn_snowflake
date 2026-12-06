@@ -60,6 +60,8 @@ Snowflake keeps statistics for every micro-partition: the row count and, for eac
 | A normal plan with a high percentage scanned from cache | The warehouse cache |
 | A normal plan with 0% from cache | A cold read from remote storage |
 
+![A repeated query is answered from the result cache with 0 bytes scanned, COUNT(*) from micro-partition metadata without a warehouse, and other reads come from LEARN_WH's local disk until it suspends, otherwise from remote storage.](../../images/stage9/caching/three_caches.png)
+
 ## Common pitfalls
 
 - **Benchmarking with the cache on.** The second run looks instant, and you learn nothing. Turn `USE_CACHED_RESULT` off while you measure.

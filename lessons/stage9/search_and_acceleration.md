@@ -124,6 +124,8 @@ ALTER WAREHOUSE <name> SET ENABLE_QUERY_ACCELERATION = TRUE QUERY_ACCELERATION_M
 
 Search optimization and query acceleration work together: search optimization prunes the partitions first, and acceleration takes on part of the rest.
 
+![Search optimization on O_CUSTKEY lets WHERE O_CUSTKEY = 60001 skip most micro-partitions and, on a table that never changes, costs only storage after the build; query acceleration is only estimated on a LINEITEM scan, often ineligible, and never enabled.](../../images/stage9/search_and_acceleration/search_vs_acceleration.png)
+
 ## Common pitfalls
 
 - **Adding search optimization without `ON`.** It builds paths for every column.

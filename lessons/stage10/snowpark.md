@@ -54,6 +54,8 @@ CALL LEARN_SNOWFLAKE.WORK.BUILD_PAYMENT_TOTALS();
 - The return value is what `CALL` shows. Here: `PAYMENT_TOTALS has 4 rows`, with `credit_card` totalling 87100.
 - A failing handler shows the Python traceback in the error. In Snowsight, Query History holds it with the `CALL`.
 
+![Inside BUILD_PAYMENT_TOTALS, session.table and group_by().agg() send no SQL; save_as_table is the action that sends one statement to LEARN_WH, which writes PAYMENT_TOTALS with 4 rows, credit_card 87100.](../../images/stage10/snowpark/lazy_dataframe.png)
+
 |                     | UDF                                   | Stored procedure                         |
 |---------------------|---------------------------------------|------------------------------------------|
 | Called with         | an expression in a query              | `CALL`                                   |
@@ -114,6 +116,8 @@ uv run exercises/stage10/customer_ltv.py
 ```
 
 `uv` builds a separate environment for the script from that block and ignores the course's `pyproject.toml`. The first run downloads Snowpark and its dependencies into uv's cache, so it needs the network; later runs reuse the cache. `uv run python exercises/stage10/customer_ltv.py` uses the course environment instead and fails with `ModuleNotFoundError: snowflake.snowpark`. The checker runs `uv run --script` for you when you press `v`.
+
+![customer_ltv.py runs on your laptop in its own uv environment with Snowpark and connector 4.x; its DataFrames go to LEARN_WH as SQL, which builds CUSTOMER_LTV with 62 rows and a largest value of 9900, and only the count comes back.](../../images/stage10/customer_ltv/customer_ltv.png)
 
 ### MFA in the script's environment
 

@@ -66,6 +66,8 @@ That matters for policy bodies:
 
 The course policies decide with `CURRENT_ROLE()`. Suppose you sign in with primary role `LEARN_READER` and secondary roles `ALL`. Then `CURRENT_ROLE()` is `LEARN_READER` and you see `'***MASKED***'`. A policy written with `IS_ROLE_IN_SESSION('ACCOUNTADMIN')` would show you the real emails, because `ACCOUNTADMIN` is one of your secondary roles. Snowflake recommends `IS_ROLE_IN_SESSION` when the role hierarchy and secondary roles should count. That is usually what a real team wants: anyone who holds the analyst role sees the data, whatever their primary role.
 
+![With primary role LEARN_READER and secondary roles ALL, CURRENT_ROLE() returns LEARN_READER and the email is masked, while IS_ROLE_IN_SESSION('ACCOUNTADMIN') returns TRUE and shows it; the checker uses USE SECONDARY ROLES NONE.](../../images/stage8/masking_policies/secondary_roles.png)
+
 The checker keeps the two cases apart. To count as `LEARN_READER`, it runs `USE ROLE LEARN_READER` and then `USE SECONDARY ROLES NONE`, so only that role is active, and afterwards it puts your own roles back. Every Stage 8 exercise file starts with `USE ROLE ACCOUNTADMIN`, so the other counts run with `ACCOUNTADMIN` as the primary role, whatever default role your user has.
 
 ## Granting the reader
@@ -78,6 +80,8 @@ GRANT SELECT ON TABLE LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII TO ROLE LEARN_READER;
 ```
 
 `USAGE` on the schema shows nothing by itself; only the tables with a `SELECT` grant can be read. Masking comes on top of the grant: the reader may read the table, and the policy decides what the reader sees in `EMAIL`.
+
+![The same SELECT on CUSTOMERS_PII returns michael.1@example.com to ACCOUNTADMIN and ***MASKED*** to LEARN_READER, because EMAIL_MASK checks CURRENT_ROLE() at query time; the table keeps the real emails.](../../images/stage8/mask_email/mask_email.png)
 
 ## Common pitfalls
 

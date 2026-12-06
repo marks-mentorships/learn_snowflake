@@ -78,6 +78,8 @@ For a whole account, the current approach is a **classification profile**: `CREA
 
 Classification needs Enterprise edition and uses compute, which you pay for.
 
+![PII = 'name' on LAST_NAME brings in PII_TAG_MASK through the tag, EMAIL keeps EMAIL_MASK because a column policy wins, and SYSTEM$CLASSIFY with auto_tag sets SEMANTIC_CATEGORY = 'EMAIL' on EMAIL.](../../images/stage8/tags_classification/tag_masking.png)
+
 ## Common pitfalls
 
 - **A policy type that does not match the column.** A `STRING` policy on a tag does nothing for a `NUMBER` column with the tag. Add a `NUMBER` policy to the tag.

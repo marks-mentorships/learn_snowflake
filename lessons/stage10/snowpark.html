@@ -58,6 +58,7 @@ CALL LEARN_SNOWFLAKE.WORK.BUILD_PAYMENT_TOTALS();
 <li>The return value is what <code>CALL</code> shows. Here: <code>PAYMENT_TOTALS has 4 rows</code>, with <code>credit_card</code> totalling 87100.</li>
 <li>A failing handler shows the Python traceback in the error. In Snowsight, Query History holds it with the <code>CALL</code>.</li>
 </ul>
+<p><img alt="Inside BUILD_PAYMENT_TOTALS, session.table and group_by().agg() send no SQL; save_as_table is the action that sends one statement to LEARN_WH, which writes PAYMENT_TOTALS with 4 rows, credit_card 87100." src="../../images/stage10/snowpark/lazy_dataframe.png" /></p>
 <table>
 <thead>
 <tr>
@@ -126,6 +127,7 @@ finally:
 uv run exercises/stage10/customer_ltv.py
 </code></pre>
 <p><code>uv</code> builds a separate environment for the script from that block and ignores the course&rsquo;s <code>pyproject.toml</code>. The first run downloads Snowpark and its dependencies into uv&rsquo;s cache, so it needs the network; later runs reuse the cache. <code>uv run python exercises/stage10/customer_ltv.py</code> uses the course environment instead and fails with <code>ModuleNotFoundError: snowflake.snowpark</code>. The checker runs <code>uv run --script</code> for you when you press <code>v</code>.</p>
+<p><img alt="customer_ltv.py runs on your laptop in its own uv environment with Snowpark and connector 4.x; its DataFrames go to LEARN_WH as SQL, which builds CUSTOMER_LTV with 62 rows and a largest value of 9900, and only the count comes back." src="../../images/stage10/customer_ltv/customer_ltv.png" /></p>
 <h3>MFA in the script&rsquo;s environment</h3>
 <p>The script&rsquo;s environment has connector 4, and connector 4 caches the MFA token differently from the connector 5 the rest of the course uses:</p>
 <ul>

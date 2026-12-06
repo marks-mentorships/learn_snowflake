@@ -94,6 +94,7 @@ ALTER TABLE my_db.my_schema.customers
    AND REFERENCED_OBJECT_NAME = 'RAW_ORDERS';
 </code></pre>
 <p>It has the same latency of up to 3 hours. If you built the dbt models in Stage 7, it lists the staging view <code>STG_ORDERS</code> in each dbt schema as depending on <code>RAW_ORDERS</code>.</p>
+<p><img alt="A view such as STG_ORDERS on RAW_ORDERS appears in OBJECT_DEPENDENCIES; ORDERS_GOV, a CREATE TABLE AS SELECT copy, appears only in ACCESS_HISTORY. Data metric functions are not available on trial accounts." src="../../images/stage8/data_quality_lineage/lineage.png" /></p>
 <h2>Common pitfalls</h2>
 <ul>
 <li><strong>Trying DMFs on the trial.</strong> Trial accounts do not support them. Use a paid Enterprise account.</li>

@@ -86,6 +86,8 @@ SELECT REFERENCING_OBJECT_DOMAIN, REFERENCING_OBJECT_NAME, DEPENDENCY_TYPE
 
 It has the same latency of up to 3 hours. If you built the dbt models in Stage 7, it lists the staging view `STG_ORDERS` in each dbt schema as depending on `RAW_ORDERS`.
 
+![A view such as STG_ORDERS on RAW_ORDERS appears in OBJECT_DEPENDENCIES; ORDERS_GOV, a CREATE TABLE AS SELECT copy, appears only in ACCESS_HISTORY. Data metric functions are not available on trial accounts.](../../images/stage8/data_quality_lineage/lineage.png)
+
 ## Common pitfalls
 
 - **Trying DMFs on the trial.** Trial accounts do not support them. Use a paid Enterprise account.

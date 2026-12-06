@@ -40,6 +40,8 @@ SELECT * FROM TABLE(GET_QUERY_OPERATOR_STATS($qid));
 - The function is a table function, so it goes in `FROM TABLE(...)`. It reports on finished queries from the last 14 days, and needs `MONITOR` or `OPERATE` on the warehouse the query ran on.
 - Each row is one operator: `OPERATOR_ID`, `PARENT_OPERATORS`, `OPERATOR_TYPE`, and three objects. `OPERATOR_STATISTICS` holds `input_rows`, `output_rows`, `io`, `pruning` and `spilling`. `EXECUTION_TIME_BREAKDOWN` holds `overall_percentage`, the share of the query's time. `OPERATOR_ATTRIBUTES` holds details such as the join condition or the scanned table.
 
+![The market segment query as a tree: TableScans on ORDERS (1,500,000 rows) and CUSTOMER (150,000) feed a Join that puts out 1,500,000 rows, an Aggregate cuts them to 5, then Sort and Result; GET_QUERY_OPERATOR_STATS returns one row per operator.](../../images/stage9/query_profile/operator_tree.png)
+
 You read the objects with the colon path syntax from Stage 4:
 
 ```sql

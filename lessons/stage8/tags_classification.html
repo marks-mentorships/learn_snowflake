@@ -71,6 +71,7 @@ ALTER TAG LEARN_SNOWFLAKE.WORK.PII
 </ul>
 <p>For a whole account, the current approach is a <strong>classification profile</strong>: <code>CREATE SNOWFLAKE.DATA_PRIVACY.CLASSIFICATION_PROFILE</code>, then <code>ALTER DATABASE ... SET CLASSIFICATION_PROFILE = '...'</code>. Snowflake then classifies new and changed tables in the background, on serverless compute, and can map semantic categories to your own tags, for example set <code>PII = 'email'</code> wherever it finds <code>EMAIL</code>. The Trust Center in Snowsight sets the same thing up without SQL. The course uses the one-off <code>SYSTEM$CLASSIFY</code>, so nothing keeps running and costing credits after the exercise.</p>
 <p>Classification needs Enterprise edition and uses compute, which you pay for.</p>
+<p><img alt="PII = 'name' on LAST_NAME brings in PII_TAG_MASK through the tag, EMAIL keeps EMAIL_MASK because a column policy wins, and SYSTEM$CLASSIFY with auto_tag sets SEMANTIC_CATEGORY = 'EMAIL' on EMAIL." src="../../images/stage8/tags_classification/tag_masking.png" /></p>
 <h2>Common pitfalls</h2>
 <ul>
 <li><strong>A policy type that does not match the column.</strong> A <code>STRING</code> policy on a tag does nothing for a <code>NUMBER</code> column with the tag. Add a <code>NUMBER</code> policy to the tag.</li>

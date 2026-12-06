@@ -11,7 +11,7 @@ The course runs against a real Snowflake account, not a local copy. You sign up 
 
 Sign-up choices that matter:
 
-- Choose **Enterprise** edition. Multi-cluster warehouses, masking policies and row access policies need it.
+- Choose **Enterprise** edition. Multi-cluster warehouses (Stage 1), masking policies, row access policies, tag-based masking, classification and access history (Stage 8), and search optimization and query acceleration (Stage 9) need it. Data metric functions need Enterprise too, but trial accounts do not support them at all, so Stage 8 explains them without an exercise.
 - Choose **AWS** as the cloud. The course is written and tested on AWS. Pick the region closest to you.
 - You cannot change the edition or the cloud later.
 - Add a credit card before you reach Stage 13 (Cortex AI). AI features on a trial need a card on file. Adding a card does not charge it by itself. Your trial credits are used first.
@@ -40,6 +40,8 @@ uv sync
 ```
 
 This installs the Snowflake Python connector, the `snowflake-learn` command, and `dbt-core` and `dbt-snowflake` 1.12 for Stage 7. `uv run dbt --version` shows the exact patch release. dbt Projects on Snowflake runs dbt Core 1.12.3, so your local patch release may differ from it; models that build locally build there too. dbt may print a banner about dbt v2 when it starts; the course uses dbt Core 1.12 and you can ignore it.
+
+Snowpark is not part of this install. Every current Snowpark release needs version 4 of the Snowflake Python connector, and the course pins version 5. Step 6 explains how the one Snowpark exercise gets its own environment.
 
 **3. Write the connection file.**
 
@@ -103,6 +105,16 @@ The checker passes that terminal's environment to dbt. The profile reads the key
 
 You need no extra setup for dbt Projects on Snowflake. dbt runs inside Snowflake as you, or as the task owner, with `LEARN_TRANSFORMER`'s privileges, so it needs no account, user or key. It reads `exercises/stage7/learn_dbt/dbt_projects_profiles.yml`, which Snowflake uses in place of `profiles.yml`. Local dbt never reads that file.
 
+**6. Snowpark (Stage 10).**
+
+The exercise "Run Snowpark from your laptop" is a Python script, `exercises/stage10/customer_ltv.py`, that lists its own dependencies at the top in a `# /// script` block (inline script metadata). Run it from the course folder with:
+
+```bash
+uv run --script exercises/stage10/customer_ltv.py
+```
+
+`uv` builds a separate environment for the script, with Snowpark and connector 4.x, and ignores the course's `pyproject.toml`. The first run downloads Snowpark and its dependencies into uv's cache, so it needs the network and takes a little longer; later runs reuse the cache. `uv run python exercises/stage10/customer_ltv.py` uses the course environment instead and fails with `ModuleNotFoundError: snowflake.snowpark`. The script signs in with your `[learn]` block, so you change nothing in `connections.toml`. Because connector 4 caches the MFA token separately from connector 5, expect one extra MFA approval on the first run.
+
 ## Running
 
 ```bash
@@ -158,7 +170,7 @@ uv run snowflake-learn catch-up N      # run every stage file from 0 to N to reb
                                        # the course objects up to the end of stage N
 ```
 
-`catch-up` is for a new account. If your trial ends, sign up again with a different email, update `connections.toml`, and run `catch-up` with the last stage you finished. `catch-up N` runs `setup/catch_up/stage0.sql` up to `stageN.sql`, in order, from the course folder so the `PUT` paths in Stages 3 and 4 resolve. If one file fails, it prints the error and keeps going with the next file, then exits with an error at the end. It is safe to run twice. Your progress file stays on your machine, so you continue where you were.
+`catch-up` is for a new account. If your trial ends, sign up again with a different email, update `connections.toml`, and run `catch-up` with the last stage you finished. `catch-up N` runs `setup/catch_up/stage0.sql` up to `stageN.sql`, in order, from the course folder so the `PUT` paths in Stages 3, 4 and 10 resolve. If one file fails, it prints the error and keeps going with the next file, then exits with an error at the end. It is safe to run twice. Your progress file stays on your machine, so you continue where you were.
 
 On a new account, `catch-up 2` creates `LEARN_SVC` without a public key. Set the key with the `ALTER USER` from the lesson "Service users and key pairs" before you use `[learn_svc]`.
 
@@ -170,6 +182,8 @@ uv run dbt build --project-dir exercises/stage7/learn_dbt --profiles-dir exercis
 ```
 
 That rebuilds `DBT_DEV`. Run "Run dbt against a cloned CI schema" again for `DBT_CI`, and the two dbt Projects on Snowflake exercises again for `DBT_PROD`, the project object and the task.
+
+`catch-up 8` rebuilds the Stage 8 tables, policies and tag, and runs `SYSTEM$CLASSIFY`. `catch-up 9` reads `SNOWFLAKE_SAMPLE_DATA`, so create that database first if your account lacks it (the lesson "Reading a query profile" shows how). It copies `ORDERS_SAMPLE`, sets the clustering key with Automatic Clustering suspended, and adds search optimization, whose first build bills serverless credits once. `catch-up 10` creates `ORDER_SIZE` and `BUILD_PAYMENT_TOTALS`, calls the procedure, and builds `CUSTOMER_LTV` (62 rows) with plain SQL, so it needs neither uv nor Snowpark. It then pushes `explore_orders.ipynb` to `COURSE_WS`, last, so a workspace error cannot block the rest. If it stops between `ADD LIVE VERSION` and `COMMIT`, run `ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;` once, then run `catch-up 10` again. Nothing in the catch-up files runs the notebook.
 
 ## How exercises work
 
@@ -184,7 +198,13 @@ Seven Stage 7 exercises run dbt when you press `v`:
 - **On your machine**: "Declare the sources and build staging", "A permanent table on its own warehouse", "A dynamic table built by dbt" and "Run dbt against a cloned CI schema" each run one `dbt build`, and "An incremental model with merge" runs two. A `dbt build` here takes roughly 20 to 60 seconds: dbt starts, signs in as `LEARN_DBT`, then builds on an X-Small warehouse that may have to resume first.
 - **Inside Snowflake**: "Deploy and run the project inside Snowflake" pushes the project and runs `EXECUTE DBT PROJECT`, which builds every model into `DBT_PROD`. Allow a minute or two. "Schedule the project with a task" runs the task once and waits up to 5 minutes for the run to finish.
 
-The other checks run plain SQL and take a few seconds. "Run a small task graph" in Stage 6 waits up to 2 minutes for the child task.
+### Checks that run Python on your machine
+
+One check runs Python on your machine: "Run Snowpark from your laptop" runs `uv run --script exercises/stage10/customer_ltv.py`, in the script's own environment, then counts `CUSTOMER_LTV` (62 rows, largest `LIFETIME_VALUE` 9900). It needs `uv` on your `PATH`. The first time, uv downloads Snowpark before the script starts, so allow a minute or two; the check gives up after 5 minutes. If the script fails, the check shows its last lines and the command to run by hand.
+
+The other Stage 10 checks run SQL. `ORDER_SIZE` and `BUILD_PAYMENT_TOTALS` run their Python inside your warehouse, and "Push a notebook to the course workspace" only checks that `notebooks/explore_orders.ipynb` is in `COURSE_WS`. Running the notebook is optional: it needs a notebook service on Snowflake's container runtime, which may not be available on a trial account.
+
+Every other check runs plain SQL and takes a few seconds. "Run a small task graph" in Stage 6 waits up to 2 minutes for the child task.
 
 ## Stages
 
@@ -198,6 +218,9 @@ The other checks run plain SQL and take a few seconds. "Run a small task graph" 
 | 5 | Data protection | Deleted rows restored with Time Travel, `UNDROP`, retention and a transient table, the `RAW_DEV` clone |
 | 6 | Pipelines inside Snowflake | `ORDERS_STREAM`, the `APPLY_ORDERS` task and a task graph, two dynamic tables, all left suspended |
 | 7 | dbt on Snowflake | `LEARN_TRANSFORMER` and `LEARN_DBT`, dbt models in `DBT_DEV`, a CI clone in `DBT_CI`, the `LEARN_DBT` project object and its task |
+| 8 | Governance | `CUSTOMERS_PII` with `EMAIL_MASK`, `ORDERS_GOV` filtered by `ORDERS_BY_STATUS`, the tag `PII` with `PII_TAG_MASK`, classification with `SYSTEM$CLASSIFY` |
+| 9 | Performance | Query profiles and the result cache on TPC-H data, `ORDERS_SAMPLE` clustered by `O_ORDERDATE` with reclustering suspended, search optimization, a query acceleration estimate |
+| 10 | Python in Snowflake | The Python UDF `ORDER_SIZE`, the procedure `BUILD_PAYMENT_TOTALS`, `CUSTOMER_LTV` built with Snowpark from your laptop, a notebook in `COURSE_WS` |
 
 ## Cost
 
@@ -218,3 +241,13 @@ Stages 6 and 7 create objects that can spend credits on their own, with nobody w
 - **Dynamic tables.** A running dynamic table refreshes whenever its base tables change, and each refresh resumes its warehouse.
 
 So every exercise leaves its tasks suspended and runs them once with `EXECUTE TASK`, and every dynamic table ends suspended: in SQL with `ALTER DYNAMIC TABLE ... SUSPEND`, in dbt with a post-hook. A suspended dynamic table still answers queries with the rows from its last refresh. Clones of dynamic tables, such as the copy in `DBT_CI`, start suspended. The `catch-up` files create tasks and dynamic tables suspended too. If you resume one to try it, suspend it again afterwards. dbt Projects on Snowflake costs nothing beyond the warehouse time of its runs.
+
+### Serverless features in Stage 9
+
+Automatic Clustering, search optimization and query acceleration run on serverless compute, not on `LEARN_WH`. They bill their own credits, and `LEARN_MONITOR` does not cover them. Each exercise keeps them to a one-off cost or none:
+
+- **Automatic Clustering.** Setting a clustering key turns it on, and setting the same key again turns it back on. The exercise sets `O_ORDERDATE` only when the key is missing and runs `SUSPEND RECLUSTER` right after it, on every run, so `automatic_clustering` ends `OFF`. A suspended table incurs no clustering charges.
+- **Search optimization.** The exercise adds it on `ORDERS_SAMPLE` only when `search_optimization` is `OFF`, because each `ADD` extends the configuration. The first build bills serverless credits once. `ORDERS_SAMPLE` never changes afterwards, so there is no maintenance, only the storage of the search access path. Search optimization cannot be suspended. To stop paying for the storage, drop it: `ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE DROP SEARCH OPTIMIZATION ON EQUALITY(O_CUSTKEY);`. Adding it back costs a full build again.
+- **Query acceleration.** The exercise only calls `SYSTEM$ESTIMATE_QUERY_ACCELERATION`. It never sets `ENABLE_QUERY_ACCELERATION` on a warehouse, so there is nothing to switch off.
+
+Stage 10's notebook, if you run it, starts a notebook service that bills compute pool credits until you suspend it or it reaches its idle timeout. Suspend it when you finish, as the lesson "Notebooks in Workspaces" shows.

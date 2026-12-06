@@ -75,6 +75,8 @@ ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;
 
 The same three steps as Stage 0: a live version to take the upload, the `PUT`, and the `COMMIT` that publishes the file and ends the live version. The file lands at `notebooks/explore_orders.ipynb`. `AUTO_COMPRESS = FALSE` keeps it a plain `.ipynb`, and `OVERWRITE = TRUE` lets you push it again after an edit. The Stage 7 dbt project used the same form for its folders.
 
+![The graded step puts explore_orders.ipynb into COURSE_WS under notebooks/ with ADD LIVE VERSION, PUT and COMMIT; running it is optional, needs a notebook service on the container runtime that may not start on a trial, and charts 67 completed, 13 shipped, 13 placed, 4 returned and 2 return_pending orders.](../../images/stage10/notebooks/notebook_flow.png)
+
 ## Common mistakes
 
 - **No live version.** A `PUT` into a workspace without `ADD LIVE VERSION` fails.

@@ -17,6 +17,8 @@ Pruning works best when the values of the filter column are grouped: each micro-
 
 Some predicates cannot prune at all, for example a filter with a subquery, even when the subquery returns a constant.
 
+![Without a clustering key every micro-partition covers 1992 to 1998 and a January 1995 filter scans all six; clustered by O_ORDERDATE each covers a narrow range and the filter scans one.](../../images/stage9/clustering/pruning.png)
+
 ## Clustering depth
 
 Snowflake measures how well a table is grouped by some columns:
@@ -97,6 +99,8 @@ $$;
 ```
 
 `RESULT_SCAN(LAST_QUERY_ID())` reads the `SHOW` output as a table. The `SHOW` columns are lower case, so they need double quotes.
+
+![The exercise sets CLUSTER BY (O_ORDERDATE) only when cluster_by is missing, which turns Automatic Clustering on, then runs SUSPEND RECLUSTER on every run, so automatic_clustering ends OFF.](../../images/stage9/clustering/suspend_recluster.png)
 
 Under Optima Clustering, suspending stops billing for newly ingested data, and resuming charges a catch-up for what arrived in between. To stop clustering for good, `ALTER TABLE ... DROP CLUSTERING KEY` is the cleaner way. A table cloned from a clustered table starts with Automatic Clustering suspended.
 

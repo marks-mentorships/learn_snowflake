@@ -33,6 +33,8 @@ SELECT AMOUNT, LEARN_SNOWFLAKE.WORK.ORDER_SIZE(AMOUNT) FROM LEARN_SNOWFLAKE.RAW.
 
 `RAW_PAYMENTS.AMOUNT` holds cents, so 1000 is $10.00: under $10 is small, under $30 medium, the rest large. Of the 113 payments, 39 are small, 71 medium and 3 large, and the three large ones are exactly 3000. A rule written `amount <= 3000` for medium would find no large payment at all: check the boundary against the data.
 
+![ORDER_SIZE runs the Python handler for each AMOUNT in cents: 39 small payments under 1000, 71 medium under 3000, and 3 large, all exactly 3000.](../../images/stage10/python_udfs/order_size.png)
+
 ### What a UDF cannot do
 
 A UDF computes a value inside a query. It cannot run SQL, create a table or change data; that is the job of a stored procedure, in the next lesson. Its code runs in a restricted sandbox inside the warehouse, with no access to the network unless an administrator attaches an external access integration.

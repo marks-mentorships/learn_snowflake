@@ -44,6 +44,7 @@ SELECT * FROM TABLE(GET_QUERY_OPERATOR_STATS($qid));
 <li>The function is a table function, so it goes in <code>FROM TABLE(...)</code>. It reports on finished queries from the last 14 days, and needs <code>MONITOR</code> or <code>OPERATE</code> on the warehouse the query ran on.</li>
 <li>Each row is one operator: <code>OPERATOR_ID</code>, <code>PARENT_OPERATORS</code>, <code>OPERATOR_TYPE</code>, and three objects. <code>OPERATOR_STATISTICS</code> holds <code>input_rows</code>, <code>output_rows</code>, <code>io</code>, <code>pruning</code> and <code>spilling</code>. <code>EXECUTION_TIME_BREAKDOWN</code> holds <code>overall_percentage</code>, the share of the query&rsquo;s time. <code>OPERATOR_ATTRIBUTES</code> holds details such as the join condition or the scanned table.</li>
 </ul>
+<p><img alt="The market segment query as a tree: TableScans on ORDERS (1,500,000 rows) and CUSTOMER (150,000) feed a Join that puts out 1,500,000 rows, an Aggregate cuts them to 5, then Sort and Result; GET_QUERY_OPERATOR_STATS returns one row per operator." src="../../images/stage9/query_profile/operator_tree.png" /></p>
 <p>You read the objects with the colon path syntax from Stage 4:</p>
 <pre><code class="language-sql">SELECT OPERATOR_ID, OPERATOR_TYPE,
        OPERATOR_STATISTICS:output_rows / OPERATOR_STATISTICS:input_rows AS ROW_MULTIPLE

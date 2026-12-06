@@ -46,6 +46,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li><strong>Context functions still see the session.</strong> <code>CURRENT_ROLE()</code> inside the policy is the role of the person running the query, not the owner.</li>
 </ul>
 <p>The argument is named <code>order_status</code>, not <code>status</code>, on purpose. Inside the subquery a bare <code>STATUS</code> resolves to the mapping table&rsquo;s column first, so <code>STATUS = status</code> would compare that column with itself, always true, and <code>LEARN_READER</code> would see every row. Give policy arguments names no table column uses.</p>
+<p><img alt="ORDERS_BY_STATUS on ORDERS_GOV reads STATUS_ACCESS with the owner's rights: ACCOUNTADMIN gets all 99 orders, LEARN_READER only the 67 completed ones, and a shipped row in the mapping table would make it 80." src="../../images/stage8/row_access/row_filter.png" /></p>
 <p>For speed on large tables, Snowflake suggests replacing the subquery with a <strong>memoizable function</strong> that returns the mapping as an array, so the lookup runs once per query instead of once per row. With one mapping row, the subquery is fine.</p>
 <h2>Re-runnable files with Snowflake Scripting</h2>
 <p>The <code>ADD ROW ACCESS POLICY</code> fails on the second run. The file looks the policy up first and adds it only when it is missing:</p>

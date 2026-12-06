@@ -73,6 +73,7 @@ WHERE QUERY_ID = $second_qid;
 </tr>
 </tbody>
 </table>
+<p><img alt="A repeated query is answered from the result cache with 0 bytes scanned, COUNT(*) from micro-partition metadata without a warehouse, and other reads come from LEARN_WH's local disk until it suspends, otherwise from remote storage." src="../../images/stage9/caching/three_caches.png" /></p>
 <h2>Common pitfalls</h2>
 <ul>
 <li><strong>Benchmarking with the cache on.</strong> The second run looks instant, and you learn nothing. Turn <code>USE_CACHED_RESULT</code> off while you measure.</li>

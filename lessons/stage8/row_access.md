@@ -47,6 +47,8 @@ Two things make this work:
 
 The argument is named `order_status`, not `status`, on purpose. Inside the subquery a bare `STATUS` resolves to the mapping table's column first, so `STATUS = status` would compare that column with itself, always true, and `LEARN_READER` would see every row. Give policy arguments names no table column uses.
 
+![ORDERS_BY_STATUS on ORDERS_GOV reads STATUS_ACCESS with the owner's rights: ACCOUNTADMIN gets all 99 orders, LEARN_READER only the 67 completed ones, and a shipped row in the mapping table would make it 80.](../../images/stage8/row_access/row_filter.png)
+
 For speed on large tables, Snowflake suggests replacing the subquery with a **memoizable function** that returns the mapping as an array, so the lookup runs once per query instead of once per row. With one mapping row, the subquery is fine.
 
 ## Re-runnable files with Snowflake Scripting
