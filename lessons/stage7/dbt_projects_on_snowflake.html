@@ -83,7 +83,7 @@ PUT file://exercises/stage7/learn_dbt/models/marts/*
   'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/learn_dbt/models/marts/'
   AUTO_COMPRESS = FALSE OVERWRITE = TRUE;
 </code></pre>
-<p><code>PUT</code> does not walk into folders, so each folder needs its own statement. That also keeps out <code>target/</code> and <code>logs/</code>, which are what dbt wrote on your machine. The <code>*.yml</code> pattern skips hidden files such as <code>.user.yml</code>.</p>
+<p><code>PUT</code> does not walk into folders, so each folder needs its own statement. That also keeps out <code>target/</code> and <code>logs/</code>, which are what dbt wrote on your machine. The <code>*.yml</code> pattern may also match the hidden <code>.user.yml</code> that local dbt writes; uploading it does no harm.</p>
 <h2>Creating the project object</h2>
 <pre><code class="language-sql">CREATE DBT PROJECT IF NOT EXISTS LEARN_SNOWFLAKE.WORK.LEARN_DBT
   FROM 'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/live/learn_dbt'
@@ -107,7 +107,7 @@ ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;
 <h2>Running it</h2>
 <pre><code class="language-sql">EXECUTE DBT PROJECT LEARN_SNOWFLAKE.WORK.LEARN_DBT ARGS = 'build --target prod';
 </code></pre>
-<p><code>ARGS</code> is the dbt command line without <code>dbt</code> in front. The statement waits for dbt to finish. On success it returns one row whose <code>STDOUT</code> column is dbt&rsquo;s console output; on failure the statement fails with dbt&rsquo;s error. Either way the run is in the project&rsquo;s run history in Snowsight, with its logs and its <code>manifest.json</code>.</p>
+<p><code>ARGS</code> is the dbt command line without <code>dbt</code> in front. The statement waits for dbt to finish. On success it returns one row whose <code>STDOUT</code> column is dbt&rsquo;s console output; on failure the statement fails with dbt&rsquo;s error. Either way the run is in the project&rsquo;s run history in Snowsight, with its output and artifacts such as <code>manifest.json</code>. <code>SELECT SYSTEM$GET_DBT_LOG('&lt;query_id&gt;');</code> returns the end of the run&rsquo;s <code>dbt.log</code> (1,000 lines by default).</p>
 <h2>profiles.yml inside Snowflake</h2>
 <p>Inside Snowflake, dbt does not sign in. It runs in your session, so the <code>account</code>, <code>user</code>, <code>authenticator</code> and key in <code>profiles.yml</code> mean nothing there. Snowflake needs a profile that names <code>type: snowflake</code>, the <code>database</code>, <code>schema</code>, <code>role</code> and <code>warehouse</code>, and dbt still wants <code>account</code> and <code>user</code> keys, which can hold any string.</p>
 <p>The course <code>profiles.yml</code> reads <code>env_var('SNOWFLAKE_ACCOUNT')</code>, which has no value inside Snowflake: environment variables there come from an <code>env.yml</code> file and must start with <code>DBT_</code>. Rather than weaken the local profile, the course project carries a second file that only Snowflake reads:</p>
@@ -161,13 +161,20 @@ EXECUTE TASK LEARN_SNOWFLAKE.WORK.DBT_NIGHTLY;
 <p>Snowflake charges nothing extra for dbt Projects. A run uses the warehouses in the profile and in model configs, here <code>LEARN_WH</code> and <code>LEARN_WH_LOAD</code> for <code>CUSTOMER_ORDERS</code>, billed like any other query.</p>
 <h2>Common pitfalls</h2>
 <ul>
-<li><strong>Deploying after the commit.</strong> The commit ends the live version, and <code>versions/live</code> then has nothing to deploy. Deploy, then commit.</li>
+<li><strong>Deploying after the commit.</strong> The commit ends the live version you added, so deploy first, then commit.</li>
 <li><strong>&ldquo;Already has a live version&rdquo;.</strong> An earlier run stopped between <code>ADD LIVE VERSION</code> and <code>COMMIT</code>. Run <code>ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS ABORT;</code> and run the file again.</li>
 <li><strong>Pushing <code>target/</code> or <code>logs/</code>.</strong> They are local output and can be large. Push the source folders only.</li>
 <li><strong>Editing the workspace and expecting the object to change.</strong> The object has its own copy. Run the deploy again.</li>
+<li><strong>Deleting or renaming a model locally.</strong> <code>PUT</code> only adds and overwrites, so the old file stays in the workspace and keeps deploying. Remove it from the workspace, as below, then deploy again.</li>
 <li><strong><code>env_var</code> without a default in the profile Snowflake reads.</strong> dbt fails to render the profile. Use <code>dbt_projects_profiles.yml</code>, or an <code>env.yml</code> with <code>DBT_</code> variables.</li>
 <li><strong>A serverless task.</strong> Give the task a warehouse.</li>
 </ul>
+<p>To remove a file from the workspace:</p>
+<pre><code class="language-sql">ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS ADD LIVE VERSION FROM LAST;
+REMOVE 'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/learn_dbt/models/&lt;folder&gt;/&lt;file&gt;';
+ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;
+</code></pre>
+<p><code>REMOVE</code> needs a live version and publishes the removal at once; the commit ends the live version so the exercise file can add one again. You can also delete the file in Snowsight&rsquo;s workspace editor.</p>
 <h2>Walkthrough</h2>
 <ol>
 <li>Open <code>exercises/stage7/learn_dbt/dbt_projects_profiles.yml</code> and compare it with <code>profiles.yml</code>.</li>
@@ -184,7 +191,8 @@ EXECUTE TASK LEARN_SNOWFLAKE.WORK.DBT_NIGHTLY;
 <li><code>EXECUTE DBT PROJECT</code>: https://docs.snowflake.com/en/sql-reference/sql/execute-dbt-project</li>
 <li><code>SHOW DBT PROJECTS</code>: https://docs.snowflake.com/en/sql-reference/sql/show-dbt-projects</li>
 <li>Deploying from a workspace, a stage or Git: https://docs.snowflake.com/en/user-guide/data-engineering/dbt-projects-on-snowflake-deploy</li>
-<li>Workspace files in SQL: https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-sql</li>
+<li>Workspace files in SQL (<code>PUT</code>, <code>REMOVE</code>, <code>COMMIT</code>): https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-sql</li>
+<li><code>SYSTEM$GET_DBT_LOG</code>: https://docs.snowflake.com/en/sql-reference/functions/system_get_dbt_log</li>
 <li>Roles for deploy and execution: https://docs.snowflake.com/en/user-guide/data-engineering/dbt-projects-on-snowflake-access-control</li>
 <li>The two-role model and warehouse alignment: https://docs.snowflake.com/en/user-guide/data-engineering/dbt-projects-on-snowflake-best-practices</li>
 <li>Scheduling with tasks: https://docs.snowflake.com/en/user-guide/data-engineering/dbt-projects-on-snowflake-schedule-project-execution</li>

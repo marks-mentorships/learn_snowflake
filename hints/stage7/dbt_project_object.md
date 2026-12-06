@@ -60,7 +60,7 @@ ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;
 EXECUTE DBT PROJECT LEARN_SNOWFLAKE.WORK.LEARN_DBT ARGS = 'build --target prod';
 ```
 
-`*.yml` at the project root picks up `dbt_project.yml`, `profiles.yml` and `dbt_projects_profiles.yml`, and skips the hidden `.user.yml` that local dbt writes. Snowflake reads `dbt_projects_profiles.yml` and ignores `profiles.yml`. `DBT_VERSION = '1.12.3'` matches the dbt 1.12 you run locally. `AUTO_COMPILE = FALSE` keeps the deploy to a file copy, so a dbt error shows up in `EXECUTE DBT PROJECT`, after the commit, and cannot leave the workspace with an open live version.
+`*.yml` at the project root picks up `dbt_project.yml`, `profiles.yml` and `dbt_projects_profiles.yml`. It may also pick up the hidden `.user.yml` that local dbt writes; that file does no harm in the workspace. Snowflake reads `dbt_projects_profiles.yml` and ignores `profiles.yml`. `DBT_VERSION = '1.12.3'` matches the dbt 1.12 you run locally. `AUTO_COMPILE = FALSE` keeps the deploy to a file copy, so a dbt error shows up in `EXECUTE DBT PROJECT`, after the commit, and cannot leave the workspace with an open live version.
 
 The build runs with the role in the profile, `LEARN_TRANSFORMER`, which creates `DBT_PROD` and owns everything in it. `ORDERS` gets 99 rows on the first build and keeps 99 on later ones, because its merge updates rows that are already there.
 
