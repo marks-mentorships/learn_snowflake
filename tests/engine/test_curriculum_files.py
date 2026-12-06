@@ -1,3 +1,4 @@
+import glob
 import json
 import os
 import re
@@ -118,10 +119,10 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 34
+    assert len(with_quiz) == 36
     topics = load_topics_for_items(with_quiz)
     assert len(topics) == 8
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 6]
+    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8]
 
 
 def _hint3_sql(item_id: str) -> str:
@@ -290,6 +291,60 @@ def test_stage7_sql_hints_create_the_dbt_user_and_clone_for_ci():
     clone = sql.index("CREATE OR REPLACE SCHEMA LEARN_SNOWFLAKE.DBT_CI CLONE LEARN_SNOWFLAKE.DBT_DEV")
     owner = sql.index("GRANT OWNERSHIP ON SCHEMA LEARN_SNOWFLAKE.DBT_CI TO ROLE LEARN_TRANSFORMER COPY CURRENT GRANTS")
     assert clone < owner
+
+
+def test_snowflake_profile_names_the_prod_target_and_no_connection_details():
+    project = yaml.safe_load((DBT_PROJECT / "dbt_project.yml").read_text())
+    profiles = yaml.safe_load((DBT_PROJECT / "dbt_projects_profiles.yml").read_text())
+    profile = profiles[project["profile"]]
+    assert profile["target"] == "prod"
+    assert list(profile["outputs"]) == ["prod"]
+    prod = profile["outputs"]["prod"]
+    assert (prod["type"], prod["database"], prod["schema"], prod["role"], prod["warehouse"]) == (
+        "snowflake", "LEARN_SNOWFLAKE", "DBT_PROD", "LEARN_TRANSFORMER", "LEARN_WH")
+    assert "env_var" not in (DBT_PROJECT / "dbt_projects_profiles.yml").read_text()
+    assert not {"authenticator", "private_key_path", "password", "token"} & set(prod)
+
+
+WORKSPACE = "snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS"
+
+
+def test_dbt_project_hint_pushes_source_files_then_deploys_and_runs_prod():
+    sql = _hint3_sql("dbt_project_object")
+    ws, project = "ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS", "LEARN_SNOWFLAKE.WORK.LEARN_DBT"
+    live = f"'{WORKSPACE.upper()}/VERSIONS/LIVE/LEARN_DBT'"
+    add = sql.index(f"{ws} ADD LIVE VERSION FROM LAST")
+    puts = [m.start() for m in re.finditer(r"\bPUT FILE://", sql)]
+    create = sql.index(f"CREATE DBT PROJECT IF NOT EXISTS {project} FROM {live}")
+    deploy = sql.index(f"ALTER DBT PROJECT {project} DEPLOY FROM {live}")
+    commit = sql.index(f"{ws} COMMIT")
+    execute = sql.index(f"EXECUTE DBT PROJECT {project} ARGS = 'BUILD --TARGET PROD'")
+    assert len(puts) == 3
+    assert add < min(puts) and max(puts) < create < deploy < commit < execute
+    assert sql.count("AUTO_COMPRESS = FALSE OVERWRITE = TRUE") == 3
+    assert "OR REPLACE" not in sql
+
+    block = (ROOT / _item("dbt_project_object")["hints"]).read_text().split("## Hint 3", 1)[1]
+    pushed = set()
+    for local, dest in re.findall(r"PUT file://(\S+)\s+'([^']+)'", block):
+        files = [Path(p) for p in glob.glob(str(ROOT / local)) if Path(p).is_file()]
+        assert files, local
+        for path in files:
+            assert not _is_dbt_output(path), path
+            rel = path.relative_to(DBT_PROJECT)
+            assert dest == f"{WORKSPACE}/versions/head/learn_dbt/{rel.parent.as_posix()}/".replace("/./", "/"), (local, dest)
+            pushed.add(rel.as_posix())
+    sources = {p.relative_to(DBT_PROJECT).as_posix() for p in DBT_PROJECT.rglob("*") if p.is_file() and not _is_dbt_output(p)}
+    assert pushed == sources
+
+
+def test_schedule_hint_runs_the_nightly_task_once_and_leaves_it_suspended():
+    sql = _hint3_sql("schedule_dbt")
+    task = "LEARN_SNOWFLAKE.WORK.DBT_NIGHTLY"
+    create = sql.index(f"CREATE OR REPLACE TASK {task} WAREHOUSE = LEARN_WH SCHEDULE = 'USING CRON 0 6 * * * UTC' AS "
+                       "EXECUTE DBT PROJECT LEARN_SNOWFLAKE.WORK.LEARN_DBT ARGS = 'BUILD --TARGET PROD'")
+    assert create < sql.index(f"EXECUTE TASK {task}")
+    assert "RESUME" not in sql
 
 
 def test_raw_data_files_are_copies_of_the_dbt_seeds():

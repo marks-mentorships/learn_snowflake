@@ -83,3 +83,31 @@ questions:
     explanation: |
       The cloning role owns the new container, while child objects keep the privileges granted on their sources, ownership included (pipes are the exception). That is why the exercise transfers only the schema with `GRANT OWNERSHIP ... COPY CURRENT GRANTS`.
     related_item: ci_clone
+
+  - id: stage7_07
+    difficulty: medium
+    type: multiple_choice
+    prompt: "The deployed project has both profiles.yml and dbt_projects_profiles.yml. You run EXECUTE DBT PROJECT. Which profile does Snowflake use, and what about account and user?"
+    options:
+      a: "dbt_projects_profiles.yml; account and user can be placeholders, because the run uses the current account and user"
+      b: "profiles.yml; account and user must match your login"
+      c: "profiles.yml; Snowflake signs in as LEARN_DBT with the key pair"
+      d: "Both, merged, with dbt_projects_profiles.yml winning only for the role"
+    answer: a
+    explanation: |
+      When both files are present, Snowflake reads `dbt_projects_profiles.yml` and ignores `profiles.yml`. dbt runs inside your session, so it needs `type`, `database`, `schema`, `role` and `warehouse`; `account` and `user` must exist but are not used. Local dbt keeps reading `profiles.yml`.
+    related_item: dbt_project_object
+
+  - id: stage7_08
+    difficulty: hard
+    type: multiple_choice
+    prompt: "ACCOUNTADMIN owns DBT_NIGHTLY, whose body runs EXECUTE DBT PROJECT ... ARGS = 'build --target prod'. The prod target names role LEARN_TRANSFORMER. With which privileges does dbt build?"
+    options:
+      a: "ACCOUNTADMIN's, because a task always runs as its owner"
+      b: "LEARN_TRANSFORMER's plus ACCOUNTADMIN's, combined"
+      c: "The privileges of the user who created the task"
+      d: "Only what both roles can do, which here is LEARN_TRANSFORMER's privileges"
+    answer: d
+    explanation: |
+      The task owner is the calling role and the profile role is what dbt runs as; operations are limited to the privileges both have. `ACCOUNTADMIN` inherits `LEARN_TRANSFORMER`, so the overlap is exactly `LEARN_TRANSFORMER`'s grants. Task runs are not tied to a user.
+    related_item: schedule_dbt

@@ -1,0 +1,19 @@
+# Connection profile for runs inside Snowflake (the dbt project object
+# LEARN_SNOWFLAKE.WORK.LEARN_DBT and its task). Snowflake reads this file and
+# ignores profiles.yml when both are present; dbt on your machine reads
+# profiles.yml and ignores this file.
+# A run inside Snowflake uses the current account and user, so there is no
+# account, user or key here. Snowflake needs type, database, schema, role and
+# warehouse; dbt still expects account and user keys, so they hold placeholders.
+learn_snowflake:
+  target: prod
+  outputs:
+    prod:
+      type: snowflake
+      account: not-used-in-snowflake
+      user: not-used-in-snowflake
+      role: LEARN_TRANSFORMER
+      warehouse: LEARN_WH
+      database: LEARN_SNOWFLAKE
+      schema: DBT_PROD
+      threads: 4

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>dbt Projects on Snowflake</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>dbt Projects on Snowflake</h1>
+<p>So far dbt has run on your machine: the <code>dbt</code> in the course&rsquo;s Python environment signs in as <code>LEARN_DBT</code> with its key and sends SQL to Snowflake. dbt Projects on Snowflake moves dbt itself into Snowflake. You copy the project files into a Snowflake object, and Snowflake runs dbt Core next to the data, from a SQL statement or a task. Nothing to install, no key on a server, and the runs show up in Snowsight.</p>
+<p>The project stays the same. The same <code>dbt_project.yml</code> and models build in both places; only where dbt runs, and how it signs in, change.</p>
+<h2>Local dbt and dbt on Snowflake</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Local dbt</th>
+<th>dbt Projects on Snowflake</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Where dbt runs</td>
+<td>Your machine, from the course venv</td>
+<td>A managed dbt runtime inside Snowflake</td>
+</tr>
+<tr>
+<td>dbt version</td>
+<td>What <code>uv sync</code> installed (1.12)</td>
+<td>Pinned per project, <code>DBT_VERSION = '1.12.3'</code></td>
+</tr>
+<tr>
+<td>Sign-in</td>
+<td><code>profiles.yml</code>: account, user <code>LEARN_DBT</code>, key pair</td>
+<td>Your session or the task owner; no account, user or key</td>
+</tr>
+<tr>
+<td>Profile file</td>
+<td><code>profiles.yml</code></td>
+<td><code>dbt_projects_profiles.yml</code> if present, else <code>profiles.yml</code></td>
+</tr>
+<tr>
+<td>Start a run</td>
+<td><code>dbt build ...</code> in a terminal</td>
+<td><code>EXECUTE DBT PROJECT ... ARGS = 'build ...'</code></td>
+</tr>
+<tr>
+<td>Scheduling</td>
+<td>Something outside Snowflake (cron, CI, Airflow)</td>
+<td>A Snowflake task</td>
+</tr>
+<tr>
+<td>Logs and artifacts</td>
+<td><code>target/</code> and <code>logs/</code> on your machine</td>
+<td>The project&rsquo;s run history in Snowsight, and the statement&rsquo;s output</td>
+</tr>
+</tbody>
+</table>
+<p>Both are useful. Local dbt is quick for editing and for CI on a laptop or a runner. The project object is the production copy: it runs on a schedule with nobody&rsquo;s laptop involved.</p>
+<h2>The workspace and the project object</h2>
+<p>There are two places the files live in Snowflake:</p>
+<ol>
+<li><strong>The workspace.</strong> <code>LEARN_SNOWFLAKE.WORK.COURSE_WS</code> from Stage 0 holds files you edit. You push the project into its folder <code>learn_dbt/</code> with the same <code>PUT</code> sequence as <code>hello.sql</code>.</li>
+<li><strong>The dbt project object.</strong> <code>LEARN_SNOWFLAKE.WORK.LEARN_DBT</code> is a schema object with its own copy of the files. <code>CREATE DBT PROJECT</code> makes that copy; <code>EXECUTE DBT PROJECT</code> runs dbt on it. Editing the workspace afterwards does not change what the object runs until you deploy again.</li>
+</ol>
+<p>In Snowsight, open <strong>Projects &gt; Workspaces</strong>, pick <code>COURSE_WS</code> and open the <code>learn_dbt</code> folder: Snowsight recognises a dbt project and shows a dbt toolbar where you can pick a profile and run <code>compile</code>, <code>run</code> or <code>build</code> from the browser. The object is under the <code>WORK</code> schema in the object explorer, with its run history.</p>
+<h2>Pushing the project</h2>
+<p>One <code>PUT</code> per local folder, into the matching workspace folder:</p>
+<pre><code class="language-sql">ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS ADD LIVE VERSION FROM LAST;
+
+PUT file://exercises/stage7/learn_dbt/*.yml
+  'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/learn_dbt/'
+  AUTO_COMPRESS = FALSE OVERWRITE = TRUE;
+PUT file://exercises/stage7/learn_dbt/models/staging/*
+  'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/learn_dbt/models/staging/'
+  AUTO_COMPRESS = FALSE OVERWRITE = TRUE;
+PUT file://exercises/stage7/learn_dbt/models/marts/*
+  'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/learn_dbt/models/marts/'
+  AUTO_COMPRESS = FALSE OVERWRITE = TRUE;
+</code></pre>
+<p><code>PUT</code> does not walk into folders, so each folder needs its own statement. That also keeps out <code>target/</code> and <code>logs/</code>, which are what dbt wrote on your machine. The <code>*.yml</code> pattern skips hidden files such as <code>.user.yml</code>.</p>
+<h2>Creating the project object</h2>
+<pre><code class="language-sql">CREATE DBT PROJECT IF NOT EXISTS LEARN_SNOWFLAKE.WORK.LEARN_DBT
+  FROM 'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/live/learn_dbt'
+  DBT_VERSION = '1.12.3'
+  DEFAULT_TARGET = 'prod'
+  AUTO_COMPILE = FALSE;
+
+ALTER DBT PROJECT LEARN_SNOWFLAKE.WORK.LEARN_DBT
+  DEPLOY FROM 'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/live/learn_dbt';
+
+ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;
+</code></pre>
+<ul>
+<li><strong><code>FROM</code></strong> must point at a folder with one <code>dbt_project.yml</code> at its top. A workspace source uses <code>versions/live</code>, the live version you are editing, so the deploy comes before the commit that ends it. A named internal stage or a Git repository stage works too.</li>
+<li><strong><code>IF NOT EXISTS</code> then <code>DEPLOY</code>.</strong> <code>CREATE DBT PROJECT IF NOT EXISTS</code> makes the object once. <code>ALTER DBT PROJECT ... DEPLOY FROM</code> replaces its files with the current ones on every run. <code>CREATE OR REPLACE DBT PROJECT</code> would also update the files, but it recreates the object and can lose its run history.</li>
+<li><strong><code>DBT_VERSION</code></strong> pins the dbt Core version. Without it the project uses the account&rsquo;s <code>DEFAULT_DBT_VERSION</code>. <code>SELECT SYSTEM$SUPPORTED_DBT_VERSIONS();</code> lists what your account offers; 1.12.3 matches the 1.12 the course installs locally.</li>
+<li><strong><code>DEFAULT_TARGET</code></strong> is the target used when <code>ARGS</code> has no <code>--target</code>.</li>
+<li><strong><code>AUTO_COMPILE = FALSE</code></strong> makes the deploy a plain copy. By default Snowflake runs <code>dbt compile</code> during the deploy. Skipping it means a broken model fails in <code>EXECUTE DBT PROJECT</code>, after the commit, instead of stopping the file with the workspace&rsquo;s live version still open.</li>
+</ul>
+<p><code>SHOW DBT PROJECTS IN SCHEMA LEARN_SNOWFLAKE.WORK;</code> lists the object, with its <code>dbt_version</code> and <code>default_target</code>.</p>
+<h2>Running it</h2>
+<pre><code class="language-sql">EXECUTE DBT PROJECT LEARN_SNOWFLAKE.WORK.LEARN_DBT ARGS = 'build --target prod';
+</code></pre>
+<p><code>ARGS</code> is the dbt command line without <code>dbt</code> in front. The statement waits for dbt to finish. On success it returns one row whose <code>STDOUT</code> column is dbt&rsquo;s console output; on failure the statement fails with dbt&rsquo;s error. Either way the run is in the project&rsquo;s run history in Snowsight, with its logs and its <code>manifest.json</code>.</p>
+<h2>profiles.yml inside Snowflake</h2>
+<p>Inside Snowflake, dbt does not sign in. It runs in your session, so the <code>account</code>, <code>user</code>, <code>authenticator</code> and key in <code>profiles.yml</code> mean nothing there. Snowflake needs a profile that names <code>type: snowflake</code>, the <code>database</code>, <code>schema</code>, <code>role</code> and <code>warehouse</code>, and dbt still wants <code>account</code> and <code>user</code> keys, which can hold any string.</p>
+<p>The course <code>profiles.yml</code> reads <code>env_var('SNOWFLAKE_ACCOUNT')</code>, which has no value inside Snowflake: environment variables there come from an <code>env.yml</code> file and must start with <code>DBT_</code>. Rather than weaken the local profile, the course project carries a second file that only Snowflake reads:</p>
+<pre><code class="language-yaml">learn_snowflake:
+  target: prod
+  outputs:
+    prod:
+      type: snowflake
+      account: not-used-in-snowflake
+      user: not-used-in-snowflake
+      role: LEARN_TRANSFORMER
+      warehouse: LEARN_WH
+      database: LEARN_SNOWFLAKE
+      schema: DBT_PROD
+      threads: 4
+</code></pre>
+<p>That is <code>exercises/stage7/learn_dbt/dbt_projects_profiles.yml</code>. When both files are present, Snowflake uses <code>dbt_projects_profiles.yml</code> and ignores <code>profiles.yml</code>. Local dbt only ever reads <code>profiles.yml</code>, so your local runs still need <code>SNOWFLAKE_ACCOUNT</code> and the key, as before.</p>
+<h2>Which role builds DBT_PROD</h2>
+<p>Every <code>EXECUTE DBT PROJECT</code> involves two roles:</p>
+<ul>
+<li><strong>The calling role</strong>: your session&rsquo;s role, or the task owner&rsquo;s role when a task runs it. It needs <code>USAGE</code> on the project object and on the warehouse, and it must be able to use the profile role.</li>
+<li><strong>The profile role</strong>: the <code>role</code> in the target, here <code>LEARN_TRANSFORMER</code>. dbt runs its SQL with this role.</li>
+</ul>
+<p>A run can do only what both roles can do. You run the exercise as <code>ACCOUNTADMIN</code>, which owns the project object and inherits <code>LEARN_TRANSFORMER</code> through <code>LEARN_ROLE</code> and <code>SYSADMIN</code>, so in practice dbt has exactly <code>LEARN_TRANSFORMER</code>&rsquo;s privileges: the same ones as <code>LEARN_DBT</code> on your machine. <code>LEARN_TRANSFORMER</code> creates <code>DBT_PROD</code> with its <code>CREATE SCHEMA</code> grant and owns every model in it, as it owns <code>DBT_DEV</code>.</p>
+<h2>Scheduling with a task</h2>
+<p>A task runs one statement, and <code>EXECUTE DBT PROJECT</code> is one statement:</p>
+<pre><code class="language-sql">CREATE OR REPLACE TASK LEARN_SNOWFLAKE.WORK.DBT_NIGHTLY
+  WAREHOUSE = LEARN_WH
+  SCHEDULE = 'USING CRON 0 6 * * * UTC'
+AS
+EXECUTE DBT PROJECT LEARN_SNOWFLAKE.WORK.LEARN_DBT ARGS = 'build --target prod';
+
+EXECUTE TASK LEARN_SNOWFLAKE.WORK.DBT_NIGHTLY;
+</code></pre>
+<ul>
+<li><strong>A warehouse is required.</strong> Serverless tasks cannot run dbt projects. Give the task the warehouse of the target, so a run wakes one warehouse.</li>
+<li><strong>No user.</strong> A task runs as a system service with the task owner&rsquo;s privileges. The owner is the calling role, so the two-role rule above still holds.</li>
+<li><strong>Same schema.</strong> Keep the task next to the project object. Snowsight then lists the task as a schedule on the project&rsquo;s page.</li>
+<li><strong>Left suspended.</strong> As in Stage 6, the exercise runs the task once with <code>EXECUTE TASK</code> and does not resume it. A resumed task would wake <code>LEARN_WH</code> every night of your trial.</li>
+</ul>
+<p>To run dbt commands in sequence, for example <code>build</code> and then <code>docs generate</code>, make a task graph: a second task with <code>AFTER LEARN_SNOWFLAKE.WORK.DBT_NIGHTLY</code> and its own <code>EXECUTE DBT PROJECT</code>.</p>
+<h3>The dynamic table in a nightly build</h3>
+<p>A plain <code>build</code> does not refresh <code>CUSTOMER_ORDER_COUNTS_DT</code>. dbt compares the dynamic table&rsquo;s config, not its SQL, finds no change, leaves it, and the post-hook suspends it again. That is cheap, and it is what you want from a suspended table. When you change the model&rsquo;s query, deploy and run it once by hand with <code>--full-refresh</code>:</p>
+<pre><code class="language-sql">EXECUTE DBT PROJECT LEARN_SNOWFLAKE.WORK.LEARN_DBT
+  ARGS = 'build --target prod --select customer_order_counts_dt --full-refresh';
+</code></pre>
+<p>Do not put <code>--full-refresh</code> on the nightly build: it would also rebuild <code>ORDERS</code> from scratch every night and throw away the point of an incremental model.</p>
+<h2>Packages and network access</h2>
+<p>The course project has no <code>packages.yml</code>, so it never needs <code>dbt deps</code>. A project with packages needs them downloaded: either commit <code>dbt_packages/</code> into the files you deploy, or give the project an external access integration so Snowflake can run <code>dbt deps</code>. Trial accounts cannot use external network access, so on a trial, ship the packages with the files.</p>
+<h2>Cost</h2>
+<p>Snowflake charges nothing extra for dbt Projects. A run uses the warehouses in the profile and in model configs, here <code>LEARN_WH</code> and <code>LEARN_WH_LOAD</code> for <code>CUSTOMER_ORDERS</code>, billed like any other query.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Deploying after the commit.</strong> The commit ends the live version, and <code>versions/live</code> then has nothing to deploy. Deploy, then commit.</li>
+<li><strong>&ldquo;Already has a live version&rdquo;.</strong> An earlier run stopped between <code>ADD LIVE VERSION</code> and <code>COMMIT</code>. Run <code>ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS ABORT;</code> and run the file again.</li>
+<li><strong>Pushing <code>target/</code> or <code>logs/</code>.</strong> They are local output and can be large. Push the source folders only.</li>
+<li><strong>Editing the workspace and expecting the object to change.</strong> The object has its own copy. Run the deploy again.</li>
+<li><strong><code>env_var</code> without a default in the profile Snowflake reads.</strong> dbt fails to render the profile. Use <code>dbt_projects_profiles.yml</code>, or an <code>env.yml</code> with <code>DBT_</code> variables.</li>
+<li><strong>A serverless task.</strong> Give the task a warehouse.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage7/learn_dbt/dbt_projects_profiles.yml</code> and compare it with <code>profiles.yml</code>.</li>
+<li>Open <code>exercises/stage7/dbt_project_object.sql</code>. Push the project, create and deploy the object, commit, and run <code>build --target prod</code>. Press <code>v</code>.</li>
+<li>In Snowsight, open <strong>Projects &gt; Workspaces &gt; COURSE_WS &gt; learn_dbt</strong>, then open <code>LEARN_DBT</code> in the object explorer and look at its run history.</li>
+<li>Run <code>SHOW OBJECTS IN SCHEMA LEARN_SNOWFLAKE.DBT_PROD;</code> and read the <code>owner</code> column.</li>
+<li>Open <code>exercises/stage7/schedule_dbt.sql</code>. Create the task, run it once, press <code>v</code>. The checker waits for the run to finish.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li>dbt Projects on Snowflake: https://docs.snowflake.com/en/user-guide/data-engineering/dbt-projects-on-snowflake</li>
+<li><code>CREATE DBT PROJECT</code>: https://docs.snowflake.com/en/sql-reference/sql/create-dbt-project</li>
+<li><code>ALTER DBT PROJECT</code>: https://docs.snowflake.com/en/sql-reference/sql/alter-dbt-project</li>
+<li><code>EXECUTE DBT PROJECT</code>: https://docs.snowflake.com/en/sql-reference/sql/execute-dbt-project</li>
+<li><code>SHOW DBT PROJECTS</code>: https://docs.snowflake.com/en/sql-reference/sql/show-dbt-projects</li>
+<li>Deploying from a workspace, a stage or Git: https://docs.snowflake.com/en/user-guide/data-engineering/dbt-projects-on-snowflake-deploy</li>
+<li>Workspace files in SQL: https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-sql</li>
+<li>Roles for deploy and execution: https://docs.snowflake.com/en/user-guide/data-engineering/dbt-projects-on-snowflake-access-control</li>
+<li>The two-role model and warehouse alignment: https://docs.snowflake.com/en/user-guide/data-engineering/dbt-projects-on-snowflake-best-practices</li>
+<li>Scheduling with tasks: https://docs.snowflake.com/en/user-guide/data-engineering/dbt-projects-on-snowflake-schedule-project-execution</li>
+<li><code>dbt_projects_profiles.yml</code> for local and Snowflake runs side by side: https://docs.snowflake.com/en/user-guide/data-engineering/dbt-projects-on-snowflake-migrate-from-dbt-core</li>
+<li>Supported dbt versions: https://docs.snowflake.com/en/user-guide/data-engineering/dbt-projects-on-snowflake-dbt-core-versions</li>
+<li>Limitations (profile fields, serverless tasks): https://docs.snowflake.com/en/user-guide/data-engineering/dbt-projects-on-snowflake-limitations</li>
+<li>Trial account limitations: https://docs.snowflake.com/en/user-guide/admin-trial-account</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

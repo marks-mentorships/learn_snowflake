@@ -1064,3 +1064,58 @@ stages:
                 WHERE QUERY_TEXT ILIKE '%merge into %dbt_ci.orders as%'
                 AND UPPER(EXECUTION_STATUS) = 'SUCCESS'
               expected: "yes"
+
+      - id: dbt_projects_on_snowflake
+        title: "dbt Projects on Snowflake"
+        type: lesson
+        file: lessons/stage7/dbt_projects_on_snowflake.html
+
+      - id: dbt_project_object
+        title: "Deploy and run the project inside Snowflake"
+        type: exercise
+        lesson:   lessons/stage7/dbt_projects_on_snowflake.html
+        exercise: exercises/stage7/dbt_project_object.sql
+        original: originals/stage7/dbt_project_object.sql
+        hints:    hints/stage7/dbt_project_object.md
+        quiz:     quiz/stage7.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: DBT PROJECTS
+              name: LEARN_DBT
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: query_value
+              name: DBT_PROD.ORDERS has 99 rows
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.DBT_PROD.ORDERS
+              expected: "99"
+
+      - id: schedule_dbt
+        title: "Schedule the project with a task"
+        type: exercise
+        lesson:   lessons/stage7/dbt_projects_on_snowflake.html
+        exercise: exercises/stage7/schedule_dbt.sql
+        original: originals/stage7/schedule_dbt.sql
+        hints:    hints/stage7/schedule_dbt.md
+        quiz:     quiz/stage7.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_text
+              show: TASKS
+              name: DBT_NIGHTLY
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: definition
+              contains: EXECUTE DBT PROJECT
+            - type: object_property
+              show: TASKS
+              name: DBT_NIGHTLY
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: state
+              expected: suspended
+            - type: task_history
+              task: LEARN_SNOWFLAKE.WORK.DBT_NIGHTLY
+              expected: SUCCEEDED
+              wait_seconds: 300
