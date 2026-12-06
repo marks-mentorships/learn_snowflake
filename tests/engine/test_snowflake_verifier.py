@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -80,8 +81,9 @@ def test_run_file_runs_from_course_root(tmp_path, monkeypatch):
     sql = "PUT file://data/orders.csv @LEARN_SNOWFLAKE.WORK.RAW;\nSELECT 1;"
     result = run(course, [{"type": "run_file"}], conn, sql)
     assert result.passed, result.tests
-    assert [Path(c) for c in conn.cwds] == [course.resolve()]
-    assert conn.executed[0].startswith("PUT file://data/orders.csv")
+    assert [Path(c) for c in conn.cwds] == [course.resolve()] * 2
+    assert conn.executed[0] == "SELECT CURRENT_TIMESTAMP()"
+    assert conn.executed[1].startswith("PUT file://data/orders.csv")
     assert Path.cwd() == elsewhere.resolve()
 
 
@@ -436,8 +438,8 @@ def test_drop_course_objects_drops_dbt_user_and_transformer_role():
 class SequenceConnection(FakeConnection):
     """Answers TASK_HISTORY queries with the next response in `history`, repeating the last one."""
 
-    def __init__(self, history: list[tuple[list[str], list[tuple]]]):
-        super().__init__()
+    def __init__(self, history: list[tuple[list[str], list[tuple]]], responses=None):
+        super().__init__(responses)
         self.history = list(history)
 
     def execute_string(self, sql_text: str, remove_comments: bool = False):
@@ -608,3 +610,28 @@ def test_dbt_command_missing_dbt_says_uv_sync(tmp_path, monkeypatch):
     assert len(result.tests) == 1
     assert "uv sync" in result.tests[0].message
     assert runner.calls == []
+
+
+def test_task_history_ignores_runs_before_the_file_ran(tmp_path, clock):
+    started = datetime(2026, 12, 6, 5, 0, 0, 123456, tzinfo=timezone(timedelta(hours=-8)))
+    conn = SequenceConnection(
+        [(HISTORY_COLUMNS, [("SUCCEEDED", None)])],
+        responses={"SELECT CURRENT_TIMESTAMP()": (["CURRENT_TIMESTAMP()"], [(started,)])},
+    )
+    rules = [{"type": "run_file"}, {"type": "task_history", "task": TASK}]
+    assert run(tmp_path, rules, conn, "EXECUTE TASK WORK.APPLY_ORDERS;").passed
+    assert conn.executed[:2] == ["SELECT CURRENT_TIMESTAMP()", "EXECUTE TASK WORK.APPLY_ORDERS"]
+    sql = next(s for s in conn.executed if "TASK_HISTORY" in s)
+    assert "SCHEDULED_TIME >= '2026-12-06T05:00:00.123456-08:00'::TIMESTAMP_LTZ" in sql
+
+    alone = SequenceConnection([(HISTORY_COLUMNS, [("SUCCEEDED", None)])])
+    assert run(tmp_path, [{"type": "task_history", "task": TASK}], alone).passed
+    assert "SCHEDULED_TIME >=" not in next(s for s in alone.executed if "TASK_HISTORY" in s)
+
+
+def test_task_history_skips_scheduled_rows(tmp_path, clock):
+    conn = SequenceConnection([(HISTORY_COLUMNS, [("SUCCEEDED", None)])])
+    assert run(tmp_path, [{"type": "task_history", "task": TASK}], conn).passed
+    sql = next(s for s in conn.executed if "TASK_HISTORY" in s)
+    where = sql.index("WHERE STATE <> 'SCHEDULED'")
+    assert sql.index("RESULT_LIMIT") < where < sql.index("ORDER BY SCHEDULED_TIME DESC LIMIT 1")

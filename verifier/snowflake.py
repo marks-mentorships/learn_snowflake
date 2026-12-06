@@ -8,7 +8,8 @@ writing a new helper and registering it in RULE_HANDLERS.
 Rule types:
   - connection_ok: `SELECT 1` returns.
   - run_file: run every statement in `path` (default: the item's `exercise`)
-    from the course root, so `PUT file://<relative path>` resolves. The last
+    from the course root, so `PUT file://<relative path>` resolves. Records the
+    server time first, for task_history. The last
     statement's columns and rows are kept for `last_result`.
   - object_exists: `SHOW {show} LIKE '{name}' [IN {in}]` returns a row.
   - object_property: same SHOW, then `column` equals `expected`
@@ -35,7 +36,9 @@ Rule types:
     of `task` (`db.schema.name`) every `poll_seconds` (default 5) until its state
     is terminal (SUCCEEDED, FAILED, FAILED_AND_AUTO_SUSPENDED, CANCELLED, SKIPPED)
     or `wait_seconds` (default 90) pass; the state must equal `expected`
-    (default SUCCEEDED). No run yet, SCHEDULED and EXECUTING keep polling.
+    (default SUCCEEDED). SCHEDULED rows are ignored, and after a `run_file` so are
+    runs scheduled before the file started (server time). No run yet and
+    EXECUTING keep polling.
   - object_text: same SHOW as object_property; `column` contains `contains`
     (case-insensitive, runs of whitespace collapsed on both sides).
   - dbt_command: run the venv's `dbt {args} --project-dir {DBT_PROJECT}
@@ -124,6 +127,7 @@ class CheckContext:
     last_columns: list[str] = field(default_factory=list)
     last_rows: list[tuple] = field(default_factory=list)
     exercise: str = ""
+    file_started_at: str | None = None
 
 
 def _result_of(cursor) -> tuple[list[str], list[tuple]]:
@@ -194,6 +198,10 @@ def _check_run_file(ctx: CheckContext, rule: dict) -> list[TestResult]:
     if not target.exists():
         return [TestResult(name=f"run {path}", passed=False, message=f"file `{path}` does not exist")]
     with contextlib.chdir(ctx.root):
+        _, now = _run(ctx.conn, "SELECT CURRENT_TIMESTAMP()")
+        if now and now[0][0] is not None:
+            stamp = now[0][0]
+            ctx.file_started_at = stamp.isoformat() if hasattr(stamp, "isoformat") else str(stamp)
         cursors = list(ctx.conn.execute_string(target.read_text(), remove_comments=True))
     if not cursors:
         return [TestResult(name=f"run {path}", passed=False, message=f"`{path}` has no SQL statements yet")]
@@ -447,11 +455,15 @@ _sleep: Callable[[float], None] = time.sleep
 _clock: Callable[[], float] = time.monotonic
 
 
-def _task_history_sql(db: str, schema: str, name: str) -> str:
+def _task_history_sql(db: str, schema: str, name: str, since: str | None) -> str:
+    """Newest run of the task that has been picked up; SCHEDULED rows are future or queued runs, not results."""
+    where = "WHERE STATE <> 'SCHEDULED'"
+    if since:
+        where += f" AND SCHEDULED_TIME >= '{since}'::TIMESTAMP_LTZ"
     return (
         f"SELECT STATE, ERROR_MESSAGE FROM TABLE({db}.INFORMATION_SCHEMA.TASK_HISTORY("
         f"TASK_NAME => '{name}', DATABASE_NAME => '{db}', SCHEMA_NAME => '{schema}', RESULT_LIMIT => 10))"
-        " ORDER BY SCHEDULED_TIME DESC LIMIT 1"
+        f" {where} ORDER BY SCHEDULED_TIME DESC LIMIT 1"
     )
 
 
@@ -465,7 +477,7 @@ def _check_task_history(ctx: CheckContext, rule: dict) -> list[TestResult]:
     parts = [_bare(p) for p in str(task).split(".")]
     if len(parts) != 3 or not all(parts):
         return [TestResult(name=label, passed=False, message=f"task must be database.schema.task, got {task!r}")]
-    sql = _task_history_sql(*parts)
+    sql = _task_history_sql(*parts, ctx.file_started_at)
 
     deadline = _clock() + wait
     state, error = None, None
