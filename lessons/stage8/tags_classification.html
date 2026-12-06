@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Tags and classification</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Tags and classification</h1>
+<p>Setting a masking policy column by column works for one table. With hundreds of tables, someone forgets a column. <strong>Tags</strong> mark what a column holds; a masking policy on the tag then protects every column that carries it. <strong>Classification</strong> goes one step further: Snowflake reads the data and tells you which columns hold personal data, and can tag them for you.</p>
+<h2>Tags</h2>
+<p>A tag is a schema object. You set it on an object or a column with a string value:</p>
+<pre><code class="language-sql">CREATE TAG IF NOT EXISTS LEARN_SNOWFLAKE.WORK.PII ALLOWED_VALUES 'email', 'name';
+
+ALTER TABLE LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII
+  MODIFY COLUMN LAST_NAME SET TAG LEARN_SNOWFLAKE.WORK.PII = 'name';
+</code></pre>
+<ul>
+<li><code>ALLOWED_VALUES</code> limits what anyone can set. <code>PII = 'phone'</code> fails until the tag allows it (<code>ALTER TAG ... ADD ALLOWED_VALUES 'phone'</code>).</li>
+<li>Setting the tag again on the same column sets the value again, so the statement is safe to repeat.</li>
+<li><code>SYSTEM$GET_TAG('LEARN_SNOWFLAKE.WORK.PII', 'LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII.LAST_NAME', 'COLUMN')</code> returns <code>name</code>, or NULL when the tag is not set.</li>
+<li>An object can carry at most 50 tags, and the columns of one table at most 50 different tags between them.</li>
+</ul>
+<p>Tags are also for cost and ownership: <code>COST_CENTER = 'finance'</code> on a warehouse lets you split the bill by team.</p>
+<h2>Tag lineage: inheritance and propagation</h2>
+<p>A tag reaches more objects than the ones you set it on, in two ways:</p>
+<ul>
+<li><strong>Inheritance.</strong> A tag set on a schema is inherited by the tables in it, and a tag on a table by its columns. <code>TAG_REFERENCES</code> and <code>TAG_REFERENCES_ALL_COLUMNS</code> in <code>INFORMATION_SCHEMA</code> show the inherited tags, with the level they came from.</li>
+<li><strong>Propagation.</strong> A tag created with <code>PROPAGATE = ON_DEPENDENCY</code> follows object dependencies, for example from a table to a view on it. <code>ON_DATA_MOVEMENT</code> follows the data, for example into a table made with <code>CREATE TABLE ... AS SELECT</code>. <code>ON_DEPENDENCY_AND_DATA_MOVEMENT</code> does both. Propagation needs Enterprise edition.</li>
+</ul>
+<p><code>SNOWFLAKE.ACCOUNT_USAGE.TAG_REFERENCES_WITH_LINEAGE</code> lists the objects that carry a tag, including the ones that inherited it. The <code>apply_method</code> column of <code>INFORMATION_SCHEMA.TAG_REFERENCES</code> tells you whether a tag was set by hand or propagated.</p>
+<h2>Tag-based masking</h2>
+<p>A masking policy can be set on a tag instead of a column:</p>
+<pre><code class="language-sql">CREATE MASKING POLICY IF NOT EXISTS LEARN_SNOWFLAKE.WORK.PII_TAG_MASK
+  AS (val STRING) RETURNS STRING -&gt;
+  CASE WHEN CURRENT_ROLE() = 'ACCOUNTADMIN' THEN val ELSE '***MASKED***' END;
+
+ALTER TAG LEARN_SNOWFLAKE.WORK.PII
+  SET MASKING POLICY LEARN_SNOWFLAKE.WORK.PII_TAG_MASK FORCE;
+</code></pre>
+<p>Every column that carries <code>PII</code> and is a <code>STRING</code> is now masked. A new table that gets the tag is protected the moment the tag is set; nobody has to remember the policy.</p>
+<ul>
+<li>A tag holds one masking policy per data type: one for <code>STRING</code>, one for <code>NUMBER</code>, and so on. Set several in one statement with <code>SET MASKING POLICY a, MASKING POLICY b</code>.</li>
+<li><code>FORCE</code> replaces the tag&rsquo;s policy of the same data type. It makes the statement safe to run twice. Without a policy on the tag, <code>FORCE</code> has no effect.</li>
+<li>A policy set directly on a column wins over a tag&rsquo;s policy. If <code>PII</code> were set on <code>EMAIL</code>, <code>EMAIL_MASK</code> would still decide, which is why the exercise tags only <code>LAST_NAME</code>.</li>
+<li>Set the tag on a schema or a database instead of a column, and every matching column below it is protected, including columns in tables created later.</li>
+<li>Setting a policy on a tag needs the global <code>APPLY MASKING POLICY</code> privilege; <code>ACCOUNTADMIN</code> has it. Tag-based masking needs Enterprise edition.</li>
+</ul>
+<p><code>POLICY_REFERENCES</code> lists tag-based policies with the column they protect and the tag in <code>TAG_NAME</code>. Their kind is <code>MASKING_POLICY</code>, the same as a policy set on the column directly.</p>
+<p>A policy body can read the column&rsquo;s tag with <code>SYSTEM$GET_TAG_ON_CURRENT_COLUMN('LEARN_SNOWFLAKE.WORK.PII')</code>. One policy can then mask <code>email</code> columns one way and <code>name</code> columns another.</p>
+<h2>Classification</h2>
+<p>Sensitive data classification samples the values of each column and recommends two categories:</p>
+<ul>
+<li>a <strong>semantic category</strong>, the kind of data: <code>EMAIL</code>, <code>NAME</code>, <code>PHONE_NUMBER</code>, <code>DATE_OF_BIRTH</code> and so on;</li>
+<li>a <strong>privacy category</strong>, how sensitive it is: <code>IDENTIFIER</code>, <code>QUASI_IDENTIFIER</code> or <code>SENSITIVE</code>.</li>
+</ul>
+<p>It records them in two <strong>system tags</strong>, <code>SNOWFLAKE.CORE.SEMANTIC_CATEGORY</code> and <code>SNOWFLAKE.CORE.PRIVACY_CATEGORY</code>. Snowflake owns these tags; you read them like any other tag.</p>
+<p>To classify one table now, call the stored procedure <code>SYSTEM$CLASSIFY</code>:</p>
+<pre><code class="language-sql">CALL SYSTEM$CLASSIFY('LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII', {'auto_tag': true});
+</code></pre>
+<ul>
+<li>With <code>NULL</code> or <code>{}</code> as the second argument it only reports. <code>'auto_tag': true</code> also sets the system tags, and needs a role that owns the schema.</li>
+<li><code>'sample_count'</code> sets how many rows it samples, from 1 to 10,000.</li>
+<li>It returns one JSON value: under <code>classification_result</code>, each column with its recommendation, confidence and the tags it set.</li>
+<li>It runs with the caller&rsquo;s rights, so it reads the values as your role sees them.</li>
+</ul>
+<p>For a whole account, the current approach is a <strong>classification profile</strong>: <code>CREATE SNOWFLAKE.DATA_PRIVACY.CLASSIFICATION_PROFILE</code>, then <code>ALTER DATABASE ... SET CLASSIFICATION_PROFILE = '...'</code>. Snowflake then classifies new and changed tables in the background, on serverless compute, and can map semantic categories to your own tags, for example set <code>PII = 'email'</code> wherever it finds <code>EMAIL</code>. The Trust Center in Snowsight sets the same thing up without SQL. The course uses the one-off <code>SYSTEM$CLASSIFY</code>, so nothing keeps running and costing credits after the exercise.</p>
+<p>Classification needs Enterprise edition and uses compute, which you pay for.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>A policy type that does not match the column.</strong> A <code>STRING</code> policy on a tag does nothing for a <code>NUMBER</code> column with the tag. Add a <code>NUMBER</code> policy to the tag.</li>
+<li><strong>Expecting the tag&rsquo;s policy to win.</strong> A policy set on the column directly takes precedence.</li>
+<li><strong>A value outside <code>ALLOWED_VALUES</code>.</strong> The <code>SET TAG</code> fails. Check with <code>SYSTEM$GET_TAG_ALLOWED_VALUES('LEARN_SNOWFLAKE.WORK.PII')</code>.</li>
+<li><strong>Trusting classification blindly.</strong> It samples and guesses, with a confidence for each guess. Review the result before you put masking on it.</li>
+<li><strong>Classifying as a role that sees masked values.</strong> Classification of <code>'***MASKED***'</code> finds nothing.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage8/tag_masking.sql</code>. Create the tag, set it on <code>LAST_NAME</code>, create <code>PII_TAG_MASK</code> and set it on the tag with <code>FORCE</code>. Press <code>v</code>.</li>
+<li>Query <code>POLICY_REFERENCES</code> for <code>CUSTOMERS_PII</code> as in the file: <code>EMAIL_MASK</code> on <code>EMAIL</code>, <code>PII_TAG_MASK</code> on <code>LAST_NAME</code> through the tag <code>PII</code>.</li>
+<li>Open <code>exercises/stage8/classify.sql</code> and call <code>SYSTEM$CLASSIFY</code> with <code>auto_tag</code>. Read the JSON it returns.</li>
+<li>Run the <code>TAG_REFERENCES_ALL_COLUMNS</code> query from the file. <code>EMAIL</code> carries <code>SEMANTIC_CATEGORY = 'EMAIL'</code>; <code>LAST_NAME</code> carries your <code>PII = 'name'</code>.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li>Introduction to object tagging, inheritance and propagation: https://docs.snowflake.com/en/user-guide/object-tagging/introduction</li>
+<li>Create and set tags, <code>ALLOWED_VALUES</code>, <code>PROPAGATE</code>: https://docs.snowflake.com/en/user-guide/object-tagging/work</li>
+<li>Tag-based masking policies: https://docs.snowflake.com/en/user-guide/tag-based-masking-policies</li>
+<li><code>ALTER TAG ... SET MASKING POLICY ... FORCE</code>: https://docs.snowflake.com/en/sql-reference/sql/alter-tag</li>
+<li><code>SYSTEM$GET_TAG</code>: https://docs.snowflake.com/en/sql-reference/functions/system_get_tag</li>
+<li>Sensitive data classification: https://docs.snowflake.com/en/user-guide/classify-intro</li>
+<li><code>SYSTEM$CLASSIFY</code>: https://docs.snowflake.com/en/sql-reference/stored-procedures/system_classify</li>
+<li>Classification profiles in SQL: https://docs.snowflake.com/en/user-guide/classify-auto</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

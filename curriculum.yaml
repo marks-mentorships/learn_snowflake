@@ -1119,3 +1119,156 @@ stages:
               task: LEARN_SNOWFLAKE.WORK.DBT_NIGHTLY
               expected: SUCCEEDED
               wait_seconds: 300
+
+  - id: stage_8_governance
+    title: "Stage 8 — Governance"
+    items:
+      - id: masking_policies
+        title: "Masking policies"
+        type: lesson
+        file: lessons/stage8/masking_policies.html
+
+      - id: mask_email
+        title: "Mask the email column"
+        type: exercise
+        lesson:   lessons/stage8/masking_policies.html
+        exercise: exercises/stage8/mask_email.sql
+        original: originals/stage8/mask_email.sql
+        hints:    hints/stage8/mask_email.md
+        quiz:     quiz/stage8.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: policy_attached
+              table: LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII
+              policy: EMAIL_MASK
+              column: EMAIL
+              kind: MASKING_POLICY
+            - type: query_value
+              name: LEARN_READER sees all 100 emails masked
+              as_role: LEARN_READER
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII WHERE EMAIL = '***MASKED***'
+              expected: "100"
+            - type: query_value
+              name: ACCOUNTADMIN sees no masked email
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII WHERE EMAIL = '***MASKED***'
+              expected: "0"
+
+      - id: row_access_policies
+        title: "Row access policies"
+        type: lesson
+        file: lessons/stage8/row_access.html
+
+      - id: row_access
+        title: "Filter orders by role"
+        type: exercise
+        lesson:   lessons/stage8/row_access.html
+        exercise: exercises/stage8/row_access.sql
+        original: originals/stage8/row_access.sql
+        hints:    hints/stage8/row_access.md
+        quiz:     quiz/stage8.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: policy_attached
+              table: LEARN_SNOWFLAKE.WORK.ORDERS_GOV
+              policy: ORDERS_BY_STATUS
+              kind: ROW_ACCESS_POLICY
+            - type: query_value
+              name: LEARN_READER sees only the 67 completed orders
+              as_role: LEARN_READER
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_GOV
+              expected: "67"
+            - type: query_value
+              name: ACCOUNTADMIN sees all 99 orders
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_GOV
+              expected: "99"
+
+      - id: tags_classification
+        title: "Tags and classification"
+        type: lesson
+        file: lessons/stage8/tags_classification.html
+
+      - id: tag_masking
+        title: "Mask a column through a tag"
+        type: exercise
+        lesson:   lessons/stage8/tags_classification.html
+        exercise: exercises/stage8/tag_masking.sql
+        original: originals/stage8/tag_masking.sql
+        hints:    hints/stage8/tag_masking.md
+        quiz:     quiz/stage8.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: query_value
+              name: LAST_NAME carries the tag PII = 'name'
+              sql: >-
+                SELECT SYSTEM$GET_TAG('LEARN_SNOWFLAKE.WORK.PII',
+                  'LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII.LAST_NAME', 'COLUMN')
+              expected: name
+            - type: policy_attached
+              table: LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII
+              policy: PII_TAG_MASK
+              column: LAST_NAME
+              kind: MASKING_POLICY
+            - type: query_value
+              name: LEARN_READER sees all 100 last names masked
+              as_role: LEARN_READER
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII WHERE LAST_NAME = '***MASKED***'
+              expected: "100"
+
+      - id: classify
+        title: "Classify the customer table"
+        type: exercise
+        lesson:   lessons/stage8/tags_classification.html
+        exercise: exercises/stage8/classify.sql
+        original: originals/stage8/classify.sql
+        hints:    hints/stage8/classify.md
+        quiz:     quiz/stage8.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: query_value
+              name: classification tagged EMAIL with the semantic category EMAIL
+              sql: >-
+                SELECT SYSTEM$GET_TAG('SNOWFLAKE.CORE.SEMANTIC_CATEGORY',
+                  'LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII.EMAIL', 'COLUMN')
+              expected: EMAIL
+
+      - id: data_quality_lineage
+        title: "Data quality and lineage"
+        type: lesson
+        file: lessons/stage8/data_quality_lineage.html
+
+      - id: data_metrics
+        title: "Add data metric functions"
+        type: exercise
+        lesson:   lessons/stage8/data_quality_lineage.html
+        exercise: exercises/stage8/data_metrics.sql
+        original: originals/stage8/data_metrics.sql
+        hints:    hints/stage8/data_metrics.md
+        quiz:     quiz/stage8.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: query_value
+              name: CUSTOMERS_PII has 2 data metric functions
+              sql: >-
+                SELECT COUNT(*) FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.DATA_METRIC_FUNCTION_REFERENCES(
+                  REF_ENTITY_NAME => 'LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII', REF_ENTITY_DOMAIN => 'TABLE'))
+              expected: "2"
+            - type: query_value
+              name: EMAIL has no duplicates
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                SELECT SNOWFLAKE.CORE.DUPLICATE_COUNT(SELECT EMAIL FROM LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII)
+              expected: "0"

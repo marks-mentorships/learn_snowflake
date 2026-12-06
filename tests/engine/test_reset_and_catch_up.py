@@ -230,7 +230,7 @@ def test_catch_up_workspace_upload_has_live_version_and_commit():
 
 
 def test_catch_up_sql_is_idempotent():
-    for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6", "stage7"):
+    for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6", "stage7", "stage8"):
         text = (ROOT / f"setup/catch_up/{name}.sql").read_text().upper()
         without_views = re.sub(r"CREATE\s+OR\s+REPLACE\s+VIEW\b", "", text)
         assert not re.search(r"OR\s+REPLACE", without_views), name
@@ -384,3 +384,27 @@ def test_every_stage_with_exercises_has_catch_up():
         if any(i.get("type") == "exercise" for i in stage["items"]):
             n = re.search(r"stage_(\d+)", stage["id"]).group(1)
             assert (ROOT / f"setup/catch_up/stage{n}.sql").exists(), stage["id"]
+
+
+def test_stage8_starts_as_accountadmin_and_never_changes_raw():
+    stage8 = _statements("stage8")
+    assert stage8[:2] == ["USE ROLE ACCOUNTADMIN", "USE WAREHOUSE LEARN_WH"]
+    body = "\n".join(stage8).upper()
+    for change in ("INTO LEARN_SNOWFLAKE.RAW.", "TABLE LEARN_SNOWFLAKE.RAW.", "UPDATE LEARN_SNOWFLAKE.RAW.",
+                   "DELETE FROM LEARN_SNOWFLAKE.RAW.", "ON SCHEMA LEARN_SNOWFLAKE.RAW"):
+        assert change not in body, change
+    header = (ROOT / "setup/catch_up/stage8.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage7.sql" in header
+
+
+def test_stage8_scripting_blocks_reach_snowflake_whole():
+    import io
+
+    from snowflake.connector.util_text import split_statements
+
+    text = (ROOT / "setup/catch_up/stage8.sql").read_text()
+    stmts = [s for s, _ in split_statements(io.StringIO(text), remove_comments=True)]
+    blocks = [s for s in stmts if s.startswith("EXECUTE IMMEDIATE $$")]
+    assert len(blocks) == 2
+    assert all(b.rstrip().endswith("$$;") for b in blocks)
+    assert all("BEGIN" in b and "END IF;" in b for b in blocks)

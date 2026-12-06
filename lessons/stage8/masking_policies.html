@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Masking policies</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Masking policies</h1>
+<p>Grants decide whether a role can read a table at all. Often that is too coarse: an analyst should count customers, but not read their email addresses. A <strong>masking policy</strong> hides the values of one column from some roles, at query time, without copying the table or changing the stored data. Snowflake calls this Dynamic Data Masking.</p>
+<h2>Edition</h2>
+<p>Masking policies, row access policies, tag-based masking, classification and data metric functions all need Enterprise edition or higher. The course asked for Enterprise when you signed up, in &ldquo;Sign up and connect&rdquo;. Plain tags work on every edition.</p>
+<h2>A policy</h2>
+<pre><code class="language-sql">CREATE MASKING POLICY IF NOT EXISTS LEARN_SNOWFLAKE.WORK.EMAIL_MASK
+  AS (val STRING) RETURNS STRING -&gt;
+  CASE WHEN CURRENT_ROLE() = 'ACCOUNTADMIN' THEN val ELSE '***MASKED***' END;
+</code></pre>
+<ul>
+<li>A masking policy is a schema object, like a table or a view.</li>
+<li>The signature <code>(val STRING) RETURNS STRING</code> says which columns it can protect: the input type and the return type must match the column&rsquo;s type.</li>
+<li>The body after <code>-&gt;</code> is an ordinary SQL expression. Snowflake evaluates it for every value it reads from the column, and the query gets what the body returns.</li>
+</ul>
+<p>The policy does nothing until you set it on a column:</p>
+<pre><code class="language-sql">ALTER TABLE LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII
+  MODIFY COLUMN EMAIL SET MASKING POLICY LEARN_SNOWFLAKE.WORK.EMAIL_MASK FORCE;
+</code></pre>
+<p>A column holds at most one masking policy. Setting a policy on a column that already has one fails, unless you add <code>FORCE</code>, which replaces it in one statement. That makes <code>FORCE</code> the way to write a file you can run twice. The other way, <code>UNSET</code> and then <code>SET</code>, leaves the column unprotected between the two statements.</p>
+<p>Masking applies wherever the column is read, including a <code>CREATE TABLE ... AS SELECT</code> and a <code>COPY INTO</code> unload: the new table or the unloaded file gets the masked values. A role that only sees <code>'***MASKED***'</code> cannot copy the real values out.</p>
+<h2>Conditional masking</h2>
+<p>A policy can take more arguments than the value it masks. With <code>USING</code>, the extra arguments come from other columns in the same row:</p>
+<pre><code class="language-sql">CREATE MASKING POLICY email_unless_public AS (val STRING, visibility STRING) RETURNS STRING -&gt;
+  CASE WHEN visibility = 'public' OR CURRENT_ROLE() = 'ACCOUNTADMIN' THEN val
+       ELSE '***MASKED***' END;
+
+ALTER TABLE t MODIFY COLUMN email
+  SET MASKING POLICY email_unless_public USING (email, visibility);
+</code></pre>
+<p>The first column in <code>USING</code> is the masked one. This is conditional masking: the decision depends on the data as well as on the role. The exercise does not need it.</p>
+<h2>Who owns the policy</h2>
+<p>The role that creates a policy owns it, here <code>ACCOUNTADMIN</code>. The owner can change the body, and setting a policy on a column needs the global <code>APPLY MASKING POLICY</code> privilege or <code>APPLY</code> on that policy. In a team, a security or privacy role owns the policies, and table owners cannot take the protection off their own columns.</p>
+<p>Policies run with the owner&rsquo;s rights. A policy body that reads a mapping table (as the row access policy in the next lesson does) reads it with the owner&rsquo;s privileges, so the people being filtered need no grant on it.</p>
+<p><code>CREATE MASKING POLICY IF NOT EXISTS</code> keeps a policy that already exists, wrong body included. To change the rule in place, run <code>ALTER MASKING POLICY ... SET BODY -&gt; ...</code>, or use <code>CREATE OR ALTER MASKING POLICY</code>, which creates the policy when it is missing and otherwise changes it to match the statement. The new body applies to the next query, on every column the policy protects.</p>
+<h2>CURRENT_ROLE() and secondary roles</h2>
+<p>A session has one <strong>primary role</strong> and can have <strong>secondary roles</strong>. Since 2024, a new user&rsquo;s <code>DEFAULT_SECONDARY_ROLES</code> is <code>('ALL')</code>, so every role granted to you is active as a secondary role from the moment you sign in. The primary role creates objects; the primary and secondary roles together authorize everything else.</p>
+<p>That matters for policy bodies:</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>What it checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CURRENT_ROLE()</code></td>
+<td>The primary role only</td>
+</tr>
+<tr>
+<td><code>IS_ROLE_IN_SESSION('ANALYST')</code></td>
+<td>Whether <code>ANALYST</code> is anywhere in the active primary or secondary role hierarchy</td>
+</tr>
+<tr>
+<td><code>INVOKER_ROLE()</code></td>
+<td>The role running the statement, which is a view&rsquo;s owner inside a view</td>
+</tr>
+</tbody>
+</table>
+<p>The course policies decide with <code>CURRENT_ROLE()</code>. Suppose you sign in with primary role <code>LEARN_READER</code> and secondary roles <code>ALL</code>. Then <code>CURRENT_ROLE()</code> is <code>LEARN_READER</code> and you see <code>'***MASKED***'</code>. A policy written with <code>IS_ROLE_IN_SESSION('ACCOUNTADMIN')</code> would show you the real emails, because <code>ACCOUNTADMIN</code> is one of your secondary roles. Snowflake recommends <code>IS_ROLE_IN_SESSION</code> when the role hierarchy and secondary roles should count. That is usually what a real team wants: anyone who holds the analyst role sees the data, whatever their primary role.</p>
+<p>The checker keeps the two cases apart. To count as <code>LEARN_READER</code>, it runs <code>USE ROLE LEARN_READER</code> and then <code>USE SECONDARY ROLES NONE</code>, so only that role is active, and afterwards it puts your own roles back. Every Stage 8 exercise file starts with <code>USE ROLE ACCOUNTADMIN</code>, so the other counts run with <code>ACCOUNTADMIN</code> as the primary role, whatever default role your user has.</p>
+<h2>Granting the reader</h2>
+<p><code>LEARN_READER</code> has <code>USAGE</code> on <code>RAW</code> from Stage 2, but nothing in <code>WORK</code>. To read <code>CUSTOMERS_PII</code> it needs two grants:</p>
+<pre><code class="language-sql">GRANT USAGE ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE LEARN_READER;
+GRANT SELECT ON TABLE LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII TO ROLE LEARN_READER;
+</code></pre>
+<p><code>USAGE</code> on the schema shows nothing by itself; only the tables with a <code>SELECT</code> grant can be read. Masking comes on top of the grant: the reader may read the table, and the policy decides what the reader sees in <code>EMAIL</code>.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>A policy type that does not match the column.</strong> A <code>STRING</code> policy cannot protect a <code>NUMBER</code> column. Write one policy per data type.</li>
+<li><strong>Forgetting <code>FORCE</code>.</strong> The second run of the file fails with an error that the column already has a policy.</li>
+<li><strong>Testing as yourself.</strong> With secondary roles <code>ALL</code> you may hold the role the policy lets through. Test with <code>USE ROLE ...</code> and <code>USE SECONDARY ROLES NONE</code>, as the checker does.</li>
+<li><strong>Joining on a masked column.</strong> The join compares masked values, so for a role that sees <code>'***MASKED***'</code> every row matches every other. Snowflake&rsquo;s docs call it an anti-pattern. Mask the columns people read, not the keys tables join on.</li>
+<li><strong>Thinking a policy changes the data.</strong> The table stores the real emails. Anyone the policy lets through, now or after a body change, sees them.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage8/mask_email.sql</code>. The <code>CREATE TABLE</code> is done. Write the policy, set it on <code>EMAIL</code> with <code>FORCE</code>, and grant <code>LEARN_READER</code>.</li>
+<li>Run the file twice. The second run must pass too.</li>
+<li>Run the queries under &ldquo;Look at the result&rdquo; in the file: <code>ACCOUNTADMIN</code> sees <code>michael.1@example.com</code>, <code>LEARN_READER</code> sees <code>***MASKED***</code>.</li>
+<li>Run <code>SELECT CURRENT_ROLE(), CURRENT_SECONDARY_ROLES();</code> to see your own primary and secondary roles.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li>Dynamic Data Masking: https://docs.snowflake.com/en/user-guide/security-column-ddm-intro</li>
+<li>Masking policies, <code>FORCE</code> and conditional masking: https://docs.snowflake.com/en/user-guide/security-column-intro</li>
+<li><code>CURRENT_ROLE</code>, <code>INVOKER_ROLE</code> and <code>IS_ROLE_IN_SESSION</code> in policies: https://docs.snowflake.com/en/user-guide/security-column-advanced</li>
+<li><code>IS_ROLE_IN_SESSION</code>: https://docs.snowflake.com/en/sql-reference/functions/is_role_in_session</li>
+<li><code>DEFAULT_SECONDARY_ROLES</code>: https://docs.snowflake.com/en/sql-reference/sql/create-user</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

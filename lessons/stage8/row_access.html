@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Row access policies</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Row access policies</h1>
+<p>A masking policy hides values in a column. A <strong>row access policy</strong> hides whole rows: a sales manager sees the orders of their own region, a reader sees only completed orders. The table holds every row; each query returns the rows the policy lets through for the role that runs it.</p>
+<h2>A policy</h2>
+<pre><code class="language-sql">CREATE ROW ACCESS POLICY IF NOT EXISTS LEARN_SNOWFLAKE.WORK.ORDERS_BY_STATUS
+  AS (order_status STRING) RETURNS BOOLEAN -&gt;
+  CURRENT_ROLE() &lt;&gt; 'LEARN_READER'
+  OR EXISTS (
+    SELECT 1 FROM LEARN_SNOWFLAKE.WORK.STATUS_ACCESS
+    WHERE ROLE_NAME = CURRENT_ROLE() AND STATUS = order_status
+  );
+</code></pre>
+<ul>
+<li>The signature lists the arguments the policy needs, and it always <code>RETURNS BOOLEAN</code>.</li>
+<li>Snowflake evaluates the body for each row. Rows where it returns <code>TRUE</code> are kept; the others act as if they were not in the table.</li>
+<li>Here every role except <code>LEARN_READER</code> sees every row. <code>LEARN_READER</code> sees a row only when the mapping table says it may see that status.</li>
+</ul>
+<p>You add the policy to a table and say which columns feed its arguments:</p>
+<pre><code class="language-sql">ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_GOV
+  ADD ROW ACCESS POLICY LEARN_SNOWFLAKE.WORK.ORDERS_BY_STATUS ON (STATUS);
+</code></pre>
+<p>A table holds at most one row access policy. Unlike masking, the <code>ADD</code> has no <code>FORCE</code> and no <code>IF NOT EXISTS</code>: adding a policy that is already on the table fails. To swap one policy for another in one statement, use <code>ALTER TABLE ... DROP ROW ACCESS POLICY old, ADD ROW ACCESS POLICY new ON (...)</code>.</p>
+<h2>The mapping table</h2>
+<p>Writing the rule into the body, <code>CURRENT_ROLE() = 'LEARN_READER' AND order_status = 'completed'</code>, works, but every change to who sees what is then a change to the policy. A <strong>mapping table</strong> keeps the rule as data:</p>
+<pre><code class="language-sql">CREATE TABLE IF NOT EXISTS LEARN_SNOWFLAKE.WORK.STATUS_ACCESS (
+  ROLE_NAME STRING,
+  STATUS STRING
+);
+</code></pre>
+<p>One row, <code>('LEARN_READER', 'completed')</code>, says <code>LEARN_READER</code> sees completed orders. To let it see shipped orders too, insert <code>('LEARN_READER', 'shipped')</code>; the policy stays the same. Snowflake&rsquo;s own examples use the same shape: a role or user column, a value column, and an <code>EXISTS</code> subquery in the body.</p>
+<p>Two things make this work:</p>
+<ul>
+<li><strong>Owner&rsquo;s rights.</strong> A policy runs with the privileges of its owner, <code>ACCOUNTADMIN</code> here. The subquery reads <code>STATUS_ACCESS</code> even though <code>LEARN_READER</code> has no grant on it, and <code>LEARN_READER</code> cannot read or change the mapping table itself.</li>
+<li><strong>Context functions still see the session.</strong> <code>CURRENT_ROLE()</code> inside the policy is the role of the person running the query, not the owner.</li>
+</ul>
+<p>The argument is named <code>order_status</code>, not <code>status</code>, on purpose. Inside the subquery a bare <code>STATUS</code> resolves to the mapping table&rsquo;s column first, so <code>STATUS = status</code> would compare that column with itself, always true, and <code>LEARN_READER</code> would see every row. Give policy arguments names no table column uses.</p>
+<p>For speed on large tables, Snowflake suggests replacing the subquery with a <strong>memoizable function</strong> that returns the mapping as an array, so the lookup runs once per query instead of once per row. With one mapping row, the subquery is fine.</p>
+<h2>Re-runnable files with Snowflake Scripting</h2>
+<p>The <code>ADD ROW ACCESS POLICY</code> fails on the second run. The file looks the policy up first and adds it only when it is missing:</p>
+<pre><code class="language-sql">EXECUTE IMMEDIATE $$
+DECLARE
+  attached INTEGER;
+BEGIN
+  SELECT COUNT(*) INTO :attached
+    FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.POLICY_REFERENCES(
+      REF_ENTITY_NAME =&gt; 'LEARN_SNOWFLAKE.WORK.ORDERS_GOV', REF_ENTITY_DOMAIN =&gt; 'table'))
+    WHERE POLICY_NAME = 'ORDERS_BY_STATUS';
+  IF (attached = 0) THEN
+    ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_GOV
+      ADD ROW ACCESS POLICY LEARN_SNOWFLAKE.WORK.ORDERS_BY_STATUS ON (STATUS);
+  END IF;
+END;
+$$;
+</code></pre>
+<ul>
+<li><code>POLICY_REFERENCES</code> lists every policy on a table: name, kind (<code>MASKING_POLICY</code>, <code>ROW_ACCESS_POLICY</code>, &hellip;), and the column for masking policies. The checker reads the same function.</li>
+<li>The block between <code>DECLARE</code> and <code>END</code> is Snowflake Scripting, Snowflake&rsquo;s procedural SQL: variables, <code>IF</code>, loops. <code>SELECT ... INTO :attached</code> stores the count in a variable.</li>
+<li><code>snowflake-learn</code> runs exercise files through the Python connector&rsquo;s <code>execute_string</code>, which does not parse a bare scripting block. Passing the block to <code>EXECUTE IMMEDIATE</code> as a <code>$$</code>-quoted string is the documented way around it. In a Snowsight worksheet the bare block works too.</li>
+</ul>
+<p>The mapping row uses a <code>MERGE</code> for the same reason: it inserts the row only when no matching row exists, so a second run does not add a duplicate.</p>
+<h2>Masking and row access together</h2>
+<p>A table can have a row access policy and masking policies at the same time. Snowflake applies the row access policy first, then masks the columns of the rows that remain. One column cannot be in the signature of both a masking policy and a row access policy.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>An argument named like a column in the subquery.</strong> The filter becomes always true. Use a distinct name such as <code>order_status</code>.</li>
+<li><strong>Values that do not match the data.</strong> The statuses in <code>RAW_ORDERS</code> are lower case. A mapping row with <code>'COMPLETED'</code> lets nothing through.</li>
+<li><strong>Granting the mapping table to readers.</strong> They do not need it, and with it they can see the rules. The policy owner reads it.</li>
+<li><strong><code>CURRENT_ROLE()</code> versus the role hierarchy.</strong> <code>CURRENT_ROLE() &lt;&gt; 'LEARN_READER'</code> lets every other role through, including a role above <code>LEARN_READER</code>. If the hierarchy should count, look roles up with <code>IS_ROLE_IN_SESSION(ROLE_NAME)</code> in the subquery, as the docs&rsquo; hierarchy example does.</li>
+<li><strong>Thinking a policy deletes rows.</strong> <code>ACCOUNTADMIN</code> still counts 99. The policy filters what a query returns.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage8/row_access.sql</code>. Copy the orders, create and fill the mapping table, create the policy, add it with the block, and grant <code>SELECT</code>.</li>
+<li>Run the file twice. The second run skips the <code>ALTER TABLE</code>.</li>
+<li>Run the queries under &ldquo;Look at the result&rdquo;: <code>ACCOUNTADMIN</code> sees five statuses, <code>LEARN_READER</code> sees only <code>completed</code>, 67 rows.</li>
+<li>Insert <code>('LEARN_READER', 'shipped')</code> into <code>STATUS_ACCESS</code> and count again as <code>LEARN_READER</code>: 80 rows. Delete the row again before you press <code>v</code>.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li>Row access policies: https://docs.snowflake.com/en/user-guide/security-row-intro</li>
+<li>Mapping tables and memoizable functions: https://docs.snowflake.com/en/user-guide/security-row-using</li>
+<li><code>ALTER TABLE ... ADD ROW ACCESS POLICY</code>: https://docs.snowflake.com/en/sql-reference/sql/alter-table</li>
+<li><code>POLICY_REFERENCES</code>: https://docs.snowflake.com/en/sql-reference/functions/policy_references</li>
+<li>Snowflake Scripting in the Python connector: https://docs.snowflake.com/en/developer-guide/snowflake-scripting/running-examples</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

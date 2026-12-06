@@ -119,10 +119,10 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 36
+    assert len(with_quiz) == 41
     topics = load_topics_for_items(with_quiz)
-    assert len(topics) == 8
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8]
+    assert len(topics) == 9
+    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8]
 
 
 def _hint3_sql(item_id: str) -> str:
@@ -402,3 +402,69 @@ def test_order_events_generator_is_deterministic_and_matches_the_curriculum(tmp_
         assert all(s.startswith("2018-") for s in stamps), order_id
         assert 1 <= len(events[0]["items"]) <= 3, order_id
         assert all(not r["items"] for r in events[1:]), order_id
+
+
+def _rules(item_id: str) -> list[dict]:
+    return next(it for it in _exercises() if it["id"] == item_id)["snowflake_checks"]["rules"]
+
+
+def _counts(item_id: str) -> dict:
+    return {r.get("as_role"): r["expected"] for r in _rules(item_id) if r["type"] == "query_value"}
+
+
+def test_stage8_reader_counts_match_the_seed_data():
+    import csv
+
+    orders = list(csv.DictReader((ROOT / "data" / "raw_orders.csv").open()))
+    customers = list(csv.DictReader((ROOT / "data" / "raw_customers.csv").open()))
+    completed = sum(r["status"] == "completed" for r in orders)
+    assert _counts("row_access") == {"LEARN_READER": str(completed), None: str(len(orders))}
+    assert _counts("mask_email") == {"LEARN_READER": str(len(customers)), None: "0"}
+    assert _counts("tag_masking")["LEARN_READER"] == str(len(customers))
+    emails = [f"{c['first_name'].lower()}.{c['id']}@example.com" for c in customers]
+    assert len(set(emails)) == len(emails)
+
+
+STAGE8 = ("mask_email", "row_access", "tag_masking", "classify", "data_metrics")
+
+
+def test_stage8_hints_rerun_without_replacing_anything():
+    sqls = {item_id: _hint3_sql(item_id) for item_id in STAGE8}
+    for item_id, sql in sqls.items():
+        assert "OR REPLACE" not in sql, item_id
+    assert "MODIFY COLUMN EMAIL SET MASKING POLICY LEARN_SNOWFLAKE.WORK.EMAIL_MASK FORCE" in sqls["mask_email"]
+    assert "ALTER TAG LEARN_SNOWFLAKE.WORK.PII SET MASKING POLICY LEARN_SNOWFLAKE.WORK.PII_TAG_MASK FORCE" in sqls["tag_masking"]
+    assert "CALL SYSTEM$CLASSIFY('LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII', {'AUTO_TAG': TRUE})" in sqls["classify"]
+
+    row = sqls["row_access"]
+    assert "AS (ORDER_STATUS STRING) RETURNS BOOLEAN" in row and "STATUS = ORDER_STATUS" in row
+    block = row.index("EXECUTE IMMEDIATE $$")
+    guard = row.index("IF (ATTACHED = 0) THEN ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_GOV ADD ROW ACCESS POLICY")
+    assert block < row.index("POLICY_REFERENCES(") < guard
+    assert "WHEN NOT MATCHED THEN INSERT" in row
+
+    dmf = sqls["data_metrics"]
+    assert dmf.index("SET DATA_METRIC_SCHEDULE = 'TRIGGER_ON_CHANGES'") < dmf.index("EXECUTE IMMEDIATE $$")
+    for name, var in (("NULL_COUNT", "NULLS"), ("DUPLICATE_COUNT", "DUPES")):
+        assert f"IF ({var} = 0) THEN ALTER TABLE LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII " \
+               f"ADD DATA METRIC FUNCTION SNOWFLAKE.CORE.{name} ON (EMAIL)" in dmf, name
+
+
+def test_stage8_grants_learn_reader_only_select_on_the_governed_tables():
+    grants = {
+        " ".join(m.split())
+        for item_id in STAGE8
+        for m in re.findall(r"GRANT [^;]+ TO ROLE LEARN_READER", _hint3_sql(item_id))
+    }
+    assert grants == {
+        "GRANT USAGE ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE LEARN_READER",
+        "GRANT SELECT ON TABLE LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII TO ROLE LEARN_READER",
+        "GRANT SELECT ON TABLE LEARN_SNOWFLAKE.WORK.ORDERS_GOV TO ROLE LEARN_READER",
+    }
+
+
+def test_stage8_catch_up_runs_every_hint_solution():
+    text = (ROOT / "setup/catch_up/stage8.sql").read_text()
+    body = " ".join(" ".join(ln for ln in text.splitlines() if not ln.strip().startswith("--")).split()).upper()
+    for item_id in STAGE8:
+        assert _hint3_sql(item_id) in body, item_id
