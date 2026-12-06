@@ -1,6 +1,12 @@
+import json
+import os
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 from verifier.snowflake import RULE_HANDLERS
@@ -50,9 +56,22 @@ def test_exercise_files_match_their_originals():
         assert exercise == original, f"{item['exercise']} differs from {item['original']}"
 
 
+DBT_PROJECT = ROOT / "exercises" / "stage7" / "learn_dbt"
+DBT_OUTPUT = {"target", "logs", "dbt_packages"}
+DBT_OUTPUT_FILES = {".user.yml"}
+
+
+def _is_dbt_output(path: Path) -> bool:
+    """Files dbt writes into the course project when it runs, which have no original."""
+    if not path.is_relative_to(DBT_PROJECT):
+        return False
+    rel = path.relative_to(DBT_PROJECT)
+    return rel.parts[0] in DBT_OUTPUT or rel.name in DBT_OUTPUT_FILES
+
+
 def test_every_file_under_exercises_has_an_identical_original():
     for path in (ROOT / "exercises").rglob("*"):
-        if not path.is_file():
+        if not path.is_file() or _is_dbt_output(path):
             continue
         copy = ROOT / "originals" / path.relative_to(ROOT / "exercises")
         assert copy.exists(), f"{path} has no copy in originals/"
@@ -99,10 +118,10 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 28
+    assert len(with_quiz) == 34
     topics = load_topics_for_items(with_quiz)
-    assert len(topics) == 7
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6]
+    assert len(topics) == 8
+    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 6]
 
 
 def _hint3_sql(item_id: str) -> str:
@@ -144,6 +163,122 @@ def test_stage6_hints_leave_tasks_and_dynamic_tables_suspended():
         create = sql.index(f"CREATE OR REPLACE DYNAMIC TABLE LEARN_SNOWFLAKE.WORK.{table}")
         suspend = sql.index(f"ALTER DYNAMIC TABLE LEARN_SNOWFLAKE.WORK.{table} SUSPEND")
         assert create < suspend, item_id
+
+
+
+DBT_EXERCISES = ("staging_models", "permanent_mart", "dynamic_mart", "incremental_merge")
+
+
+def _item(item_id: str) -> dict:
+    return next(it for it in _exercises() if it["id"] == item_id)
+
+
+def _hint3_block(item_id: str) -> str:
+    """The first fenced code block in hint 3, exactly as written."""
+    hint3 = (ROOT / _item(item_id)["hints"]).read_text().split("## Hint 3", 1)[1]
+    return hint3.split("```", 2)[1].split("\n", 1)[1]
+
+
+def test_dbt_exercises_each_point_at_one_file_in_the_course_project():
+    for item_id in DBT_EXERCISES:
+        item = _item(item_id)
+        assert (ROOT / item["exercise"]).is_relative_to(DBT_PROJECT), item_id
+        assert item["original"] == item["exercise"].replace("exercises/", "originals/", 1), item_id
+        assert item["snowflake_checks"]["rules"][0]["type"] == "dbt_command", item_id
+
+
+def test_dbt_profile_has_three_targets_and_no_secrets():
+    profile = yaml.safe_load((DBT_PROJECT / "profiles.yml").read_text())["learn_snowflake"]
+    assert profile["target"] == "dev"
+    outputs = profile["outputs"]
+    assert {name: o["schema"] for name, o in outputs.items()} == {"dev": "DBT_DEV", "ci": "DBT_CI", "prod": "DBT_PROD"}
+    for name, o in outputs.items():
+        assert o["type"] == "snowflake", name
+        assert (o["database"], o["role"], o["warehouse"], o["user"]) == (
+            "LEARN_SNOWFLAKE", "LEARN_TRANSFORMER", "LEARN_WH", "LEARN_DBT"), name
+        assert o["authenticator"] == "snowflake_jwt", name
+        assert o["account"] == "{{ env_var('SNOWFLAKE_ACCOUNT') }}", name
+        assert "env_var('LEARN_DBT_KEY'" in o["private_key_path"], name
+        assert o["private_key_path"].rstrip("') }").endswith("/.snowflake/keys/learn_dbt.p8"), name
+        assert o["threads"] == 4, name
+        assert not {"password", "private_key", "private_key_passphrase", "token"} & set(o), name
+
+
+def _parse_dbt_project(tmp_path: Path, solved: tuple[str, ...]) -> dict:
+    """Copy the course dbt project, put hint 3 into the files of `solved`, run `dbt parse`, return the manifest."""
+    dbt = shutil.which("dbt", path=str(Path(sys.executable).parent))
+    if dbt is None:
+        pytest.skip("dbt is not installed in this environment")
+    project = tmp_path / "learn_dbt"
+    shutil.copytree(DBT_PROJECT, project, ignore=shutil.ignore_patterns(*DBT_OUTPUT, *DBT_OUTPUT_FILES))
+    for item_id in solved:
+        rel = Path(_item(item_id)["exercise"]).relative_to("exercises/stage7/learn_dbt")
+        (project / rel).write_text(_hint3_block(item_id))
+    env = {**os.environ, "SNOWFLAKE_ACCOUNT": "dummy", "DBT_SEND_ANONYMOUS_USAGE_STATS": "false"}
+    done = subprocess.run(
+        [dbt, "parse", "--project-dir", str(project), "--profiles-dir", str(project)],
+        env=env, capture_output=True, text=True, timeout=300,
+    )
+    assert done.returncode == 0, (done.stdout + done.stderr)[-3000:]
+    return json.loads((project / "target" / "manifest.json").read_text())
+
+
+def _model_config(manifest: dict, name: str) -> dict:
+    return manifest["nodes"][f"model.learn_snowflake.{name}"]["config"]
+
+
+def test_dbt_hint_solutions_parse_with_the_snowflake_configs(tmp_path):
+    manifest = _parse_dbt_project(tmp_path, DBT_EXERCISES)
+    sources = {s["name"]: s for s in manifest["sources"].values() if s["source_name"] == "raw"}
+    assert sorted(sources) == ["raw_customers", "raw_orders", "raw_payments"]
+    assert {(s["database"], s["schema"]) for s in sources.values()} == {("LEARN_SNOWFLAKE", "RAW")}
+
+    for name in ("stg_customers", "stg_orders", "stg_payments"):
+        assert _model_config(manifest, name)["materialized"] == "view", name
+
+    mart = _model_config(manifest, "customer_orders")
+    assert (mart["materialized"], mart["transient"], mart["snowflake_warehouse"]) == ("table", False, "LEARN_WH_LOAD")
+
+    dt = _model_config(manifest, "customer_order_counts_dt")
+    assert dt["materialized"] == "dynamic_table"
+    assert (dt["target_lag"], dt["snowflake_warehouse"]) == ("1 hour", "LEARN_WH")
+    hooks = " ".join(h["sql"] for h in dt["post-hook"]).lower()
+    assert "alter dynamic table {{ this }} suspend" in " ".join(hooks.split())
+
+    orders = _model_config(manifest, "orders")
+    assert (orders["materialized"], orders["incremental_strategy"], orders["unique_key"]) == ("incremental", "merge", "order_id")
+    assert "is_incremental()" in manifest["nodes"]["model.learn_snowflake.orders"]["raw_code"]
+
+
+def test_dbt_mart_scaffolds_parse_and_build_nothing_the_checks_accept(tmp_path):
+    manifest = _parse_dbt_project(tmp_path, ("staging_models",))
+    for name in ("customer_orders", "customer_order_counts_dt", "orders"):
+        config = _model_config(manifest, name)
+        assert config["materialized"] == "view", name
+        assert "TODO" in manifest["nodes"][f"model.learn_snowflake.{name}"]["raw_code"], name
+
+
+def test_stage7_sql_hints_create_the_dbt_user_and_clone_for_ci():
+    sql = _hint3_sql("dbt_user")
+    assert sql.index("CREATE ROLE IF NOT EXISTS LEARN_TRANSFORMER") < sql.index("GRANT ROLE LEARN_TRANSFORMER TO ROLE LEARN_ROLE")
+    for grant in ("GRANT USAGE ON DATABASE LEARN_SNOWFLAKE TO ROLE LEARN_TRANSFORMER",
+                  "GRANT CREATE SCHEMA ON DATABASE LEARN_SNOWFLAKE TO ROLE LEARN_TRANSFORMER",
+                  "GRANT USAGE ON SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_TRANSFORMER",
+                  "GRANT SELECT ON ALL TABLES IN SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_TRANSFORMER",
+                  "GRANT SELECT ON FUTURE TABLES IN SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_TRANSFORMER",
+                  "GRANT USAGE ON WAREHOUSE LEARN_WH TO ROLE LEARN_TRANSFORMER",
+                  "GRANT USAGE ON WAREHOUSE LEARN_WH_LOAD TO ROLE LEARN_TRANSFORMER",
+                  "GRANT ROLE LEARN_TRANSFORMER TO USER LEARN_DBT"):
+        assert grant in sql, grant
+    create = sql.index("CREATE USER IF NOT EXISTS LEARN_DBT TYPE = SERVICE DEFAULT_ROLE = LEARN_TRANSFORMER DEFAULT_WAREHOUSE = LEARN_WH")
+    alter = sql.index("ALTER USER LEARN_DBT SET")
+    assert create < alter < sql.index("RSA_PUBLIC_KEY =")
+    assert "OR REPLACE" not in sql
+
+    sql = _hint3_sql("ci_clone")
+    clone = sql.index("CREATE OR REPLACE SCHEMA LEARN_SNOWFLAKE.DBT_CI CLONE LEARN_SNOWFLAKE.DBT_DEV")
+    owner = sql.index("GRANT OWNERSHIP ON SCHEMA LEARN_SNOWFLAKE.DBT_CI TO ROLE LEARN_TRANSFORMER COPY CURRENT GRANTS")
+    assert clone < owner
 
 
 def test_raw_data_files_are_copies_of_the_dbt_seeds():

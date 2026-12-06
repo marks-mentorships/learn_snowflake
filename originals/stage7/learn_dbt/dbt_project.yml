@@ -1,0 +1,17 @@
+# The course dbt project. snowflake-learn runs it from the course folder with
+#   dbt <command> --project-dir exercises/stage7/learn_dbt --profiles-dir exercises/stage7/learn_dbt
+# No packages: the project never needs `dbt deps`.
+name: learn_snowflake
+version: "1.0.0"
+config-version: 2
+profile: learn_snowflake
+
+model-paths: ["models"]
+clean-targets: ["target", "logs"]
+
+models:
+  learn_snowflake:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

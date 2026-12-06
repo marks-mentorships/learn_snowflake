@@ -826,3 +826,241 @@ stages:
               in: SCHEMA LEARN_SNOWFLAKE.WORK
               column: scheduling_state
               expected: SUSPENDED
+
+  - id: stage_7_dbt
+    title: "Stage 7 — dbt on Snowflake"
+    items:
+      - id: dbt_snowflake_setup
+        title: "dbt on Snowflake: setup"
+        type: lesson
+        file: lessons/stage7/dbt_snowflake_setup.html
+
+      - id: dbt_user
+        title: "Create the dbt role and service user"
+        type: exercise
+        lesson:   lessons/stage7/dbt_snowflake_setup.html
+        exercise: exercises/stage7/dbt_user.sql
+        original: originals/stage7/dbt_user.sql
+        hints:    hints/stage7/dbt_user.md
+        quiz:     quiz/stage7.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: ROLES
+              name: LEARN_TRANSFORMER
+            - type: grant_exists
+              role: LEARN_ROLE
+              privilege: USAGE
+              "on": ROLE
+              name: LEARN_TRANSFORMER
+            - type: grant_exists
+              role: LEARN_TRANSFORMER
+              privilege: USAGE
+              "on": DATABASE
+              name: LEARN_SNOWFLAKE
+            - type: grant_exists
+              role: LEARN_TRANSFORMER
+              privilege: CREATE SCHEMA
+              "on": DATABASE
+              name: LEARN_SNOWFLAKE
+            - type: grant_exists
+              role: LEARN_TRANSFORMER
+              privilege: USAGE
+              "on": SCHEMA
+              name: LEARN_SNOWFLAKE.RAW
+            - type: grant_exists
+              future: true
+              role: LEARN_TRANSFORMER
+              privilege: SELECT
+              "on": TABLE
+              schema: LEARN_SNOWFLAKE.RAW
+            - type: grant_exists
+              role: LEARN_TRANSFORMER
+              privilege: USAGE
+              "on": WAREHOUSE
+              name: LEARN_WH
+            - type: grant_exists
+              role: LEARN_TRANSFORMER
+              privilege: USAGE
+              "on": WAREHOUSE
+              name: LEARN_WH_LOAD
+            - type: describe_property
+              describe: USER LEARN_DBT
+              property: TYPE
+              expected: SERVICE
+            - type: describe_property
+              describe: USER LEARN_DBT
+              property: DEFAULT_ROLE
+              expected: LEARN_TRANSFORMER
+            - type: describe_property
+              describe: USER LEARN_DBT
+              property: RSA_PUBLIC_KEY_FP
+              startswith: "SHA256:"
+            - type: query_value
+              name: LEARN_DBT holds LEARN_TRANSFORMER
+              sql: >-
+                SHOW GRANTS TO USER LEARN_DBT;
+                SELECT COUNT(*) FROM TABLE(RESULT_SCAN(LAST_QUERY_ID())) WHERE "role" = 'LEARN_TRANSFORMER'
+              expected: "1"
+
+      - id: staging_models
+        title: "Declare the sources and build staging"
+        type: exercise
+        lesson:   lessons/stage7/dbt_snowflake_setup.html
+        exercise: exercises/stage7/learn_dbt/models/staging/_sources.yml
+        original: originals/stage7/learn_dbt/models/staging/_sources.yml
+        hints:    hints/stage7/staging_models.md
+        quiz:     quiz/stage7.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: dbt_command
+              args: [build, --select, staging]
+            - type: object_exists
+              show: VIEWS
+              name: STG_ORDERS
+              in: SCHEMA LEARN_SNOWFLAKE.DBT_DEV
+            - type: query_value
+              name: DBT_DEV.STG_ORDERS has 99 rows
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.DBT_DEV.STG_ORDERS
+              expected: "99"
+
+      - id: dbt_materializations
+        title: "Snowflake materializations in dbt"
+        type: lesson
+        file: lessons/stage7/dbt_materializations.html
+
+      - id: permanent_mart
+        title: "A permanent table on its own warehouse"
+        type: exercise
+        lesson:   lessons/stage7/dbt_materializations.html
+        exercise: exercises/stage7/learn_dbt/models/marts/customer_orders.sql
+        original: originals/stage7/learn_dbt/models/marts/customer_orders.sql
+        hints:    hints/stage7/permanent_mart.md
+        quiz:     quiz/stage7.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: dbt_command
+              args: [build, --select, customer_orders]
+            - type: object_property
+              show: TABLES
+              name: CUSTOMER_ORDERS
+              in: SCHEMA LEARN_SNOWFLAKE.DBT_DEV
+              column: kind
+              expected: TABLE
+            - type: query_value
+              name: CUSTOMER_ORDERS has 100 rows, one per customer
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.DBT_DEV.CUSTOMER_ORDERS
+              expected: "100"
+            - type: query_value
+              name: the latest CREATE of CUSTOMER_ORDERS ran on LEARN_WH_LOAD
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                SELECT IFF(MAX_BY(WAREHOUSE_NAME, START_TIME) = 'LEARN_WH_LOAD', 'yes', 'no')
+                FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER(
+                  USER_NAME => 'LEARN_DBT', RESULT_LIMIT => 1000))
+                WHERE QUERY_TEXT ILIKE '%create or replace%table %dbt_dev.customer_orders%'
+                AND UPPER(EXECUTION_STATUS) = 'SUCCESS'
+              expected: "yes"
+
+      - id: dynamic_mart
+        title: "A dynamic table built by dbt"
+        type: exercise
+        lesson:   lessons/stage7/dbt_materializations.html
+        exercise: exercises/stage7/learn_dbt/models/marts/customer_order_counts_dt.sql
+        original: originals/stage7/learn_dbt/models/marts/customer_order_counts_dt.sql
+        hints:    hints/stage7/dynamic_mart.md
+        quiz:     quiz/stage7.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: dbt_command
+              args: [build, --select, customer_order_counts_dt]
+            - type: object_exists
+              show: DYNAMIC TABLES
+              name: CUSTOMER_ORDER_COUNTS_DT
+              in: SCHEMA LEARN_SNOWFLAKE.DBT_DEV
+            - type: query_value
+              name: CUSTOMER_ORDER_COUNTS_DT has 62 rows, one per customer with orders
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.DBT_DEV.CUSTOMER_ORDER_COUNTS_DT
+              expected: "62"
+            - type: object_property
+              show: DYNAMIC TABLES
+              name: CUSTOMER_ORDER_COUNTS_DT
+              in: SCHEMA LEARN_SNOWFLAKE.DBT_DEV
+              column: scheduling_state
+              expected: SUSPENDED
+
+      - id: incremental_merge
+        title: "An incremental model with merge"
+        type: exercise
+        lesson:   lessons/stage7/dbt_materializations.html
+        exercise: exercises/stage7/learn_dbt/models/marts/orders.sql
+        original: originals/stage7/learn_dbt/models/marts/orders.sql
+        hints:    hints/stage7/incremental_merge.md
+        quiz:     quiz/stage7.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: dbt_command
+              args: [build, --select, orders]
+            - type: dbt_command
+              args: [build, --select, orders]
+            - type: query_value
+              name: DBT_DEV.ORDERS has 99 rows, no duplicates after the merge
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.DBT_DEV.ORDERS
+              expected: "99"
+            - type: query_value
+              name: LEARN_DBT ran a MERGE into DBT_DEV.ORDERS
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                SELECT IFF(COUNT(*) > 0, 'yes', 'no')
+                FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER(
+                  USER_NAME => 'LEARN_DBT', RESULT_LIMIT => 1000))
+                WHERE QUERY_TEXT ILIKE '%merge into %dbt_dev.orders as%'
+                AND UPPER(EXECUTION_STATUS) = 'SUCCESS'
+              expected: "yes"
+
+      - id: dbt_ci_clone
+        title: "CI on a zero-copy clone"
+        type: lesson
+        file: lessons/stage7/dbt_ci_clone.html
+
+      - id: ci_clone
+        title: "Run dbt against a cloned CI schema"
+        type: exercise
+        lesson:   lessons/stage7/dbt_ci_clone.html
+        exercise: exercises/stage7/ci_clone.sql
+        original: originals/stage7/ci_clone.sql
+        hints:    hints/stage7/ci_clone.md
+        quiz:     quiz/stage7.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_property
+              show: SCHEMAS
+              name: DBT_CI
+              in: DATABASE LEARN_SNOWFLAKE
+              column: owner
+              expected: LEARN_TRANSFORMER
+            - type: dbt_command
+              args: [build, --select, orders]
+              target: ci
+            - type: query_value
+              name: DBT_CI.ORDERS has 99 rows
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.DBT_CI.ORDERS
+              expected: "99"
+            - type: query_value
+              name: LEARN_DBT ran a MERGE into DBT_CI.ORDERS
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                SELECT IFF(COUNT(*) > 0, 'yes', 'no')
+                FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER(
+                  USER_NAME => 'LEARN_DBT', RESULT_LIMIT => 1000))
+                WHERE QUERY_TEXT ILIKE '%merge into %dbt_ci.orders as%'
+                AND UPPER(EXECUTION_STATUS) = 'SUCCESS'
+              expected: "yes"

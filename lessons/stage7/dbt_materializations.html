@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Snowflake materializations in dbt</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Snowflake materializations in dbt</h1>
+<p>A dbt model is a <code>SELECT</code>. The <strong>materialization</strong> decides what dbt builds from it: a view, a table, a dynamic table, or a table that dbt updates in place. On Snowflake each choice comes with settings that map straight onto the Snowflake features from earlier stages: transient tables and Time Travel from Stage 5, warehouses from Stage 1, dynamic tables from Stage 6.</p>
+<h2>Tables are transient by default</h2>
+<p>On Snowflake, dbt-snowflake creates every table model as a <strong>transient</strong> table unless you say otherwise:</p>
+<pre><code class="language-sql">create or replace transient table LEARN_SNOWFLAKE.DBT_DEV.customer_orders as (...)
+</code></pre>
+<p>Stage 5 covered the trade-off. A transient table has no Fail-safe and at most one day of Time Travel, so it costs less storage. That suits most dbt models: dbt can rebuild them from the source at any time, so seven days of Fail-safe on each rebuild is storage you pay for and never use.</p>
+<p>Some tables are worth protecting: a table people query directly, or one that is expensive to rebuild. Set <code>transient=false</code> to make a permanent table:</p>
+<pre><code class="language-sql">{{ config(materialized='table', transient=false) }}
+</code></pre>
+<p>dbt then runs <code>create or replace table ...</code>, and the table gets the full retention and Fail-safe of a permanent table. <code>SHOW TABLES</code> shows <code>kind</code> as <code>TABLE</code> instead of <code>TRANSIENT</code>. You can set it for a whole folder in <code>dbt_project.yml</code> with <code>+transient: false</code>.</p>
+<h2>A warehouse per model</h2>
+<p>The profile names one warehouse, <code>LEARN_WH</code>. A model can ask for another:</p>
+<pre><code class="language-sql">{{ config(materialized='table', transient=false, snowflake_warehouse='LEARN_WH_LOAD') }}
+</code></pre>
+<p>Before it builds the model, dbt runs <code>use warehouse LEARN_WH_LOAD</code>. After it, dbt switches back. Query history records the warehouse each statement ran on, so the <code>CREATE</code> for this model shows <code>LEARN_WH_LOAD</code>. The checker reads exactly that from <code>QUERY_HISTORY_BY_USER(USER_NAME =&gt; 'LEARN_DBT')</code>.</p>
+<p>Use it for the few heavy models that need a bigger warehouse, and keep the small default for everything else. Stage 1&rsquo;s rule still holds: a bigger warehouse costs more per second, so it pays off only when it finishes in proportionally less time. The role needs <code>USAGE</code> on every warehouse a model names.</p>
+<p>The exercise builds <code>customer_orders</code>, one row per customer:</p>
+<pre><code class="language-sql">select
+    c.customer_id,
+    c.first_name,
+    c.last_name,
+    min(o.order_date)  as first_order_date,
+    max(o.order_date)  as most_recent_order_date,
+    count(o.order_id)  as number_of_orders
+from {{ ref('stg_customers') }} c
+left join {{ ref('stg_orders') }} o
+    on o.customer_id = c.customer_id
+group by c.customer_id, c.first_name, c.last_name
+</code></pre>
+<p>All 100 customers, including the 38 with no orders.</p>
+<h2>Dynamic tables</h2>
+<p><code>materialized='dynamic_table'</code> makes dbt write the Stage 6 <code>CREATE DYNAMIC TABLE</code> around your <code>SELECT</code>:</p>
+<pre><code class="language-sql">{{ config(
+    materialized='dynamic_table',
+    target_lag='1 hour',
+    snowflake_warehouse='LEARN_WH',
+    post_hook='alter dynamic table {{ this }} suspend'
+) }}
+
+select
+    customer_id,
+    count(*) as order_count
+from {{ ref('stg_orders') }}
+group by customer_id
+</code></pre>
+<ul>
+<li><code>target_lag</code> becomes <code>TARGET_LAG</code>, the freshness goal.</li>
+<li><code>snowflake_warehouse</code> becomes the dynamic table&rsquo;s <code>WAREHOUSE</code>, which runs every refresh. For this materialization it is required.</li>
+<li><code>refresh_mode</code> (<code>AUTO</code>, <code>FULL</code>, <code>INCREMENTAL</code>) and <code>initialize</code> (<code>ON_CREATE</code>, <code>ON_SCHEDULE</code>) map to the Snowflake options of the same names. The defaults are fine here.</li>
+</ul>
+<p>The result is the Stage 6 table again, 62 rows, now built from <code>stg_orders</code> and named <code>CUSTOMER_ORDER_COUNTS_DT</code> in <code>DBT_DEV</code>.</p>
+<p>On later runs dbt compares the config with the live table. If nothing changed, it leaves the table alone. If <code>target_lag</code> or the warehouse changed, it runs <code>ALTER DYNAMIC TABLE</code>. If the query changed, it replaces the table.</p>
+<h3>Keeping it suspended</h3>
+<p>Every Stage 6 dynamic table ended with <code>ALTER DYNAMIC TABLE ... SUSPEND</code>, so it never wakes the warehouse on its own. dbt has no setting for &ldquo;build it suspended&rdquo;, so the model does it with a <strong>post-hook</strong>, SQL that dbt runs right after it builds the model. <code>{{ this }}</code> is the model&rsquo;s own table.</p>
+<p>This does not get in the way of the next run. dbt decides what to do from the table&rsquo;s config (lag, warehouse, refresh mode), not from whether it is running. An unchanged table is left as it is, and the hook suspends it again. A changed query replaces the table, which starts it running, and the hook suspends the new one. A suspended dynamic table still answers queries with the rows from its last refresh.</p>
+<p>dbt-snowflake also offers <code>scheduler='DISABLE'</code> with no <code>target_lag</code>: Snowflake never refreshes the table on a schedule, and dbt refreshes it on each run. That fits a dynamic table that dbt alone keeps fresh. The course uses <code>target_lag</code> with a suspend so the model matches Stage 6.</p>
+<h2>Incremental models and merge</h2>
+<p>A table model is rebuilt from scratch on every run. For a large table that only gains a few rows a day, that is wasted work. An <strong>incremental</strong> model builds the table once, then on each later run selects only the new rows and merges them in:</p>
+<pre><code class="language-sql">{{ config(
+    materialized='incremental',
+    incremental_strategy='merge',
+    unique_key='order_id'
+) }}
+
+select order_id, customer_id, order_date, status
+from {{ ref('stg_orders') }}
+
+{% if is_incremental() %}
+where order_date &gt;= (select max(order_date) from {{ this }})
+{% endif %}
+</code></pre>
+<ul>
+<li><strong>First run.</strong> The table does not exist, so <code>is_incremental()</code> is false and dbt creates the table from the whole <code>SELECT</code>.</li>
+<li><strong>Later runs.</strong> <code>is_incremental()</code> is true, so the <code>where</code> keeps only orders on or after the latest date already loaded. dbt saves those rows as a temporary view, then runs:</li>
+</ul>
+<pre><code class="language-sql">merge into LEARN_SNOWFLAKE.DBT_DEV.orders as DBT_INTERNAL_DEST
+using LEARN_SNOWFLAKE.DBT_DEV.orders__dbt_tmp as DBT_INTERNAL_SOURCE
+on (DBT_INTERNAL_SOURCE.order_id = DBT_INTERNAL_DEST.order_id)
+when matched then update set ...
+when not matched then insert ...
+</code></pre>
+<p><code>merge</code> is the default strategy on Snowflake. <code>unique_key</code> is what makes it safe to select overlapping rows: a row whose key is already in the table updates it, any other row is inserted. Without a <code>unique_key</code> there is nothing to match on, and dbt-snowflake runs a plain <code>insert into</code> instead of a <code>merge</code>, so the latest day would be added again on each run. The key must be unique in the new rows, or Snowflake stops with a nondeterministic merge error.</p>
+<p><code>dbt build --full-refresh</code> ignores the table and rebuilds it from the whole <code>SELECT</code>, which is how you recover after changing the model&rsquo;s logic.</p>
+<p>The exercise&rsquo;s check runs <code>dbt build --select orders</code> twice: the first run may create the table, the second must merge. <code>ORDERS</code> still has 99 rows, and query history has a <code>merge into ... dbt_dev.orders</code> by <code>LEARN_DBT</code>.</p>
+<h2>Which materialization</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>View</th>
+<th>Table</th>
+<th>Dynamic table</th>
+<th>Incremental</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Built by</td>
+<td>dbt, instantly</td>
+<td>dbt, from scratch each run</td>
+<td>dbt once, then Snowflake on a lag</td>
+<td>dbt, new rows each run</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>none</td>
+<td>full</td>
+<td>full</td>
+<td>full</td>
+</tr>
+<tr>
+<td>Fresh</td>
+<td>always</td>
+<td>as of the last run</td>
+<td>within the target lag</td>
+<td>as of the last run</td>
+</tr>
+<tr>
+<td>Good for</td>
+<td>staging, light logic</td>
+<td>marts people query</td>
+<td>marts that must stay fresh without a scheduler</td>
+<td>large tables that grow</td>
+</tr>
+</tbody>
+</table>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Expecting Time Travel on a dbt table.</strong> Transient tables keep at most one day. Use <code>transient=false</code> where it matters.</li>
+<li><strong>A <code>snowflake_warehouse</code> the role cannot use.</strong> dbt fails at <code>use warehouse</code>. Grant <code>USAGE</code> first.</li>
+<li><strong>A dynamic table left running.</strong> Each refresh can resume the warehouse. Suspend it, here with a post-hook.</li>
+<li><strong>An incremental model without <code>unique_key</code>.</strong> dbt inserts instead of merging, and overlapping rows are added again.</li>
+<li><strong>Changing an incremental model&rsquo;s logic.</strong> Old rows keep the old logic until you run with <code>--full-refresh</code>.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage7/learn_dbt/models/marts/customer_orders.sql</code>. Make it a permanent table on <code>LEARN_WH_LOAD</code>. Press <code>v</code>.</li>
+<li>Run <code>SHOW TABLES IN SCHEMA LEARN_SNOWFLAKE.DBT_DEV;</code> and read <code>kind</code> and <code>retention_time</code>.</li>
+<li>Open <code>customer_order_counts_dt.sql</code>. Make it a dynamic table with the suspend hook. Press <code>v</code>, then run <code>SHOW DYNAMIC TABLES IN SCHEMA LEARN_SNOWFLAKE.DBT_DEV;</code>.</li>
+<li>Open <code>orders.sql</code>. Make it incremental with <code>merge</code> and <code>unique_key</code>. Press <code>v</code>.</li>
+<li>In Snowsight, open Monitoring, then Query History, filter on user <code>LEARN_DBT</code> and find the <code>MERGE</code>.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li>Snowflake configurations in dbt (transient, <code>snowflake_warehouse</code>, dynamic tables, merge): https://docs.getdbt.com/reference/resource-configs/snowflake-configs</li>
+<li>Incremental models: https://docs.getdbt.com/docs/build/incremental-models</li>
+<li>Hooks: https://docs.getdbt.com/reference/resource-configs/pre-hook-post-hook</li>
+<li><code>QUERY_HISTORY_BY_USER</code>: https://docs.snowflake.com/en/sql-reference/functions/query_history</li>
+<li>Suspending dynamic tables: https://docs.snowflake.com/en/user-guide/dynamic-tables/manage</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

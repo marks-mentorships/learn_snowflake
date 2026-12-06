@@ -4,3 +4,7 @@ progress.txt
 drawings/node_modules/
 *.egg-info/
 *.p8
+exercises/stage7/learn_dbt/target/
+exercises/stage7/learn_dbt/logs/
+exercises/stage7/learn_dbt/dbt_packages/
+exercises/stage7/learn_dbt/.user.yml

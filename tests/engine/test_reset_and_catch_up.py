@@ -230,7 +230,7 @@ def test_catch_up_workspace_upload_has_live_version_and_commit():
 
 
 def test_catch_up_sql_is_idempotent():
-    for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6"):
+    for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6", "stage7"):
         text = (ROOT / f"setup/catch_up/{name}.sql").read_text().upper()
         without_views = re.sub(r"CREATE\s+OR\s+REPLACE\s+VIEW\b", "", text)
         assert not re.search(r"OR\s+REPLACE", without_views), name
@@ -319,6 +319,56 @@ def test_stage6_builds_the_pipeline_objects_suspended_without_running_them():
     assert "OR REPLACE" not in text
     header = (ROOT / "setup/catch_up/stage6.sql").read_text().splitlines()[0]
     assert header.startswith("--") and "stage5.sql" in header
+
+
+
+def test_stage7_creates_the_dbt_role_and_user_without_a_key_or_dbt_objects():
+    stage7 = _statements("stage7")
+    assert stage7[0] == "USE ROLE ACCOUNTADMIN"
+    role = stage7.index("CREATE ROLE IF NOT EXISTS LEARN_TRANSFORMER")
+    assert role < stage7.index("GRANT ROLE LEARN_TRANSFORMER TO ROLE LEARN_ROLE")
+    for grant in ("GRANT USAGE ON DATABASE LEARN_SNOWFLAKE TO ROLE LEARN_TRANSFORMER",
+                  "GRANT CREATE SCHEMA ON DATABASE LEARN_SNOWFLAKE TO ROLE LEARN_TRANSFORMER",
+                  "GRANT USAGE ON SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_TRANSFORMER",
+                  "GRANT SELECT ON ALL TABLES IN SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_TRANSFORMER",
+                  "GRANT SELECT ON FUTURE TABLES IN SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_TRANSFORMER",
+                  "GRANT USAGE ON WAREHOUSE LEARN_WH TO ROLE LEARN_TRANSFORMER",
+                  "GRANT USAGE ON WAREHOUSE LEARN_WH_LOAD TO ROLE LEARN_TRANSFORMER"):
+        assert role < stage7.index(grant), grant
+    user = next(i for i, s in enumerate(stage7) if s.startswith("CREATE USER IF NOT EXISTS LEARN_DBT"))
+    assert "TYPE = SERVICE" in stage7[user] and "DEFAULT_ROLE = LEARN_TRANSFORMER" in stage7[user]
+    assert user < stage7.index("GRANT ROLE LEARN_TRANSFORMER TO USER LEARN_DBT")
+    text = (ROOT / "setup/catch_up/stage7.sql").read_text().upper()
+    body = "\n".join(stage7).upper()
+    assert "RSA_PUBLIC_KEY" not in body
+    assert "OR REPLACE" not in text
+    for built in ("DBT_DEV", "DBT_CI", "DBT_PROD", "CLONE"):
+        assert built not in body, built
+    header = (ROOT / "setup/catch_up/stage7.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage6.sql" in header
+
+
+def test_reset_exercise_restores_a_nested_dbt_file_and_leaves_dbt_output(monkeypatch, tmp_path):
+    from cli import curriculum
+
+    rel = "stage7/learn_dbt/models/marts/orders.sql"
+    (tmp_path / "originals" / rel).parent.mkdir(parents=True)
+    (tmp_path / "originals" / rel).write_text("-- TODO\n")
+    exercise = tmp_path / "exercises" / rel
+    exercise.parent.mkdir(parents=True)
+    exercise.write_text("select 2 as edited\n")
+    target = tmp_path / "exercises" / "stage7" / "learn_dbt" / "target" / "manifest.json"
+    target.parent.mkdir(parents=True)
+    target.write_text("{}")
+    monkeypatch.setattr(curriculum, "ROOT", tmp_path)
+    item = curriculum.CurriculumItem(
+        id="incremental_merge", type="exercise", stage_id="stage_7_dbt", stage_title="Stage 7",
+        exercise=f"exercises/{rel}", original=f"originals/{rel}",
+    )
+    ok, _ = curriculum.reset_exercise(item)
+    assert ok
+    assert exercise.read_text() == "-- TODO\n"
+    assert target.read_text() == "{}"
 
 
 def test_catch_up_error_names_connection(monkeypatch):

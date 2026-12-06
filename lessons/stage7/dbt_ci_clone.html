@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>CI on a zero-copy clone</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>CI on a zero-copy clone</h1>
+<p>Before a change to a dbt model reaches <code>DBT_PROD</code>, you want to see it build and pass its tests on real data. That is continuous integration (CI): every pull request builds the changed models somewhere safe. Building the whole project from scratch for each pull request is slow and costs warehouse time. Snowflake&rsquo;s zero-copy clone, from Stage 5, gives a faster start: a full copy of the existing models in seconds, with no data copied.</p>
+<h2>The pattern</h2>
+<ol>
+<li>Clone the schema the models already live in into a CI schema.</li>
+<li>Build only the models the pull request changed, plus everything downstream of them, into the clone.</li>
+<li>Run their tests there. Throw the clone away afterwards, or replace it on the next run.</li>
+</ol>
+<p>Unchanged models are already in the clone, so dbt does not rebuild them, and the changed ones read their inputs from the clone as if they were in production.</p>
+<h2>Cloning DBT_DEV</h2>
+<pre><code class="language-sql">CREATE OR REPLACE SCHEMA LEARN_SNOWFLAKE.DBT_CI
+  CLONE LEARN_SNOWFLAKE.DBT_DEV;
+</code></pre>
+<p>A schema clone copies the schema&rsquo;s tables, views and dynamic tables together. The tables share storage with <code>DBT_DEV</code> until one side changes, so the clone is nearly free. <code>CREATE OR REPLACE</code> is the right choice here, unlike in the catch-up files: <code>DBT_CI</code> is a throwaway copy, and each CI run should start from a fresh one.</p>
+<p>Things to know about what the clone holds:</p>
+<ul>
+<li><strong>Dynamic tables start suspended.</strong> Snowflake suspends every cloned dynamic table, so the copy of <code>CUSTOMER_ORDER_COUNTS_DT</code> costs no refreshes. <code>ALTER DYNAMIC TABLE ... RESUME</code> would start it.</li>
+<li><strong>Fully qualified names still point at the source.</strong> dbt writes every reference in full, for example <code>LEARN_SNOWFLAKE.DBT_DEV.stg_orders</code>. Inside the clone, the copy of a view or dynamic table that names <code>DBT_DEV</code> still reads from <code>DBT_DEV</code>. Models that dbt rebuilds in <code>DBT_CI</code> are compiled for the <code>ci</code> target, so they read from <code>DBT_CI</code>.</li>
+<li><strong>Transient tables stay transient.</strong> A clone keeps the table kind.</li>
+</ul>
+<h2>Who owns the clone</h2>
+<p>The role that runs <code>CREATE ... CLONE</code> owns the new schema. Here that is <code>ACCOUNTADMIN</code>. The objects inside are different: a schema clone keeps the privileges that were granted on each child object, ownership included. So <code>DBT_CI.ORDERS</code> and the views are still owned by <code>LEARN_TRANSFORMER</code>, and <code>SHOW OBJECTS IN SCHEMA LEARN_SNOWFLAKE.DBT_CI</code> shows it in the <code>owner</code> column. (Pipes are the exception: the cloning role owns cloned pipes. The course has none.)</p>
+<p>dbt, signed in as <code>LEARN_DBT</code> with <code>LEARN_TRANSFORMER</code>, needs more than the tables. To merge into <code>ORDERS</code> it first creates a temporary view, <code>orders__dbt_tmp</code>, in the same schema, and that needs the schema. So the schema changes hands:</p>
+<pre><code class="language-sql">GRANT OWNERSHIP ON SCHEMA LEARN_SNOWFLAKE.DBT_CI
+  TO ROLE LEARN_TRANSFORMER COPY CURRENT GRANTS;
+</code></pre>
+<p><code>COPY CURRENT GRANTS</code> keeps the grants already on the schema. A <code>GRANT OWNERSHIP</code> with neither <code>COPY</code> nor <code>REVOKE CURRENT GRANTS</code> fails when the object has grants on it. <code>ACCOUNTADMIN</code> can run it because it holds <code>MANAGE GRANTS</code>.</p>
+<p>The clone does not copy grants on the schema itself, only on the objects in it. In a real setup you would also grant <code>USAGE</code> on the CI schema to whoever reviews the results.</p>
+<h2>Building into the clone</h2>
+<p>The <code>ci</code> target in <code>profiles.yml</code> is the <code>dev</code> target with <code>schema: DBT_CI</code>:</p>
+<pre><code class="language-bash">dbt build --select orders --target ci --project-dir exercises/stage7/learn_dbt --profiles-dir exercises/stage7/learn_dbt
+</code></pre>
+<p><code>ORDERS</code> already exists in <code>DBT_CI</code>, cloned from <code>DBT_DEV</code>, so the incremental model takes its merge path: it selects orders from the latest date on and merges them in. The table keeps its 99 rows, and query history shows <code>merge into ... dbt_ci.orders</code> by <code>LEARN_DBT</code>. Without the clone, the first CI build would create every table from scratch.</p>
+<h2>Building only what changed: state and defer</h2>
+<p>The exercise builds one model by name. A real CI job picks the models from the change itself, with two dbt features that both read a <strong>manifest</strong>, the <code>target/manifest.json</code> that every dbt run writes:</p>
+<ul>
+<li><strong><code>--select state:modified+</code></strong> compares the project with the manifest from the last production run, given with <code>--state path/to/prod/artifacts</code>. <code>state:modified</code> picks models whose SQL or config changed. The <code>+</code> adds everything downstream of them, because a changed model can break the models that read it.</li>
+<li><strong><code>--defer</code></strong> handles the models you did not select. When a selected model <code>ref</code>s an unselected one that does not exist in the CI schema, dbt points the <code>ref</code> at the production object from the manifest instead.</li>
+</ul>
+<pre><code class="language-bash">dbt build --select state:modified+ --defer --state prod-artifacts/ --target ci
+</code></pre>
+<p>Clone and defer solve the same problem in two ways. Defer reads unchanged models from production in place. A clone copies them next to the changed ones, which also suits incremental models: an incremental model needs its own existing table to merge into, and the clone gives it one with real history. Many teams use both: clone production into the CI schema, then build <code>state:modified+</code>.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Leaving the clone with <code>ACCOUNTADMIN</code>.</strong> dbt fails to create its temporary relations in a schema its role does not own.</li>
+<li><strong>Expecting the clone to follow production.</strong> A clone is a copy at one moment. Re-clone at the start of each CI run.</li>
+<li><strong>Resuming cloned dynamic tables.</strong> They would refresh on the CI warehouse for nothing. Leave them suspended.</li>
+<li><strong>Building everything in CI.</strong> It works, but it is slow and costs warehouse time. Select what changed.</li>
+<li><strong>Running CI against production.</strong> <code>--target ci</code> writes to <code>DBT_CI</code>. Check the target before any <code>build</code>.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage7/ci_clone.sql</code>. Clone <code>DBT_DEV</code> to <code>DBT_CI</code> and give the schema to <code>LEARN_TRANSFORMER</code>. Press <code>v</code>. The checker runs the file, then <code>dbt build --select orders --target ci</code>.</li>
+<li>Run <code>SHOW OBJECTS IN SCHEMA LEARN_SNOWFLAKE.DBT_CI;</code> and read the <code>owner</code> column.</li>
+<li>Run <code>SHOW DYNAMIC TABLES IN SCHEMA LEARN_SNOWFLAKE.DBT_CI;</code>. The cloned <code>CUSTOMER_ORDER_COUNTS_DT</code> is suspended.</li>
+<li>Open <code>exercises/stage7/learn_dbt/target/manifest.json</code> and find the <code>orders</code> node: it is what <code>--state</code> and <code>--defer</code> read.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li>Cloning and access control: https://docs.snowflake.com/en/user-guide/object-clone</li>
+<li>Cloned dynamic tables start suspended: https://docs.snowflake.com/en/user-guide/dynamic-tables/cloning</li>
+<li><code>GRANT OWNERSHIP</code> and <code>COPY CURRENT GRANTS</code>: https://docs.snowflake.com/en/sql-reference/sql/grant-ownership</li>
+<li>The <code>state:</code> selector: https://docs.getdbt.com/reference/node-selection/methods</li>
+<li>Defer: https://docs.getdbt.com/reference/node-selection/defer</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

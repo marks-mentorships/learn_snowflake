@@ -1,0 +1,40 @@
+# Connection profile for the course dbt project. It holds no secrets:
+#   SNOWFLAKE_ACCOUNT  your account identifier, for example myorg-myaccount
+#   LEARN_DBT_KEY      path to the LEARN_DBT private key (default ~/.snowflake/keys/learn_dbt.p8)
+# dbt does not expand ~ in private_key_path, so the default is built from HOME.
+learn_snowflake:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: LEARN_DBT
+      authenticator: snowflake_jwt
+      private_key_path: "{{ env_var('LEARN_DBT_KEY', env_var('HOME', '') ~ '/.snowflake/keys/learn_dbt.p8') }}"
+      role: LEARN_TRANSFORMER
+      warehouse: LEARN_WH
+      database: LEARN_SNOWFLAKE
+      schema: DBT_DEV
+      threads: 4
+    ci:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: LEARN_DBT
+      authenticator: snowflake_jwt
+      private_key_path: "{{ env_var('LEARN_DBT_KEY', env_var('HOME', '') ~ '/.snowflake/keys/learn_dbt.p8') }}"
+      role: LEARN_TRANSFORMER
+      warehouse: LEARN_WH
+      database: LEARN_SNOWFLAKE
+      schema: DBT_CI
+      threads: 4
+    prod:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: LEARN_DBT
+      authenticator: snowflake_jwt
+      private_key_path: "{{ env_var('LEARN_DBT_KEY', env_var('HOME', '') ~ '/.snowflake/keys/learn_dbt.p8') }}"
+      role: LEARN_TRANSFORMER
+      warehouse: LEARN_WH
+      database: LEARN_SNOWFLAKE
+      schema: DBT_PROD
+      threads: 4

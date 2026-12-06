@@ -1,0 +1,85 @@
+topic: stage7
+questions:
+  - id: stage7_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "LEARN_TRANSFORMER has USAGE on LEARN_SNOWFLAKE but no grants on any DBT_ schema. Why can dbt still build models in DBT_DEV?"
+    options:
+      a: "dbt runs every model as ACCOUNTADMIN behind the scenes"
+      b: "USAGE on a database includes CREATE TABLE in all its schemas"
+      c: "It has CREATE SCHEMA on the database, so dbt creates DBT_DEV and LEARN_TRANSFORMER owns it"
+      d: "Views and tables in a new schema are owned by PUBLIC"
+    answer: c
+    explanation: |
+      dbt creates the target schema when it is missing. The role that creates a schema owns it, and the owner can create any object inside. One `CREATE SCHEMA` grant on the database covers `DBT_DEV`, `DBT_CI` and `DBT_PROD`.
+    related_item: dbt_user
+
+  - id: stage7_02
+    difficulty: medium
+    type: multiple_choice
+    prompt: "The RAW tables already exist. You grant LEARN_TRANSFORMER only SELECT ON FUTURE TABLES IN SCHEMA LEARN_SNOWFLAKE.RAW. What happens when dbt builds stg_orders?"
+    options:
+      a: "It fails: a future grant covers only tables created after it, so RAW_ORDERS is not readable"
+      b: "It works, because future grants also apply to existing tables"
+      c: "It works, because dbt reads sources with the owner's rights"
+      d: "It builds the view, which returns zero rows"
+    answer: a
+    explanation: |
+      Future grants apply to objects created from then on. Existing tables need `GRANT SELECT ON ALL TABLES IN SCHEMA ...` as well, which is why the exercise grants both.
+    related_item: staging_models
+
+  - id: stage7_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A dbt table model on Snowflake has no transient setting. What does SHOW TABLES show in the kind column?"
+    options:
+      a: "TABLE, because dbt always makes permanent tables"
+      b: "TEMPORARY, because dbt drops it at the end of the run"
+      c: "DYNAMIC, because dbt rebuilds it on every run"
+      d: "TRANSIENT, because dbt-snowflake makes tables transient unless transient=false"
+    answer: d
+    explanation: |
+      dbt-snowflake creates table models as transient by default: no Fail-safe and at most one day of Time Travel, which saves storage for tables dbt can rebuild. `transient=false` makes a permanent table.
+    related_item: permanent_mart
+
+  - id: stage7_04
+    difficulty: hard
+    type: multiple_choice
+    prompt: "customer_order_counts_dt has target_lag='1 hour' and a post_hook that suspends it. You run dbt build again without changing the model. What happens?"
+    options:
+      a: "dbt fails, because it cannot alter a suspended dynamic table"
+      b: "dbt finds no configuration changes and leaves the table as it is, then the hook suspends it again"
+      c: "dbt resumes the table and leaves it running"
+      d: "dbt drops and recreates the table on every run"
+    answer: b
+    explanation: |
+      dbt compares the model's config (target lag, warehouse, refresh mode) with the live dynamic table, not its scheduling state. With no changes it skips the build, and the post-hook runs `ALTER DYNAMIC TABLE ... SUSPEND` again, which is harmless on a suspended table.
+    related_item: dynamic_mart
+
+  - id: stage7_05
+    difficulty: medium
+    type: multiple_choice
+    prompt: "An incremental model uses incremental_strategy='merge' but has no unique_key. Its is_incremental() filter selects the last day again on each run. What happens on Snowflake?"
+    options:
+      a: "The run fails, because merge requires a unique_key"
+      b: "dbt runs a plain INSERT instead of a MERGE, so the last day's rows are added again on each run"
+      c: "dbt rebuilds the whole table, as if it were a table model"
+      d: "Snowflake removes the duplicates automatically"
+    answer: b
+    explanation: |
+      With no key to match on, dbt-snowflake's merge macro falls back to `insert into ... select`. `unique_key` lets the `MERGE` update rows that are already there and insert only the new ones.
+    related_item: incremental_merge
+
+  - id: stage7_06
+    difficulty: hard
+    type: multiple_choice
+    prompt: "ACCOUNTADMIN runs CREATE OR REPLACE SCHEMA DBT_CI CLONE DBT_DEV, where LEARN_TRANSFORMER owns every object. Who owns what in DBT_CI?"
+    options:
+      a: "ACCOUNTADMIN owns the schema and every object in it"
+      b: "LEARN_TRANSFORMER owns the schema and every object in it"
+      c: "ACCOUNTADMIN owns the schema; the cloned tables and views keep LEARN_TRANSFORMER as owner"
+      d: "Nobody owns the clone until you run GRANT OWNERSHIP"
+    answer: c
+    explanation: |
+      The cloning role owns the new container, while child objects keep the privileges granted on their sources, ownership included (pipes are the exception). That is why the exercise transfers only the schema with `GRANT OWNERSHIP ... COPY CURRENT GRANTS`.
+    related_item: ci_clone

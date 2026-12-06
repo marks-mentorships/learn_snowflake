@@ -80,6 +80,14 @@ warehouse = "LEARN_WH"
 
 Use the same `account` as `[learn]` and the full path to your key. The private key (`*.p8`) lives in `~/.snowflake/keys/`, never in the course folder or the repo. The course `.gitignore` ignores `*.p8` as a backstop. `snowflake-learn` keeps using `[learn]` for its checks.
 
+**5. Point dbt at your account (Stage 7).**
+
+Stage 7 runs dbt as the service user `LEARN_DBT`. The dbt profile, `exercises/stage7/learn_dbt/profiles.yml`, holds no secrets: it reads your account identifier from `SNOWFLAKE_ACCOUNT` and the private key from `~/.snowflake/keys/learn_dbt.p8` (or the path in `LEARN_DBT_KEY`). Before you start `snowflake-learn` for Stage 7, run this in the same terminal, with the `account` from your `[learn]` block:
+
+```bash
+export SNOWFLAKE_ACCOUNT=myorg-myaccount
+```
+
 ## Running
 
 ```bash
@@ -137,6 +145,15 @@ uv run snowflake-learn catch-up N      # run every stage file from 0 to N to reb
 `catch-up` is for a new account. If your trial ends, sign up again with a different email, update `connections.toml`, and run `catch-up` with the last stage you finished. `catch-up N` runs `setup/catch_up/stage0.sql` up to `stageN.sql`, in order, from the course folder so the `PUT` paths in Stages 3 and 4 resolve. If one file fails, it prints the error and keeps going with the next file, then exits with an error at the end. It is safe to run twice. Your progress file stays on your machine, so you continue where you were.
 
 On a new account, `catch-up 2` creates `LEARN_SVC` without a public key. Set the key with the `ALTER USER` from the lesson "Service users and key pairs" before you use `[learn_svc]`.
+
+`catch-up 7` creates the role `LEARN_TRANSFORMER` and the service user `LEARN_DBT`, also without a public key, and nothing that dbt builds. Run the exercise "Create the dbt role and service user" again to set the key, then rebuild the dbt schemas from the course folder:
+
+```bash
+export SNOWFLAKE_ACCOUNT=myorg-myaccount
+uv run dbt build --project-dir exercises/stage7/learn_dbt --profiles-dir exercises/stage7/learn_dbt
+```
+
+That rebuilds `DBT_DEV`. Run "Run dbt against a cloned CI schema" again for `DBT_CI`.
 
 ## How exercises work
 

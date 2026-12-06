@@ -1,0 +1,15 @@
+# Exercise: declare the sources and build staging
+#
+# Goal: tell dbt where the raw tables live, so the three staging models
+# (stg_customers, stg_orders, stg_payments) can read them with source().
+#
+# Task: declare one source named raw, in database LEARN_SNOWFLAKE and schema
+# RAW, with the tables raw_customers, raw_orders and raw_payments.
+#
+# Check it: press v in snowflake-learn. It runs
+#   dbt build --select staging
+# and expects the view LEARN_SNOWFLAKE.DBT_DEV.STG_ORDERS with 99 rows.
+
+version: 2
+
+# TODO: add a sources: list with the source raw and its three tables

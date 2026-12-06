@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>dbt on Snowflake: setup</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>dbt on Snowflake: setup</h1>
+<p>Stage 6 kept pipelines inside Snowflake with streams, tasks and dynamic tables. dbt is the other common way to transform data in Snowflake: you write each model as a <code>SELECT</code>, and dbt works out the order, writes the <code>CREATE</code> statements, runs tests and documents the result. If you did the dbt course, the models here will look familiar. The difference is the warehouse: this time dbt talks to your Snowflake account instead of DuckDB.</p>
+<p>This stage runs dbt on your machine. The course installs <code>dbt-core</code> and <code>dbt-snowflake</code> with <code>uv sync</code>, and the course dbt project lives in <code>exercises/stage7/learn_dbt/</code>.</p>
+<h2>The course dbt project</h2>
+<pre><code class="language-text">exercises/stage7/learn_dbt/
+  dbt_project.yml          name learn_snowflake, staging as views, marts as tables
+  profiles.yml             how dbt connects: account, user, key, role, warehouse
+  models/staging/
+    _sources.yml           where the raw tables are (an exercise)
+    stg_customers.sql      rename id to customer_id
+    stg_orders.sql         rename id to order_id, user_id to customer_id
+    stg_payments.sql       rename id to payment_id, cents to dollars
+  models/marts/
+    customer_orders.sql    a permanent table (an exercise)
+    customer_order_counts_dt.sql   a dynamic table (an exercise)
+    orders.sql             an incremental model (an exercise)
+</code></pre>
+<p>Each exercise names the one file you edit. The rest ships complete. The staging models are the ones from the dbt course, reading <code>RAW_CUSTOMERS</code>, <code>RAW_ORDERS</code> and <code>RAW_PAYMENTS</code> from Stage 3. The project uses no dbt packages, so it never needs <code>dbt deps</code>.</p>
+<p>The checker runs dbt for you, from the course folder:</p>
+<pre><code class="language-bash">dbt build --select staging --project-dir exercises/stage7/learn_dbt --profiles-dir exercises/stage7/learn_dbt
+</code></pre>
+<p>You can run the same command yourself with <code>uv run</code> in front. dbt writes <code>target/</code> and <code>logs/</code> inside the project folder. The course <code>.gitignore</code> ignores them, and <code>reset</code> leaves them alone.</p>
+<h2>A separate role and a service user</h2>
+<p>dbt could sign in as you, with <code>ACCOUNTADMIN</code>. That is how many projects start, and it is a bad habit for three reasons:</p>
+<ul>
+<li><strong>Blast radius.</strong> A wrong model, or a wrong <code>--target</code>, can replace anything <code>ACCOUNTADMIN</code> can see.</li>
+<li><strong>No MFA prompts in a pipeline.</strong> A scheduler cannot answer an MFA push. A key pair has no password to prompt for.</li>
+<li><strong>Clear history.</strong> Every query dbt runs shows <code>LEARN_DBT</code> as the user in query history, apart from your own work. Two checks in this stage read exactly that.</li>
+</ul>
+<p>So the stage makes a role and a user, like <code>LEARN_READER</code> and <code>LEARN_SVC</code> in Stage 2:</p>
+<table>
+<thead>
+<tr>
+<th>Object</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LEARN_TRANSFORMER</code></td>
+<td>The role dbt works as. Reads <code>RAW</code>, owns the schemas dbt builds. Granted to <code>LEARN_ROLE</code>, so you can use it too.</td>
+</tr>
+<tr>
+<td><code>LEARN_DBT</code></td>
+<td><code>TYPE = SERVICE</code>, <code>DEFAULT_ROLE = LEARN_TRANSFORMER</code>, signs in with its own key pair at <code>~/.snowflake/keys/learn_dbt.p8</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>A <code>SERVICE</code> user cannot have a password, use SAML single sign-on or enroll in MFA. It signs in with a key pair, OAuth or a programmatic access token.</p>
+<h2>What the role needs</h2>
+<pre><code class="language-sql">GRANT USAGE ON DATABASE LEARN_SNOWFLAKE TO ROLE LEARN_TRANSFORMER;
+GRANT CREATE SCHEMA ON DATABASE LEARN_SNOWFLAKE TO ROLE LEARN_TRANSFORMER;
+GRANT USAGE ON SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_TRANSFORMER;
+GRANT SELECT ON ALL TABLES IN SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_TRANSFORMER;
+GRANT SELECT ON FUTURE TABLES IN SCHEMA LEARN_SNOWFLAKE.RAW TO ROLE LEARN_TRANSFORMER;
+GRANT USAGE ON WAREHOUSE LEARN_WH TO ROLE LEARN_TRANSFORMER;
+GRANT USAGE ON WAREHOUSE LEARN_WH_LOAD TO ROLE LEARN_TRANSFORMER;
+</code></pre>
+<ul>
+<li><strong><code>CREATE SCHEMA</code> on the database.</strong> dbt creates the target schema if it is missing (<code>DBT_DEV</code> on the first run). The role that creates a schema owns it, and an owner can create tables, views and dynamic tables inside it. So one grant on the database covers <code>DBT_DEV</code>, <code>DBT_CI</code> and <code>DBT_PROD</code>, with no grants per schema.</li>
+<li><strong>Read on <code>RAW</code>, nothing more.</strong> <code>LEARN_TRANSFORMER</code> reads the raw data and cannot change it. <code>RAW</code> stays at 100 customers, 99 orders and 113 payments.</li>
+<li><strong>Current and future tables.</strong> A future grant applies only to tables created after it. The three <code>RAW</code> tables already exist, so they need <code>ON ALL TABLES</code> as well.</li>
+<li><strong>Two warehouses.</strong> <code>LEARN_WH</code> is the default in the profile. One model in the next lesson asks for <code>LEARN_WH_LOAD</code>.</li>
+</ul>
+<p>The exercise also turns on change tracking for the three <code>RAW</code> tables. A dynamic table needs it on its base tables, and only the table owner (<code>ACCOUNTADMIN</code>) can turn it on. Stage 6 explained that it adds hidden columns and changes no rows.</p>
+<h2>The key pair</h2>
+<p>The same commands as Stage 2, with a new file name:</p>
+<pre><code class="language-bash">mkdir -p ~/.snowflake/keys &amp;&amp; chmod 700 ~/.snowflake/keys
+openssl genrsa 2048 | openssl pkcs8 -topk8 -inform PEM -out ~/.snowflake/keys/learn_dbt.p8 -nocrypt
+chmod 600 ~/.snowflake/keys/learn_dbt.p8
+openssl rsa -in ~/.snowflake/keys/learn_dbt.p8 -pubout | grep -v -- '-----' | tr -d '\n'
+</code></pre>
+<p>The last command prints the public key body on one line. It goes in <code>ALTER USER LEARN_DBT SET RSA_PUBLIC_KEY = '...'</code>. The private key never leaves <code>~/.snowflake/keys/</code>. One key per service user means you can rotate or revoke the dbt key without touching <code>LEARN_SVC</code>.</p>
+<h2>profiles.yml</h2>
+<p>dbt reads its connection from a profile. The course profile is committed, because it holds no secrets:</p>
+<pre><code class="language-yaml">learn_snowflake:
+  target: dev
+  outputs:
+    dev:
+      type: snowflake
+      account: &quot;{{ env_var('SNOWFLAKE_ACCOUNT') }}&quot;
+      user: LEARN_DBT
+      authenticator: snowflake_jwt
+      private_key_path: &quot;{{ env_var('LEARN_DBT_KEY', env_var('HOME', '') ~ '/.snowflake/keys/learn_dbt.p8') }}&quot;
+      role: LEARN_TRANSFORMER
+      warehouse: LEARN_WH
+      database: LEARN_SNOWFLAKE
+      schema: DBT_DEV
+      threads: 4
+    ci:   # the same, with schema: DBT_CI
+    prod: # the same, with schema: DBT_PROD
+</code></pre>
+<ul>
+<li><code>env_var('SNOWFLAKE_ACCOUNT')</code> reads the account from your shell, so the file is the same for everyone. dbt stops with <code>Env var required but not provided</code> if it is not set.</li>
+<li><code>authenticator: snowflake_jwt</code> with <code>private_key_path</code> is key-pair sign-in. dbt signs a short-lived token with the private key and Snowflake checks it against <code>RSA_PUBLIC_KEY</code>.</li>
+<li><code>private_key_path</code> defaults to <code>~/.snowflake/keys/learn_dbt.p8</code>. dbt opens the path as written and does not expand <code>~</code>, so the default is built from <code>HOME</code>. Set <code>LEARN_DBT_KEY</code> to use a key somewhere else.</li>
+<li><code>threads: 4</code> lets dbt build up to four independent models at once on the same warehouse.</li>
+<li>The three targets differ only in <code>schema</code>. <code>--target ci</code> builds the same models into <code>DBT_CI</code>.</li>
+</ul>
+<h3>Finding the account identifier</h3>
+<p>Use the same value as <code>account</code> under <code>[learn]</code> in <code>~/.snowflake/connections.toml</code>. If you need to look it up, in Snowsight open the account menu at the bottom left and choose <strong>Account details</strong>, or run:</p>
+<pre><code class="language-sql">SELECT CURRENT_ORGANIZATION_NAME() || '-' || CURRENT_ACCOUNT_NAME();
+</code></pre>
+<p>Then, in the terminal you start <code>snowflake-learn</code> from:</p>
+<pre><code class="language-bash">export SNOWFLAKE_ACCOUNT=myorg-myaccount
+</code></pre>
+<p>The checker passes your environment to dbt, so this one line is all dbt needs.</p>
+<h2>Sources and staging</h2>
+<p><code>_sources.yml</code> tells dbt where the raw tables are:</p>
+<pre><code class="language-yaml">version: 2
+
+sources:
+  - name: raw
+    database: LEARN_SNOWFLAKE
+    schema: RAW
+    tables:
+      - name: raw_customers
+      - name: raw_orders
+      - name: raw_payments
+</code></pre>
+<p>A staging model then reads <code>{{ source('raw', 'raw_orders') }}</code>, which dbt turns into <code>LEARN_SNOWFLAKE.RAW.raw_orders</code>. Snowflake folds unquoted names to upper case, so that is <code>RAW_ORDERS</code>. The staging models are views (set in <code>dbt_project.yml</code>): cheap to build, always current, no storage.</p>
+<p><code>dbt build</code> runs models and their tests in dependency order. <code>--select staging</code> picks every model in the <code>staging</code> folder, because dbt matches the folder name in each model&rsquo;s path.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Signing dbt in as yourself.</strong> It works until a model replaces something it should not. Use the service user.</li>
+<li><strong>Only a future grant on <code>RAW</code>.</strong> The tables that already exist stay unreadable. Grant <code>ON ALL TABLES</code> too.</li>
+<li><strong><code>~</code> in the key path.</strong> dbt passes the path to the file system as written. Use a full path or <code>HOME</code>.</li>
+<li><strong><code>SNOWFLAKE_ACCOUNT</code> set in another terminal.</strong> The checker sees the environment of the terminal that started <code>snowflake-learn</code>.</li>
+<li><strong>A <code>-----</code> line in <code>RSA_PUBLIC_KEY</code>.</strong> Paste only the body, on one line.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Make the key pair. Open <code>exercises/stage7/dbt_user.sql</code>, paste the public key and finish the file. Press <code>v</code>.</li>
+<li>Run <code>export SNOWFLAKE_ACCOUNT=...</code> and start <code>snowflake-learn</code> from that terminal.</li>
+<li>Open <code>exercises/stage7/learn_dbt/models/staging/_sources.yml</code> and declare the source. Press <code>v</code>: dbt builds the three staging views in <code>DBT_DEV</code>.</li>
+<li>Run <code>SELECT * FROM LEARN_SNOWFLAKE.DBT_DEV.STG_ORDERS LIMIT 10;</code> and <code>SHOW SCHEMAS IN DATABASE LEARN_SNOWFLAKE;</code>. <code>DBT_DEV</code> is owned by <code>LEARN_TRANSFORMER</code>.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li>dbt-snowflake profile and key-pair fields: https://docs.getdbt.com/docs/core/connect-data-platform/snowflake-setup</li>
+<li>Sources in dbt: https://docs.getdbt.com/docs/build/sources</li>
+<li>Key-pair authentication: https://docs.snowflake.com/en/user-guide/key-pair-auth</li>
+<li>Service users (<code>TYPE = SERVICE</code>): https://docs.snowflake.com/en/sql-reference/sql/create-user</li>
+<li>Future grants and <code>GRANT ... ON ALL</code>: https://docs.snowflake.com/en/sql-reference/sql/grant-privilege</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>
