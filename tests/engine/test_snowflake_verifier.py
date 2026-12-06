@@ -35,6 +35,7 @@ def test_rule_handler_keys():
         "query_value", "last_result", "workspace_file_exists",
         "grant_exists", "describe_property", "stage_file_exists",
         "task_history", "object_text", "dbt_command",
+        "policy_attached", "python_script",
     }
 
 
@@ -659,3 +660,174 @@ def test_dbt_command_timeout_says_did_not_finish(tmp_path, monkeypatch):
     message = result.tests[0].message
     assert "did not finish within 600 s" in message
     assert f"{DBT} build --project-dir {PROJECT} --profiles-dir {PROJECT}" in message
+
+
+ROLE_STATE = "SELECT CURRENT_ROLE(), CURRENT_SECONDARY_ROLES()"
+ROLE_STATE_COLUMNS = ["CURRENT_ROLE()", "CURRENT_SECONDARY_ROLES()"]
+SECONDARY_ALL = '{"roles":"LEARN_ANALYST,LEARN_TRANSFORMER","value":"ALL"}'
+SECONDARY_NONE = '{"roles":"","value":""}'
+
+
+def role_conn(secondary: str = SECONDARY_ALL, **kwargs) -> FakeConnection:
+    responses = {
+        ROLE_STATE: (ROLE_STATE_COLUMNS, [("ACCOUNTADMIN", secondary)]),
+        "SELECT email FROM": (["EMAIL"], [("***MASKED***",)]),
+    }
+    return FakeConnection(responses, **kwargs)
+
+
+MASKED_RULE = {"type": "query_value", "as_role": "LEARN_READER",
+               "sql": "SELECT email FROM LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII LIMIT 1",
+               "expected": "***MASKED***"}
+
+
+def test_query_value_as_role_switches_and_restores(tmp_path):
+    conn = role_conn()
+    result = run(tmp_path, [MASKED_RULE], conn)
+    assert result.passed, result.tests
+    assert conn.executed == [
+        ROLE_STATE,
+        "USE ROLE LEARN_READER",
+        "USE SECONDARY ROLES NONE",
+        MASKED_RULE["sql"],
+        'USE ROLE "ACCOUNTADMIN"',
+        "USE SECONDARY ROLES ALL",
+    ]
+
+
+def test_query_value_as_role_restores_role_after_failure(tmp_path):
+    conn = role_conn(errors={"SELECT email FROM": RuntimeError("insufficient privileges")})
+    result = run(tmp_path, [MASKED_RULE], conn)
+    assert not result.passed
+    assert len(result.tests) == 1
+    message = result.tests[0].message
+    assert "LEARN_READER" in message and "insufficient privileges" in message
+    assert conn.executed[-2:] == ['USE ROLE "ACCOUNTADMIN"', "USE SECONDARY ROLES ALL"]
+
+    wrong = role_conn()
+    miss = run(tmp_path, [{**MASKED_RULE, "expected": "x@example.com"}], wrong)
+    assert not miss.passed
+    assert "LEARN_READER" in miss.tests[0].message and "***MASKED***" in miss.tests[0].message
+    assert wrong.executed[-2:] == ['USE ROLE "ACCOUNTADMIN"', "USE SECONDARY ROLES ALL"]
+
+
+def test_query_value_as_role_turns_off_secondary_roles(tmp_path):
+    conn = role_conn()
+    assert run(tmp_path, [MASKED_RULE], conn).passed
+    assert conn.executed.index("USE SECONDARY ROLES NONE") < conn.executed.index(MASKED_RULE["sql"])
+    assert conn.executed.index("USE ROLE LEARN_READER") < conn.executed.index("USE SECONDARY ROLES NONE")
+
+    off = role_conn(SECONDARY_NONE)
+    assert run(tmp_path, [MASKED_RULE], off).passed
+    assert off.executed[-1] == "USE SECONDARY ROLES NONE"
+
+    plain = FakeConnection({"SELECT 1": (["1"], [(1,)])})
+    assert run(tmp_path, [{"type": "query_value", "sql": "SELECT 1", "expected": 1}], plain).passed
+    assert plain.executed == ["SELECT 1"]
+
+
+POLICY_COLUMNS = ["POLICY_NAME", "POLICY_KIND", "REF_COLUMN_NAME"]
+POLICY_TABLE = "LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII"
+
+
+def test_policy_attached_matches_column_policy(tmp_path):
+    conn = FakeConnection({"POLICY_REFERENCES": (POLICY_COLUMNS, [
+        ("ORDERS_BY_STATUS", "ROW_ACCESS_POLICY", None),
+        ("EMAIL_MASK", "MASKING_POLICY", "EMAIL"),
+    ])})
+    rule = {"type": "policy_attached", "table": POLICY_TABLE, "policy": "email_mask",
+            "column": "email", "kind": "masking_policy"}
+    assert run(tmp_path, [rule], conn).passed
+    assert conn.executed == [
+        "SELECT POLICY_NAME, POLICY_KIND, REF_COLUMN_NAME FROM TABLE("
+        "LEARN_SNOWFLAKE.INFORMATION_SCHEMA.POLICY_REFERENCES("
+        f"REF_ENTITY_NAME => '{POLICY_TABLE}', REF_ENTITY_DOMAIN => 'table'))"
+    ]
+
+    qualified = {**rule, "policy": "LEARN_SNOWFLAKE.WORK.EMAIL_MASK"}
+    assert run(tmp_path, [qualified], conn).passed
+    table_level = {"type": "policy_attached", "table": POLICY_TABLE, "policy": "ORDERS_BY_STATUS"}
+    assert run(tmp_path, [table_level], conn).passed
+
+
+def test_policy_attached_lists_found_policies_on_miss(tmp_path):
+    conn = FakeConnection({"POLICY_REFERENCES": (POLICY_COLUMNS, [("EMAIL_MASK", "MASKING_POLICY", "EMAIL")])})
+    base = {"type": "policy_attached", "table": POLICY_TABLE, "policy": "EMAIL_MASK"}
+    wrong_column = run(tmp_path, [{**base, "column": "LAST_NAME"}], conn)
+    assert not wrong_column.passed
+    message = wrong_column.tests[0].message
+    assert "EMAIL_MASK" in message and "MASKING_POLICY" in message and "EMAIL" in message
+
+    wrong_kind = run(tmp_path, [{**base, "kind": "ROW_ACCESS_POLICY"}], conn)
+    assert not wrong_kind.passed
+
+    other = run(tmp_path, [{**base, "policy": "PII_TAG_MASK"}], conn)
+    assert not other.passed and "EMAIL_MASK" in other.tests[0].message
+
+    none = FakeConnection({"POLICY_REFERENCES": (POLICY_COLUMNS, [])})
+    result = run(tmp_path, [base], none)
+    assert not result.passed and "no policies" in result.tests[0].message
+
+    bad = run(tmp_path, [{"type": "policy_attached", "table": "CUSTOMERS_PII", "policy": "X"}], conn)
+    assert not bad.passed and "database.schema.table" in bad.tests[0].message
+
+
+def test_python_script_passes_on_exit_zero(tmp_path, monkeypatch):
+    runner = FakeRunner(0, "loading\nall 3 checks ok\n")
+    monkeypatch.setattr(sf, "_run_process", runner)
+    monkeypatch.setenv("SNOWFLAKE_CONNECTION", "learn")
+    script = tmp_path / "exercises/stage10/udf.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("print('ok')")
+    rule = {"type": "python_script", "script": "exercises/stage10/udf.py", "args": ["--rows", "5"]}
+    result = run(tmp_path, [rule], FakeConnection())
+    assert result.passed, result.tests
+    call = runner.calls[0]
+    assert call["argv"] == [sf.sys.executable, "exercises/stage10/udf.py", "--rows", "5"]
+    assert call["cwd"] == tmp_path
+    assert call["env"]["SNOWFLAKE_CONNECTION"] == "learn"
+    assert call["timeout"] == 300
+    assert "all 3 checks ok" in result.tests[0].message
+
+    default = FakeRunner(0, "done\n")
+    monkeypatch.setattr(sf, "_run_process", default)
+    assert run(tmp_path, [{"type": "python_script"}], FakeConnection()).passed
+    assert default.calls[0]["argv"] == [sf.sys.executable, EXERCISE]
+
+
+def test_python_script_failure_shows_tail_and_command(tmp_path, monkeypatch):
+    lines = [f"line {i}" for i in range(1, 31)] + ["Traceback (most recent call last):", "ValueError: boom"]
+    runner = FakeRunner(1, "\n".join(lines) + "\n")
+    monkeypatch.setattr(sf, "_run_process", runner)
+    rule = {"type": "python_script", "args": "--rows 5"}
+    result = run(tmp_path, [rule], FakeConnection())
+    assert not result.passed
+    assert len(result.tests) == 1
+    message = result.tests[0].message
+    assert "exited with code 1" in message
+    assert "ValueError: boom" in message and "line 13" in message
+    assert "line 12\n" not in message and "line 1\n" not in message
+    assert f"{sf.sys.executable} {EXERCISE} --rows 5" in message
+    assert str(tmp_path) in message
+
+
+def test_python_script_timeout_says_did_not_finish(tmp_path, monkeypatch):
+    def slow(argv, cwd, env, timeout):
+        raise subprocess.TimeoutExpired(argv, timeout)
+
+    monkeypatch.setattr(sf, "_run_process", slow)
+    result = run(tmp_path, [{"type": "python_script"}], FakeConnection())
+    assert not result.passed
+    assert len(result.tests) == 1
+    message = result.tests[0].message
+    assert "did not finish within 300 s" in message
+    assert f"{sf.sys.executable} {EXERCISE}" in message
+
+
+def test_python_script_missing_file_fails(tmp_path, monkeypatch):
+    runner = FakeRunner()
+    monkeypatch.setattr(sf, "_run_process", runner)
+    result = run(tmp_path, [{"type": "python_script", "script": "exercises/nope.py"}], FakeConnection())
+    assert not result.passed
+    assert "exercises/nope.py" in result.tests[0].message
+    assert runner.calls == []

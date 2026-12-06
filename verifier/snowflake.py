@@ -15,7 +15,10 @@ Rule types:
   - object_property: same SHOW, then `column` equals `expected`
     (case-insensitive, whitespace-trimmed; numbers by value, so `10.00` = `10`).
   - query_value: run `sql` (may be several statements); the first column of
-    the first row of the last statement equals `expected`.
+    the first row of the last statement equals `expected`. With `as_role`, the
+    session first switches to that role (`USE ROLE`, then `USE SECONDARY ROLES
+    NONE`, so only that role applies) and afterwards, even if the query fails,
+    goes back to the primary and secondary roles it started with.
   - last_result: the last `run_file` result has every name in `columns`
     (case-insensitive) and at least `min_rows` rows.
   - workspace_file_exists: `LIST 'snow://workspace/{workspace}/versions/head/'`
@@ -45,11 +48,19 @@ Rule types:
   - dbt_command: run the venv's `dbt {args} --project-dir {DBT_PROJECT}
     --profiles-dir {DBT_PROJECT} [--target {target}]` from the course root;
     passes on exit code 0.
+  - policy_attached: `POLICY_REFERENCES` for `table` (database.schema.table) has a
+    row for `policy` (bare or qualified, case-insensitive) and, when given, the
+    same `column` and `kind` (`MASKING_POLICY`, `ROW_ACCESS_POLICY`, ...). The
+    failure lists the policies found on the table.
+  - python_script: run `python {script} [{args}]` with the venv's Python from the
+    course root (`script` defaults to the item's `exercise`); passes on exit
+    code 0. A failure shows the last 20 lines and the command to re-run by hand.
 """
 
 from __future__ import annotations
 
 import contextlib
+import json
 import math
 import os
 import shlex
@@ -268,18 +279,63 @@ def _check_object_text(ctx: CheckContext, rule: dict) -> list[TestResult]:
     return [TestResult(name=label, passed=False, message=f"{column} of {rule['name']} does not contain {wanted!r}; {found}")]
 
 
+def _parse_secondary_roles(raw) -> list[str]:
+    """Active secondary roles from CURRENT_SECONDARY_ROLES(), e.g. {"roles":"A,B","value":"ALL"}; none on anything else."""
+    try:
+        parsed = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return []
+    roles = parsed.get("roles") if isinstance(parsed, dict) else None
+    if isinstance(roles, str):
+        roles = roles.split(",")
+    return [str(r).strip() for r in roles or [] if str(r).strip()]
+
+
+def _quoted(name) -> str:
+    return '"' + str(name).replace('"', '""') + '"'
+
+
+@contextlib.contextmanager
+def _acting_as(conn, role: str):
+    """Run the body as `role` alone (no secondary roles), then put the session's own roles back, even on failure."""
+    _, rows = _run(conn, "SELECT CURRENT_ROLE(), CURRENT_SECONDARY_ROLES()")
+    original = rows[0][0] if rows else None
+    secondary = _parse_secondary_roles(rows[0][1]) if rows else []
+    try:
+        _run(conn, f"USE ROLE {role}")
+        _run(conn, "USE SECONDARY ROLES NONE")
+        yield
+    finally:
+        try:
+            if original:
+                _run(conn, f"USE ROLE {_quoted(original)}")
+        finally:
+            _run(conn, f"USE SECONDARY ROLES {'ALL' if secondary else 'NONE'}")
+
+
 def _check_query_value(ctx: CheckContext, rule: dict) -> list[TestResult]:
     if missing := _missing(rule, "sql", "expected"):
         return missing
     expected = rule["expected"]
     label = rule.get("name") or f"query returns {expected}"
-    _, rows = _run(ctx.conn, rule["sql"])
+    role = rule.get("as_role")
+    as_role = f" as {role}" if role else ""
+    try:
+        if role:
+            with _acting_as(ctx.conn, role):
+                _, rows = _run(ctx.conn, rule["sql"])
+        else:
+            _, rows = _run(ctx.conn, rule["sql"])
+    except Exception as e:
+        if not role:
+            raise
+        return [TestResult(name=label, passed=False, message=f"the query failed as {role}: {e}")]
     if not rows:
-        return [TestResult(name=label, passed=False, message=f"expected {expected!r} but the query returned no rows")]
+        return [TestResult(name=label, passed=False, message=f"expected {expected!r} but the query returned no rows{as_role}")]
     actual = rows[0][0]
     if _same(actual, expected):
         return [TestResult(name=label, passed=True)]
-    return [TestResult(name=label, passed=False, message=f"expected {expected!r}, got {actual!r}")]
+    return [TestResult(name=label, passed=False, message=f"expected {expected!r}, got {actual!r}{as_role}")]
 
 
 def _check_last_result(ctx: CheckContext, rule: dict) -> list[TestResult]:
@@ -557,6 +613,78 @@ def _check_dbt_command(ctx: CheckContext, rule: dict) -> list[TestResult]:
     )]
 
 
+def _check_policy_attached(ctx: CheckContext, rule: dict) -> list[TestResult]:
+    if missing := _missing(rule, "table", "policy"):
+        return missing
+    table, policy, column, kind = rule["table"], rule["policy"], rule.get("column"), rule.get("kind")
+    parts = str(table).split(".")
+    wanted = f"{policy}" + (f" on {column}" if column else "") + (f" ({kind})" if kind else "")
+    label = f"{wanted} is attached to {table}"
+    if len(parts) != 3 or not all(parts):
+        return [TestResult(name=label, passed=False, message=f"table must be database.schema.table, got {table!r}")]
+    entity = str(table).replace("'", "''")
+    sql = (
+        "SELECT POLICY_NAME, POLICY_KIND, REF_COLUMN_NAME FROM TABLE("
+        f"{_bare(parts[0])}.INFORMATION_SCHEMA.POLICY_REFERENCES("
+        f"REF_ENTITY_NAME => '{entity}', REF_ENTITY_DOMAIN => 'table'))"
+    )
+    columns, rows = _run(ctx.conn, sql)
+    n_i, k_i, c_i = (_column_index(columns, n) for n in ("policy_name", "policy_kind", "ref_column_name"))
+    if None in (n_i, k_i, c_i):
+        return [TestResult(
+            name=label, passed=False,
+            message=f"POLICY_REFERENCES did not return the columns policy_name, policy_kind, ref_column_name "
+                    f"(columns: {', '.join(columns) or 'none'})",
+        )]
+
+    def matches(row) -> bool:
+        if _bare(row[n_i]) != _bare(str(policy).split(".")[-1]):
+            return False
+        if column and _bare(row[c_i] or "") != _bare(column):
+            return False
+        return not kind or _bare(row[k_i]).replace(" ", "_") == _bare(kind).replace(" ", "_")
+
+    if any(matches(r) for r in rows):
+        return [TestResult(name=label, passed=True)]
+    found = [
+        f"{_bare(r[n_i])} ({_bare(r[k_i])})" + (f" on {_bare(r[c_i])}" if not _is_null(r[c_i]) else "")
+        for r in rows
+    ]
+    held = f"Found: {_short(found)}" if found else f"{table} has no policies attached"
+    return [TestResult(name=label, passed=False, message=f"{wanted} is not attached to {table}. {held}")]
+
+
+PYTHON_TIMEOUT_SECONDS = 300
+
+
+def _check_python_script(ctx: CheckContext, rule: dict) -> list[TestResult]:
+    script = rule.get("script") or ctx.exercise
+    if not script:
+        return _missing(rule, "script")
+    args = rule.get("args") or []
+    args = shlex.split(args) if isinstance(args, str) else [str(a) for a in args]
+    argv = [sys.executable, str(script), *args]
+    label = "python " + " ".join([str(script), *args])
+    if not (ctx.root / script).exists():
+        return [TestResult(name=label, passed=False, message=f"file `{script}` does not exist")]
+    by_hand = f"To see the full output, run this from {ctx.root}:\n  {shlex.join(argv)}"
+    try:
+        code, output = _run_process(argv, ctx.root, dict(os.environ), PYTHON_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        return [TestResult(
+            name=label, passed=False,
+            message=f"`{script}` did not finish within {PYTHON_TIMEOUT_SECONDS} s.\n{by_hand}",
+        )]
+    lines = [ln for ln in output.splitlines() if ln.strip()]
+    if code == 0:
+        return [TestResult(name=label, passed=True, message=lines[-1] if lines else "")]
+    tail = "\n".join(lines[-DBT_TAIL_LINES:]) or "(the script printed nothing)"
+    return [TestResult(
+        name=label, passed=False,
+        message=f"`{script}` exited with code {code}. Last {DBT_TAIL_LINES} lines:\n{tail}\n{by_hand}",
+    )]
+
+
 # ---------------------------------------------------------------------------
 # Dispatch table
 # ---------------------------------------------------------------------------
@@ -577,6 +705,8 @@ RULE_HANDLERS: dict[str, RuleHandler] = {
     "task_history":           _check_task_history,
     "object_text":            _check_object_text,
     "dbt_command":            _check_dbt_command,
+    "policy_attached":        _check_policy_attached,
+    "python_script":          _check_python_script,
 }
 
 
