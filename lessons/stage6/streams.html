@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Streams</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Streams</h1>
+<p>A nightly job that rebuilds a whole table from scratch works until the table gets big. Then you want to process only the rows that changed since the last run. Snowflake tracks those changes for you with a <strong>stream</strong>: an object you query like a table that returns only what changed.</p>
+<h2>A stream is a bookmark</h2>
+<p>A stream stores one thing: an <strong>offset</strong>, a point between two versions of its source table. Querying the stream returns every row that changed after the offset, up to now. The stream holds no table data of its own. It reads the table&rsquo;s version history, the same history that Time Travel uses in Stage 5.</p>
+<pre><code class="language-sql">CREATE OR REPLACE STREAM LEARN_SNOWFLAKE.WORK.ORDERS_STREAM
+  ON TABLE LEARN_SNOWFLAKE.WORK.ORDERS_SRC;
+</code></pre>
+<p>A new stream&rsquo;s offset is the table&rsquo;s current version, so it starts empty. The first stream on a table adds a few hidden change-tracking columns to the table. They take a little storage and do not change the rows.</p>
+<h2>What a stream returns</h2>
+<p>A stream has the same columns as its table, plus three:</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>METADATA$ACTION</code></td>
+<td><code>INSERT</code> or <code>DELETE</code></td>
+</tr>
+<tr>
+<td><code>METADATA$ISUPDATE</code></td>
+<td><code>TRUE</code> when the row is half of an <code>UPDATE</code></td>
+</tr>
+<tr>
+<td><code>METADATA$ROW_ID</code></td>
+<td>a stable ID for the row in the source table</td>
+</tr>
+</tbody>
+</table>
+<p>There is no <code>UPDATE</code> action. An update shows as a pair: a <code>DELETE</code> of the old version and an <code>INSERT</code> of the new one, both with <code>METADATA$ISUPDATE = TRUE</code>.</p>
+<p>The exercise changes four rows after creating the stream:</p>
+<pre><code class="language-sql">INSERT INTO LEARN_SNOWFLAKE.WORK.ORDERS_SRC (ID, USER_ID, ORDER_DATE, STATUS) VALUES
+  (1001, 1,  '2018-04-10', 'placed'),
+  (1002, 3,  '2018-04-10', 'placed'),
+  (1003, 50, '2018-04-11', 'placed');
+
+UPDATE LEARN_SNOWFLAKE.WORK.ORDERS_SRC SET STATUS = 'completed' WHERE ID = 1;
+</code></pre>
+<p>and the stream returns 5 rows:</p>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>STATUS</th>
+<th>METADATA$ACTION</th>
+<th>METADATA$ISUPDATE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>returned</td>
+<td>DELETE</td>
+<td>TRUE</td>
+</tr>
+<tr>
+<td>1</td>
+<td>completed</td>
+<td>INSERT</td>
+<td>TRUE</td>
+</tr>
+<tr>
+<td>1001</td>
+<td>placed</td>
+<td>INSERT</td>
+<td>FALSE</td>
+</tr>
+<tr>
+<td>1002</td>
+<td>placed</td>
+<td>INSERT</td>
+<td>FALSE</td>
+</tr>
+<tr>
+<td>1003</td>
+<td>placed</td>
+<td>INSERT</td>
+<td>FALSE</td>
+</tr>
+</tbody>
+</table>
+<p>A stream shows the net change between its offset and now, not every statement. If you insert a row and then update it, the stream shows one plain insert with the new values. If you insert a row and delete it again, the stream shows nothing for it.</p>
+<h2>When a stream is consumed</h2>
+<p>Reading a stream with <code>SELECT</code> does not move the offset. You can query it as often as you like, and the checker does. The offset moves only when the stream is read inside a DML statement that commits: <code>INSERT ... SELECT FROM stream</code>, <code>MERGE ... USING stream</code>, a <code>CREATE TABLE ... AS SELECT</code> from the stream, or <code>COPY INTO</code> a location. After that commit, the offset jumps to the version the transaction started at, and the stream is empty until the table changes again.</p>
+<p>Two consequences:</p>
+<ul>
+<li><strong>One stream per consumer.</strong> If two jobs read the same stream, the first one to commit takes all the rows. Give each job its own stream. Streams are cheap, since they only store an offset.</li>
+<li><strong>Several statements, one set of changes.</strong> If you need the same changes in two DML statements, wrap them in <code>BEGIN ... COMMIT</code>. Inside the transaction both see the same rows, and the offset moves once at the commit.</li>
+</ul>
+<p>In this stage, the <code>MERGE</code> in &ldquo;Apply the stream with a task&rdquo; consumes <code>ORDERS_STREAM</code>. After that, the check of &ldquo;Capture changes with a stream&rdquo; finds 0 rows. Run that exercise again to refill the stream.</p>
+<h2>Stale streams</h2>
+<p>A stream relies on the table&rsquo;s history. If the offset falls outside the table&rsquo;s retention period, the changes it points to are gone and the stream becomes <strong>stale</strong>: you cannot read it and must recreate it. To give you time, Snowflake extends the table&rsquo;s retention for an unconsumed stream, up to 14 days by default (<code>MAX_DATA_EXTENSION_TIME_IN_DAYS</code>). <code>SHOW STREAMS</code> has a <code>stale_after</code> column with the predicted time.</p>
+<p>Replacing the source table also makes its streams stale. <code>CREATE OR REPLACE TABLE</code> drops the old table and its history, and a stream is linked to the table, not its name. That is why the exercise replaces the table first and the stream right after it.</p>
+<h2>Append-only streams</h2>
+<p>A standard stream tracks inserts, updates and deletes. An <code>APPEND_ONLY = TRUE</code> stream tracks only inserts, which is cheaper to compute. It fits raw tables that only ever grow, such as a landing table filled by Snowpipe.</p>
+<h2>Making the exercise re-runnable</h2>
+<p>A stream keeps every change since its offset. Run the inserts twice into the same table and stream and you have 6 inserted rows, and the second run of <code>INSERT</code> adds duplicate IDs to the table. So the exercise starts over each time:</p>
+<ol>
+<li><code>CREATE OR REPLACE TABLE ORDERS_SRC AS SELECT * FROM RAW.RAW_ORDERS</code>: back to 99 rows.</li>
+<li><code>CREATE OR REPLACE STREAM ORDERS_STREAM ON TABLE ORDERS_SRC</code>: offset after the copy, no changes.</li>
+<li>The <code>INSERT</code> and the <code>UPDATE</code>: 3 inserts and one update pair, every run.</li>
+</ol>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Stream before the copy.</strong> If the stream is created before <code>CREATE OR REPLACE TABLE</code>, it points at the dropped table and goes stale.</li>
+<li><strong>Expecting <code>SELECT</code> to consume.</strong> It never does. Only DML that commits does.</li>
+<li><strong>Updating the new rows.</strong> An insert followed by an update since the offset is one insert. Update an old order to see an update pair.</li>
+<li><strong>Sharing a stream between jobs.</strong> Each job gets half the changes, depending on timing.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage6/stream_changes.sql</code>. Copy the table, create the stream, insert three orders and update order 1. Press <code>v</code>: 3 inserts and 2 update rows.</li>
+<li>Run <code>SELECT ID, STATUS, METADATA$ACTION, METADATA$ISUPDATE FROM LEARN_SNOWFLAKE.WORK.ORDERS_STREAM ORDER BY ID;</code> twice. The rows are still there: a <code>SELECT</code> does not consume them.</li>
+<li>Run <code>SHOW STREAMS IN SCHEMA LEARN_SNOWFLAKE.WORK;</code> and find <code>stale_after</code>.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+topic: stage6
+questions:
+  - id: stage6_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "A stream on ORDERS_SRC holds 5 rows. You run SELECT * FROM ORDERS_STREAM twice. How many rows does the second SELECT return?"
+    options:
+      a: "0, because the first SELECT consumed the stream"
+      b: "5, because a SELECT never moves the stream's offset"
+      c: "10, because each SELECT adds its own copy of the changes"
+      d: "An error, because a stream can only be read inside a transaction"
+    answer: b
+    explanation: |
+      A stream's offset moves only when the stream is read inside a DML statement that commits, such as `INSERT ... SELECT` or `MERGE ... USING`. Querying it, even inside an explicit transaction, leaves the rows in place.
+    related_item: stream_changes
+
+  - id: stage6_02
+    difficulty: medium
+    type: multiple_choice
+    prompt: "After a stream is created, you run UPDATE ORDERS_SRC SET STATUS = 'completed' WHERE ID = 1. What does the stream show for order 1?"
+    options:
+      a: "One row with METADATA$ACTION = 'UPDATE'"
+      b: "One INSERT row with METADATA$ISUPDATE = FALSE"
+      c: "Nothing, because standard streams ignore updates"
+      d: "A DELETE row and an INSERT row, both with METADATA$ISUPDATE = TRUE"
+    answer: d
+    explanation: |
+      There is no UPDATE action. An update is a pair: a DELETE of the old version and an INSERT of the new one, both flagged with `METADATA$ISUPDATE = TRUE`. A `MERGE` that applies the stream usually drops the DELETE half so each ID appears once.
+    related_item: stream_changes
+
+  - id: stage6_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A task has SCHEDULE = '5 MINUTES' and WHEN SYSTEM$STREAM_HAS_DATA('ORDERS_STREAM'). The stream gets new rows twice a day. How often does the task's warehouse resume?"
+    options:
+      a: "Twice a day; the other checks are skipped in the cloud services layer"
+      b: "Every 5 minutes, because the warehouse evaluates the WHEN condition"
+      c: "Never, because WHEN tasks are always serverless"
+      d: "Once, then the task suspends itself"
+    answer: a
+    explanation: |
+      Snowflake evaluates `WHEN` without a warehouse. When the condition is false, the run is skipped and the warehouse stays suspended. Each skipped check adds a small cloud services charge, so the schedule should still match how often data arrives.
+    related_item: task_merge
+
+  - id: stage6_04
+    difficulty: hard
+    type: multiple_choice
+    prompt: "GRAPH_ROOT and its child GRAPH_CHILD are both suspended. You run EXECUTE TASK GRAPH_ROOT. What runs?"
+    options:
+      a: "Both tasks, because EXECUTE TASK resumes the whole graph"
+      b: "Nothing, because the root must be resumed first"
+      c: "Only GRAPH_ROOT; the suspended child is skipped"
+      d: "Only GRAPH_CHILD, because the root has no schedule"
+    answer: c
+    explanation: |
+      `EXECUTE TASK` runs a suspended root once without resuming it, but it does not resume child tasks and skips the ones that are suspended. Resume the child (or call `SYSTEM$TASK_DEPENDENTS_ENABLE`) and leave the root suspended to test a graph by hand.
+    related_item: task_graph
+
+  - id: stage6_05
+    difficulty: easy
+    type: multiple_choice
+    prompt: "You create a dynamic table with TARGET_LAG = '1 hour' and no INITIALIZE option. When can you query its rows?"
+    options:
+      a: "As soon as the CREATE returns, because the first refresh runs inside it"
+      b: "After up to an hour, at the first scheduled refresh"
+      c: "Only after ALTER DYNAMIC TABLE ... REFRESH"
+      d: "Only after you resume it"
+    answer: a
+    explanation: |
+      The default is `INITIALIZE = ON_CREATE`, which refreshes the table synchronously during the `CREATE`. If that refresh fails, the `CREATE` fails. `ON_SCHEDULE` would leave the table empty until the first scheduled refresh.
+    related_item: dynamic_table
+
+  - id: stage6_06
+    difficulty: medium
+    type: multiple_choice
+    prompt: "Why does each dynamic table exercise end with ALTER DYNAMIC TABLE ... SUSPEND?"
+    options:
+      a: "A dynamic table cannot be queried until it is suspended"
+      b: "Suspending is the only way to freeze the target lag"
+      c: "Suspending turns a dynamic table into a normal table"
+      d: "A running dynamic table keeps refreshing, and each refresh can resume the warehouse"
+    answer: d
+    explanation: |
+      While it is running, Snowflake refreshes the table to stay within the target lag, and each refresh runs on the warehouse with its 60-second minimum. A suspended dynamic table still answers queries with the rows from its last refresh, and `RESUME` turns refreshes back on.
+    related_item: scd2_dynamic

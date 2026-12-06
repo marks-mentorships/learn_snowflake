@@ -98,10 +98,10 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 23
+    assert len(with_quiz) == 28
     topics = load_topics_for_items(with_quiz)
-    assert len(topics) == 6
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6]
+    assert len(topics) == 7
+    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6]
 
 
 def _hint3_sql(item_id: str) -> str:
@@ -119,6 +119,30 @@ def test_rerunnable_hints_guard_their_ddl():
     undrop = sql.index(f"UNDROP TABLE {table}")
     assert create < drop < undrop
     assert "OR REPLACE" not in sql
+
+    sql = _hint3_sql("stream_changes")
+    src, stream = "LEARN_SNOWFLAKE.WORK.ORDERS_SRC", "LEARN_SNOWFLAKE.WORK.ORDERS_STREAM"
+    table = sql.index(f"CREATE OR REPLACE TABLE {src}")
+    replace_stream = sql.index(f"CREATE OR REPLACE STREAM {stream} ON TABLE {src}")
+    insert = sql.index(f"INSERT INTO {src}")
+    update = sql.index(f"UPDATE {src}")
+    assert table < replace_stream < min(insert, update)
+
+
+def test_stage6_hints_leave_tasks_and_dynamic_tables_suspended():
+    for item_id, root in (("task_merge", "APPLY_ORDERS"), ("task_graph", "GRAPH_ROOT")):
+        sql = _hint3_sql(item_id)
+        assert f"EXECUTE TASK LEARN_SNOWFLAKE.WORK.{root}" in sql, item_id
+        assert f"ALTER TASK LEARN_SNOWFLAKE.WORK.{root} RESUME" not in sql, item_id
+    graph = _hint3_sql("task_graph")
+    resume = graph.index("ALTER TASK LEARN_SNOWFLAKE.WORK.GRAPH_CHILD RESUME")
+    assert resume < graph.index("EXECUTE TASK LEARN_SNOWFLAKE.WORK.GRAPH_ROOT")
+    assert "SCHEDULE" not in graph.split("CREATE OR REPLACE TASK LEARN_SNOWFLAKE.WORK.GRAPH_CHILD")[1]
+    for item_id, table in (("dynamic_table", "CUSTOMER_ORDER_COUNTS"), ("scd2_dynamic", "CUSTOMER_SCD2")):
+        sql = _hint3_sql(item_id)
+        create = sql.index(f"CREATE OR REPLACE DYNAMIC TABLE LEARN_SNOWFLAKE.WORK.{table}")
+        suspend = sql.index(f"ALTER DYNAMIC TABLE LEARN_SNOWFLAKE.WORK.{table} SUSPEND")
+        assert create < suspend, item_id
 
 
 def test_raw_data_files_are_copies_of_the_dbt_seeds():

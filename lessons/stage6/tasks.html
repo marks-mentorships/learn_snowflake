@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Tasks and task graphs</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Tasks and task graphs</h1>
+<p>A stream tells you what changed. Something still has to read it on a schedule and apply the changes. In Snowflake that is a <strong>task</strong>: one SQL statement (or a stored procedure call) with a schedule, run by Snowflake without any outside scheduler.</p>
+<h2>A task</h2>
+<pre><code class="language-sql">CREATE OR REPLACE TASK LEARN_SNOWFLAKE.WORK.APPLY_ORDERS
+  WAREHOUSE = LEARN_WH
+  SCHEDULE = '60 MINUTES'
+  WHEN SYSTEM$STREAM_HAS_DATA('LEARN_SNOWFLAKE.WORK.ORDERS_STREAM')
+AS
+MERGE INTO LEARN_SNOWFLAKE.WORK.ORDERS_CURRENT t
+USING (
+  SELECT * FROM LEARN_SNOWFLAKE.WORK.ORDERS_STREAM
+   WHERE NOT (METADATA$ACTION = 'DELETE' AND METADATA$ISUPDATE)
+) s
+ON t.ID = s.ID
+WHEN MATCHED AND s.METADATA$ACTION = 'DELETE' THEN DELETE
+WHEN MATCHED THEN UPDATE SET
+  t.USER_ID = s.USER_ID, t.ORDER_DATE = s.ORDER_DATE, t.STATUS = s.STATUS
+WHEN NOT MATCHED AND s.METADATA$ACTION = 'INSERT' THEN
+  INSERT (ID, USER_ID, ORDER_DATE, STATUS)
+  VALUES (s.ID, s.USER_ID, s.ORDER_DATE, s.STATUS);
+</code></pre>
+<ul>
+<li><code>SCHEDULE</code> is an interval (<code>'60 MINUTES'</code>, <code>'10 SECONDS'</code>) or a cron line (<code>'USING CRON 0 6 * * * UTC'</code>).</li>
+<li><code>WHEN</code> is checked before each run. If it is false, the run is skipped and the warehouse stays asleep.</li>
+<li>The body is the <code>MERGE</code>. It reads the stream inside DML, so a successful run consumes the stream.</li>
+</ul>
+<p>The <code>WHERE</code> in the <code>USING</code> subquery drops the <code>DELETE</code> half of each update. Without it, order 1 appears twice in the source, once as <code>DELETE</code> and once as <code>INSERT</code>, and the <code>MERGE</code> fails with &ldquo;Duplicate row detected during DML action&rdquo;.</p>
+<h2>WHEN SYSTEM$STREAM_HAS_DATA</h2>
+<p><code>SYSTEM$STREAM_HAS_DATA</code> returns <code>TRUE</code> when the stream has rows. Snowflake evaluates <code>WHEN</code> in the cloud services layer, not on the warehouse, so a skipped run never resumes <code>LEARN_WH</code>. It is not quite free: each skipped check adds a small cloud services charge. Still, a task that checks every 5 minutes and runs twice a day costs two warehouse runs, not 288. Match the schedule to how often data arrives.</p>
+<p>Checking an empty stream with <code>SYSTEM$STREAM_HAS_DATA</code> also keeps it from going stale.</p>
+<h2>Suspended, resumed, run once</h2>
+<p>Every new task is created <strong>suspended</strong>. A suspended task never runs on its schedule.</p>
+<ul>
+<li><code>ALTER TASK ... RESUME</code> starts the schedule.</li>
+<li><code>ALTER TASK ... SUSPEND</code> stops it.</li>
+<li><code>EXECUTE TASK ...</code> runs a standalone or root task once, now, without resuming it.</li>
+</ul>
+<p><code>EXECUTE TASK</code> returns as soon as the run is scheduled, not when it finishes. To see the result, query task history:</p>
+<pre><code class="language-sql">SELECT NAME, STATE, SCHEDULED_TIME, ERROR_MESSAGE
+  FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.TASK_HISTORY(TASK_NAME =&gt; 'APPLY_ORDERS'))
+ ORDER BY SCHEDULED_TIME DESC;
+</code></pre>
+<p><code>STATE</code> goes from <code>SCHEDULED</code> to <code>EXECUTING</code> to <code>SUCCEEDED</code>, <code>FAILED</code>, <code>SKIPPED</code> or <code>CANCELLED</code>. The checker polls this until the run ends. <code>EXECUTE TASK ... AWAIT</code> waits for the run inside the statement instead.</p>
+<p>Every exercise in this course leaves its tasks suspended and runs them with <code>EXECUTE TASK</code>. A resumed task with a 60-minute schedule wakes the warehouse up to 24 times a day, and a trial account&rsquo;s credits go on runs nobody looks at. When you build a real pipeline, test it the same way: run it by hand while it is suspended, then resume it.</p>
+<p><code>SHOW TASKS</code> has a <code>state</code> column with <code>started</code> or <code>suspended</code>, a <code>schedule</code> column, a <code>condition</code> column with the <code>WHEN</code> text and a <code>definition</code> column with the body.</p>
+<h2>Warehouse or serverless</h2>
+<p>A task with <code>WAREHOUSE = ...</code> runs on that warehouse, and you pay for the warehouse while it runs, with the 60-second minimum each time it resumes. Leave out <code>WAREHOUSE</code> and the task is <strong>serverless</strong>: Snowflake picks and sizes the compute and bills for what the run uses.</p>
+<ul>
+<li><strong>Serverless</strong> suits short, regular tasks, where a warehouse would resume for a few seconds of work and bill a full minute. The owner role needs the <code>EXECUTE MANAGED TASK</code> privilege.</li>
+<li><strong>Warehouse</strong> suits tasks that share a warehouse that is running anyway, or that must not be interrupted. Serverless runs can occasionally fail on shared compute and should be safe to re-run.</li>
+</ul>
+<p>The exercises use <code>LEARN_WH</code>, so all compute for the course shows up on one warehouse.</p>
+<h2>Who can run tasks</h2>
+<p>A task runs with the privileges of the role that owns it. That role needs <code>CREATE TASK</code> on the schema to create it, <code>USAGE</code> on the warehouse, the account-level <code>EXECUTE TASK</code> privilege to run it (on a schedule or by hand), and the privileges for the SQL in the body. The exercises use <code>ACCOUNTADMIN</code>, which has all of them.</p>
+<h2>Task graphs</h2>
+<p>A task can name other tasks with <code>AFTER</code>. It then runs when they finish. Together they form a <strong>task graph</strong> with one root:</p>
+<pre><code class="language-sql">CREATE OR REPLACE TASK LEARN_SNOWFLAKE.WORK.GRAPH_ROOT
+  WAREHOUSE = LEARN_WH
+AS
+SELECT 1;
+
+CREATE OR REPLACE TASK LEARN_SNOWFLAKE.WORK.GRAPH_CHILD
+  WAREHOUSE = LEARN_WH
+  AFTER LEARN_SNOWFLAKE.WORK.GRAPH_ROOT
+AS
+INSERT INTO LEARN_SNOWFLAKE.WORK.GRAPH_RUNS SELECT CURRENT_TIMESTAMP();
+
+ALTER TASK LEARN_SNOWFLAKE.WORK.GRAPH_CHILD RESUME;
+
+EXECUTE TASK LEARN_SNOWFLAKE.WORK.GRAPH_ROOT;
+</code></pre>
+<p>The rules:</p>
+<ul>
+<li>Only the root has a schedule. Child tasks cannot have one. A root without a schedule runs only when started with <code>EXECUTE TASK</code>.</li>
+<li><code>EXECUTE TASK</code> works only on the root. It runs a suspended root without resuming it, but it <strong>skips child tasks that are suspended</strong>. So the child is resumed and the root is not.</li>
+<li>The root must be suspended before you recreate any task in the graph or add or remove a child.</li>
+<li>A child with several predecessors waits for all of them.</li>
+<li><code>SHOW TASKS</code> lists each child&rsquo;s <code>predecessors</code> as a JSON array of fully qualified names.</li>
+</ul>
+<p>A graph can also have one <strong>finalizer</strong> task, created with <code>FINALIZE = &lt;root&gt;</code>. It runs after every other task in the graph has run to completion. Use it to release resources, clean up and send notifications.</p>
+<p>In the exercise, the child is resumed and the root is suspended with no schedule. The child costs nothing between runs, because nothing starts the root except you.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Resuming the task to test it.</strong> Use <code>EXECUTE TASK</code>. A resumed task keeps running after you have moved on.</li>
+<li><strong>A suspended child.</strong> <code>EXECUTE TASK</code> on the root skips it, and task history shows no run for it.</li>
+<li><strong>Running a child directly.</strong> <code>EXECUTE TASK</code> on a child is an error. Start the root.</li>
+<li><strong>Reading the result too early.</strong> <code>EXECUTE TASK</code> returns before the run ends. Check task history, or use <code>AWAIT</code>.</li>
+<li><strong>An empty stream.</strong> With <code>WHEN SYSTEM$STREAM_HAS_DATA</code>, a run with nothing to do is <code>SKIPPED</code>. That is why &ldquo;Apply the stream with a task&rdquo; changes order 1 before it runs the task.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage6/task_merge.sql</code>. Create <code>ORDERS_CURRENT</code>, the task and run it once. Press <code>v</code>. The checker waits for the run.</li>
+<li>Run <code>SELECT * FROM LEARN_SNOWFLAKE.WORK.ORDERS_STREAM;</code>. It is empty: the <code>MERGE</code> consumed it.</li>
+<li>Open <code>exercises/stage6/task_graph.sql</code>. Create the two tasks, resume the child, run the root. Press <code>v</code>.</li>
+<li>In Snowsight, open Transformation, then Tasks, find <code>GRAPH_ROOT</code> and look at the graph and its run history.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

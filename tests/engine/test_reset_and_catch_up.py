@@ -230,7 +230,7 @@ def test_catch_up_workspace_upload_has_live_version_and_commit():
 
 
 def test_catch_up_sql_is_idempotent():
-    for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5"):
+    for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6"):
         text = (ROOT / f"setup/catch_up/{name}.sql").read_text().upper()
         without_views = re.sub(r"CREATE\s+OR\s+REPLACE\s+VIEW\b", "", text)
         assert not re.search(r"OR\s+REPLACE", without_views), name
@@ -284,6 +284,41 @@ def test_stage5_builds_the_data_protection_end_state_without_or_replace():
     assert "OR REPLACE" not in text
     header = (ROOT / "setup/catch_up/stage5.sql").read_text().splitlines()[0]
     assert header.startswith("--") and "stage4.sql" in header
+
+
+def test_stage6_builds_the_pipeline_objects_suspended_without_running_them():
+    stage6 = _statements("stage6")
+    assert stage6[0] == "USE ROLE ACCOUNTADMIN"
+    assert "USE WAREHOUSE LEARN_WH" in stage6
+    work = "LEARN_SNOWFLAKE.WORK"
+
+    def first(prefix):
+        return next(i for i, s in enumerate(stage6) if s.startswith(prefix))
+
+    src = first(f"CREATE TABLE IF NOT EXISTS {work}.ORDERS_SRC AS SELECT")
+    stream = first(f"CREATE STREAM IF NOT EXISTS {work}.ORDERS_STREAM ON TABLE {work}.ORDERS_SRC")
+    current = first(f"CREATE TABLE IF NOT EXISTS {work}.ORDERS_CURRENT LIKE {work}.ORDERS_SRC")
+    assert src < stream and src < current
+    for task in ("APPLY_ORDERS", "GRAPH_ROOT", "GRAPH_CHILD"):
+        first(f"CREATE TASK IF NOT EXISTS {work}.{task}")
+    assert first(f"CREATE TASK IF NOT EXISTS {work}.GRAPH_ROOT") < first(f"CREATE TASK IF NOT EXISTS {work}.GRAPH_CHILD")
+    assert "AFTER" in stage6[first(f"CREATE TASK IF NOT EXISTS {work}.GRAPH_CHILD")]
+    first(f"CREATE TABLE IF NOT EXISTS {work}.GRAPH_RUNS")
+    first(f"CREATE TABLE IF NOT EXISTS {work}.CUSTOMER_CHANGES")
+    for table in ("CUSTOMER_ORDER_COUNTS", "CUSTOMER_SCD2"):
+        create = first(f"CREATE DYNAMIC TABLE IF NOT EXISTS {work}.{table}")
+        suspend = stage6.index(f"ALTER DYNAMIC TABLE {work}.{table} SUSPEND")
+        assert create < suspend, table
+    assert first(f"CREATE TABLE IF NOT EXISTS {work}.CUSTOMER_CHANGES") < first(
+        f"CREATE DYNAMIC TABLE IF NOT EXISTS {work}.CUSTOMER_SCD2")
+    assert not any(s.startswith(("EXECUTE TASK", "DROP", "TRUNCATE")) for s in stage6)
+    assert not any(s.startswith("ALTER TASK") and s.endswith("RESUME") for s in stage6)
+    raw = "LEARN_SNOWFLAKE.RAW."
+    assert not any(s.startswith((f"DELETE FROM {raw}", f"INSERT INTO {raw}", f"UPDATE {raw}")) for s in stage6)
+    text = (ROOT / "setup/catch_up/stage6.sql").read_text().upper()
+    assert "OR REPLACE" not in text
+    header = (ROOT / "setup/catch_up/stage6.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage5.sql" in header
 
 
 def test_catch_up_error_names_connection(monkeypatch):

@@ -659,3 +659,170 @@ stages:
               name: RAW.RAW_ORDERS still has 99 rows
               sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS
               expected: "99"
+
+  - id: stage_6_pipelines
+    title: "Stage 6 — Pipelines inside Snowflake"
+    items:
+      - id: streams
+        title: "Streams"
+        type: lesson
+        file: lessons/stage6/streams.html
+
+      - id: stream_changes
+        title: "Capture changes with a stream"
+        type: exercise
+        lesson:   lessons/stage6/streams.html
+        exercise: exercises/stage6/stream_changes.sql
+        original: originals/stage6/stream_changes.sql
+        hints:    hints/stage6/stream_changes.md
+        quiz:     quiz/stage6.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: query_value
+              name: ORDERS_STREAM has 3 inserted rows
+              sql: >-
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_STREAM
+                WHERE METADATA$ACTION = 'INSERT' AND NOT METADATA$ISUPDATE
+              expected: "3"
+            - type: query_value
+              name: ORDERS_STREAM has 2 update rows (one DELETE, one INSERT)
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_STREAM WHERE METADATA$ISUPDATE
+              expected: "2"
+
+      - id: tasks
+        title: "Tasks and task graphs"
+        type: lesson
+        file: lessons/stage6/tasks.html
+
+      - id: task_merge
+        title: "Apply the stream with a task"
+        type: exercise
+        lesson:   lessons/stage6/tasks.html
+        exercise: exercises/stage6/task_merge.sql
+        original: originals/stage6/task_merge.sql
+        hints:    hints/stage6/task_merge.md
+        quiz:     quiz/stage6.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_text
+              show: TASKS
+              name: APPLY_ORDERS
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: condition
+              contains: SYSTEM$STREAM_HAS_DATA
+            - type: object_property
+              show: TASKS
+              name: APPLY_ORDERS
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: state
+              expected: suspended
+            - type: task_history
+              task: LEARN_SNOWFLAKE.WORK.APPLY_ORDERS
+              expected: SUCCEEDED
+            - type: query_value
+              name: ORDERS_CURRENT has orders 1001 to 1003
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_CURRENT WHERE ID BETWEEN 1001 AND 1003
+              expected: "3"
+
+      - id: task_graph
+        title: "Run a small task graph"
+        type: exercise
+        lesson:   lessons/stage6/tasks.html
+        exercise: exercises/stage6/task_graph.sql
+        original: originals/stage6/task_graph.sql
+        hints:    hints/stage6/task_graph.md
+        quiz:     quiz/stage6.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_text
+              show: TASKS
+              name: GRAPH_CHILD
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: predecessors
+              contains: GRAPH_ROOT
+            - type: object_property
+              show: TASKS
+              name: GRAPH_ROOT
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: state
+              expected: suspended
+            - type: task_history
+              task: LEARN_SNOWFLAKE.WORK.GRAPH_CHILD
+              expected: SUCCEEDED
+              wait_seconds: 120
+
+      - id: dynamic_tables
+        title: "Dynamic tables"
+        type: lesson
+        file: lessons/stage6/dynamic_tables.html
+
+      - id: dynamic_table
+        title: "Create a dynamic table"
+        type: exercise
+        lesson:   lessons/stage6/dynamic_tables.html
+        exercise: exercises/stage6/dynamic_table.sql
+        original: originals/stage6/dynamic_table.sql
+        hints:    hints/stage6/dynamic_table.md
+        quiz:     quiz/stage6.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: DYNAMIC TABLES
+              name: CUSTOMER_ORDER_COUNTS
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: query_value
+              name: CUSTOMER_ORDER_COUNTS has 62 rows, one per customer with orders
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.CUSTOMER_ORDER_COUNTS
+              expected: "62"
+            - type: query_value
+              name: CUSTOMER_ORDER_COUNTS target lag is 1 hour (3600 seconds)
+              sql: >-
+                SELECT MAX(TARGET_LAG_SEC)
+                FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.DYNAMIC_TABLES(
+                  NAME => 'LEARN_SNOWFLAKE.WORK.CUSTOMER_ORDER_COUNTS'))
+              expected: "3600"
+            - type: object_property
+              show: DYNAMIC TABLES
+              name: CUSTOMER_ORDER_COUNTS
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: scheduling_state
+              expected: SUSPENDED
+
+      - id: scd2_dynamic
+        title: "Slowly changing dimension with a dynamic table"
+        type: exercise
+        lesson:   lessons/stage6/dynamic_tables.html
+        exercise: exercises/stage6/scd2_dynamic.sql
+        original: originals/stage6/scd2_dynamic.sql
+        hints:    hints/stage6/scd2_dynamic.md
+        quiz:     quiz/stage6.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: query_value
+              name: CUSTOMER_SCD2 has 8 rows, one per change
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.CUSTOMER_SCD2
+              expected: "8"
+            - type: query_value
+              name: 5 rows are current, one per customer
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.CUSTOMER_SCD2 WHERE IS_CURRENT
+              expected: "5"
+            - type: query_value
+              name: no current row has a VALID_TO
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.CUSTOMER_SCD2 WHERE IS_CURRENT AND VALID_TO IS NOT NULL
+              expected: "0"
+            - type: object_property
+              show: DYNAMIC TABLES
+              name: CUSTOMER_SCD2
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: scheduling_state
+              expected: SUSPENDED

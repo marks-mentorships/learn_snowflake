@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Dynamic tables</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Dynamic tables</h1>
+<p>A stream and a task give you full control: you write the <code>MERGE</code>, pick the schedule and decide what happens to deletes. For many pipelines that is more than you need. You know what the result should look like as a <code>SELECT</code>, and you want it kept up to date. That is a <strong>dynamic table</strong>.</p>
+<h2>A query and a target lag</h2>
+<pre><code class="language-sql">CREATE OR REPLACE DYNAMIC TABLE LEARN_SNOWFLAKE.WORK.CUSTOMER_ORDER_COUNTS
+  TARGET_LAG = '1 hour'
+  WAREHOUSE = LEARN_WH
+AS
+SELECT USER_ID, COUNT(*) AS ORDER_COUNT
+  FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS
+ GROUP BY USER_ID;
+</code></pre>
+<p>You never insert into a dynamic table. Snowflake reads the query, finds its base tables (<code>RAW_ORDERS</code> here) and refreshes the table when they change, so that its contents are never more than the <strong>target lag</strong> behind them. The warehouse runs each refresh.</p>
+<p>For the course data the table has 62 rows: 99 orders placed by 62 different customers.</p>
+<h2>The first refresh</h2>
+<p>By default a dynamic table is created with <code>INITIALIZE = ON_CREATE</code>: the first refresh runs inside the <code>CREATE</code> statement, synchronously. If it fails, the <code>CREATE</code> fails with the error. So when the statement returns, the rows are there. With <code>INITIALIZE = ON_SCHEDULE</code> the table starts empty and fills at the first scheduled refresh.</p>
+<p><code>CREATE OR REPLACE</code> builds the new table hidden, refreshes it, then swaps it in for the old one. Readers never see an empty table.</p>
+<h2>Target lag</h2>
+<ul>
+<li>A duration from 60 seconds up: <code>'1 minute'</code>, <code>'20 minutes'</code>, <code>'1 hour'</code>, <code>'1 day'</code>. Shorter lag means more refreshes and more warehouse time.</li>
+<li><code>DOWNSTREAM</code>: refresh only when a dynamic table that reads this one needs fresh data. Use it for the middle steps of a chain, and give a duration only to the tables people query.</li>
+</ul>
+<p>Target lag is a goal, not a schedule. Snowflake decides when to refresh. If nothing changed in the base tables, a refresh does almost nothing. <code>INFORMATION_SCHEMA.DYNAMIC_TABLES()</code> reports the lag in seconds as <code>TARGET_LAG_SEC</code>, which is what the checker reads.</p>
+<h2>Refresh modes</h2>
+<ul>
+<li><code>INCREMENTAL</code> processes only the rows that changed since the last refresh.</li>
+<li><code>FULL</code> recomputes the whole query every time.</li>
+<li><code>AUTO</code>, the default, picks at creation: incremental (as <code>ADAPTIVE</code>) when the query supports it, full otherwise. <code>SHOW DYNAMIC TABLES</code> shows the result in <code>refresh_mode</code> and the reason in <code>refresh_mode_reason</code>.</li>
+</ul>
+<p>Most joins, aggregates and window functions can refresh incrementally. For small tables like the course&rsquo;s, full refresh is just as cheap.</p>
+<h2>Change tracking</h2>
+<p>Dynamic tables find changes the same way streams do, through change tracking on the base tables. Change tracking has to be on for every base table. Snowflake turns it on when the dynamic table&rsquo;s owner can (<code>ACCOUNTADMIN</code> owns <code>RAW_ORDERS</code> here), or you run <code>ALTER TABLE ... SET CHANGE_TRACKING = TRUE</code>. It adds hidden columns and leaves the rows as they are, so <code>RAW</code> still has its 100 customers, 99 orders and 113 payments.</p>
+<h2>Dynamic tables or streams and tasks</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Dynamic table</th>
+<th>Stream and task</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>You write</td>
+<td>a <code>SELECT</code></td>
+<td>the <code>MERGE</code>, the schedule, the condition</td>
+</tr>
+<tr>
+<td>Freshness</td>
+<td>target lag, chosen by Snowflake</td>
+<td>your schedule</td>
+</tr>
+<tr>
+<td>Deletes and updates</td>
+<td>handled by the refresh</td>
+<td>you handle them in the <code>MERGE</code></td>
+</tr>
+<tr>
+<td>Chains</td>
+<td>inferred from the queries</td>
+<td><code>AFTER</code> between tasks</td>
+</tr>
+<tr>
+<td>Good for</td>
+<td>transformations you can state as a query</td>
+<td>procedures, external calls, custom logic, exact timing</td>
+</tr>
+</tbody>
+</table>
+<p>dbt models, which Stage 7 covers, are also <code>SELECT</code>s. dbt runs them when you tell it to. A dynamic table runs them when the data changes.</p>
+<h2>Type 2 history with LEAD</h2>
+<p>A slowly changing dimension of type 2 keeps every version of a value with the time range it was valid for. The exercise builds one from a log of email changes:</p>
+<pre><code class="language-sql">CREATE OR REPLACE DYNAMIC TABLE LEARN_SNOWFLAKE.WORK.CUSTOMER_SCD2
+  TARGET_LAG = '1 hour'
+  WAREHOUSE = LEARN_WH
+AS
+SELECT CUSTOMER_ID,
+       EMAIL,
+       CHANGED_AT AS VALID_FROM,
+       LEAD(CHANGED_AT) OVER (PARTITION BY CUSTOMER_ID ORDER BY CHANGED_AT) AS VALID_TO,
+       LEAD(CHANGED_AT) OVER (PARTITION BY CUSTOMER_ID ORDER BY CHANGED_AT) IS NULL AS IS_CURRENT
+  FROM LEARN_SNOWFLAKE.WORK.CUSTOMER_CHANGES;
+</code></pre>
+<p><code>LEAD</code> takes <code>CHANGED_AT</code> from the customer&rsquo;s next change. The latest change has no next row, so its <code>VALID_TO</code> is <code>NULL</code> and it is the current version. The 8 changes for 5 customers give 8 rows, 5 of them current. When a new change lands in <code>CUSTOMER_CHANGES</code>, the next refresh closes the old current row and adds the new one, with no <code>MERGE</code> to write.</p>
+<h2>Why every exercise suspends</h2>
+<pre><code class="language-sql">ALTER DYNAMIC TABLE LEARN_SNOWFLAKE.WORK.CUSTOMER_ORDER_COUNTS SUSPEND;
+</code></pre>
+<p>A running dynamic table keeps watching its base tables, and each refresh resumes the warehouse, with its 60-second minimum. On a course account nobody needs those refreshes, so both exercises end with <code>SUSPEND</code>. A suspended dynamic table still answers queries with the rows from its last refresh. <code>ALTER DYNAMIC TABLE ... RESUME</code> turns refreshes back on, and <code>ALTER DYNAMIC TABLE ... REFRESH</code> runs one refresh by hand. Suspending a dynamic table also suspends the dynamic tables that read from it.</p>
+<p><code>SHOW DYNAMIC TABLES</code> shows <code>scheduling_state</code> as <code>RUNNING</code> or <code>SUSPENDED</code>.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>A short target lag on a test table.</strong> <code>'1 minute'</code> can resume the warehouse many times an hour while data changes. Suspend what you are not using.</li>
+<li><strong>Replacing a base table.</strong> <code>CREATE OR REPLACE TABLE</code> on a base table breaks the dynamic table on top of it until you recreate it. The exercise recreates <code>CUSTOMER_SCD2</code> after the seed for that reason.</li>
+<li><strong>Expecting an exact refresh time.</strong> Target lag is an upper bound Snowflake aims for. For exact timing, use a task.</li>
+<li><strong>Missing <code>PARTITION BY</code>.</strong> Without it, <code>LEAD</code> crosses from one customer to the next and only one row in the table is current.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage6/dynamic_table.sql</code>. Create <code>CUSTOMER_ORDER_COUNTS</code> and suspend it. Press <code>v</code>: 62 rows, 1 hour, suspended.</li>
+<li>Run <code>SHOW DYNAMIC TABLES IN SCHEMA LEARN_SNOWFLAKE.WORK;</code> and read <code>target_lag</code>, <code>refresh_mode</code> and <code>scheduling_state</code>.</li>
+<li>Open <code>exercises/stage6/scd2_dynamic.sql</code>. Build <code>CUSTOMER_SCD2</code> and suspend it. Press <code>v</code>.</li>
+<li>Run <code>SELECT * FROM LEARN_SNOWFLAKE.WORK.CUSTOMER_SCD2 ORDER BY CUSTOMER_ID, VALID_FROM;</code> and follow customer 1 through three emails.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>
