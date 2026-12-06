@@ -63,10 +63,11 @@ group by customer_id
 <li><code>refresh_mode</code> (<code>AUTO</code>, <code>FULL</code>, <code>INCREMENTAL</code>) and <code>initialize</code> (<code>ON_CREATE</code>, <code>ON_SCHEDULE</code>) map to the Snowflake options of the same names. The defaults are fine here.</li>
 </ul>
 <p>The result is the Stage 6 table again, 62 rows, now built from <code>stg_orders</code> and named <code>CUSTOMER_ORDER_COUNTS_DT</code> in <code>DBT_DEV</code>.</p>
-<p>On later runs dbt compares the config with the live table. If nothing changed, it leaves the table alone. If <code>target_lag</code> or the warehouse changed, it runs <code>ALTER DYNAMIC TABLE</code>. If the query changed, it replaces the table.</p>
+<p>On later runs dbt compares the config with the live table. If nothing changed, it leaves the table alone. If <code>target_lag</code> or the warehouse changed, it runs <code>ALTER DYNAMIC TABLE</code>. dbt-snowflake does not compare the query: if you change the <code>SELECT</code>, a plain <code>dbt build</code> keeps the old definition, and only <code>dbt build --full-refresh</code> replaces the table with the new one. The exercise&rsquo;s check runs with <code>--full-refresh</code> for that reason.</p>
 <h3>Keeping it suspended</h3>
 <p>Every Stage 6 dynamic table ended with <code>ALTER DYNAMIC TABLE ... SUSPEND</code>, so it never wakes the warehouse on its own. dbt has no setting for &ldquo;build it suspended&rdquo;, so the model does it with a <strong>post-hook</strong>, SQL that dbt runs right after it builds the model. <code>{{ this }}</code> is the model&rsquo;s own table.</p>
-<p>This does not get in the way of the next run. dbt decides what to do from the table&rsquo;s config (lag, warehouse, refresh mode), not from whether it is running. An unchanged table is left as it is, and the hook suspends it again. A changed query replaces the table, which starts it running, and the hook suspends the new one. A suspended dynamic table still answers queries with the rows from its last refresh.</p>
+<p>This does not get in the way of the next run. dbt decides what to do from the table&rsquo;s config (lag, warehouse, refresh mode), not from whether it is running. An unchanged table is left as it is, and the hook suspends it again. With <code>--full-refresh</code>, dbt replaces the table, which starts it running, and the hook suspends the new one. A suspended dynamic table still answers queries with the rows from its last refresh.</p>
+<p>The upstream view matters too. Every <code>dbt build</code> of the staging models replaces <code>stg_orders</code>, and the suspended dynamic table built on the old view does not follow it: run the dynamic table with <code>--full-refresh</code> after rebuilding staging so it picks up the new upstream.</p>
 <p>dbt-snowflake also offers <code>scheduler='DISABLE'</code> with no <code>target_lag</code>: Snowflake never refreshes the table on a schedule, and dbt refreshes it on each run. That fits a dynamic table that dbt alone keeps fresh. The course uses <code>target_lag</code> with a suspend so the model matches Stage 6.</p>
 <h2>Incremental models and merge</h2>
 <p>A table model is rebuilt from scratch on every run. For a large table that only gains a few rows a day, that is wasted work. An <strong>incremental</strong> model builds the table once, then on each later run selects only the new rows and merges them in:</p>
@@ -95,7 +96,7 @@ when not matched then insert ...
 </code></pre>
 <p><code>merge</code> is the default strategy on Snowflake. <code>unique_key</code> is what makes it safe to select overlapping rows: a row whose key is already in the table updates it, any other row is inserted. Without a <code>unique_key</code> there is nothing to match on, and dbt-snowflake runs a plain <code>insert into</code> instead of a <code>merge</code>, so the latest day would be added again on each run. The key must be unique in the new rows, or Snowflake stops with a nondeterministic merge error.</p>
 <p><code>dbt build --full-refresh</code> ignores the table and rebuilds it from the whole <code>SELECT</code>, which is how you recover after changing the model&rsquo;s logic.</p>
-<p>The exercise&rsquo;s check runs <code>dbt build --select orders</code> twice: the first run may create the table, the second must merge. <code>ORDERS</code> still has 99 rows, and query history has a <code>merge into ... dbt_dev.orders</code> by <code>LEARN_DBT</code>.</p>
+<p>The exercise&rsquo;s check runs <code>dbt build --select orders</code> twice: the first with <code>--full-refresh</code>, so the table is rebuilt from scratch whatever an earlier attempt left, the second without it, so it must merge. <code>ORDERS</code> still has 99 rows, and query history has a <code>merge into ... dbt_dev.orders</code> by <code>LEARN_DBT</code>.</p>
 <h2>Which materialization</h2>
 <table>
 <thead>
@@ -143,6 +144,7 @@ when not matched then insert ...
 <li><strong>Expecting Time Travel on a dbt table.</strong> Transient tables keep at most one day. Use <code>transient=false</code> where it matters.</li>
 <li><strong>A <code>snowflake_warehouse</code> the role cannot use.</strong> dbt fails at <code>use warehouse</code>. Grant <code>USAGE</code> first.</li>
 <li><strong>A dynamic table left running.</strong> Each refresh can resume the warehouse. Suspend it, here with a post-hook.</li>
+<li><strong>Changing a dynamic table&rsquo;s query without <code>--full-refresh</code>.</strong> dbt compares only the config, so the old query stays.</li>
 <li><strong>An incremental model without <code>unique_key</code>.</strong> dbt inserts instead of merging, and overlapping rows are added again.</li>
 <li><strong>Changing an incremental model&rsquo;s logic.</strong> Old rows keep the old logic until you run with <code>--full-refresh</code>.</li>
 </ul>

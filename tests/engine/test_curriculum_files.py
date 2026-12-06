@@ -189,6 +189,15 @@ def test_dbt_exercises_each_point_at_one_file_in_the_course_project():
         assert item["snowflake_checks"]["rules"][0]["type"] == "dbt_command", item_id
 
 
+def test_dbt_rebuild_rules_use_full_refresh_where_dbt_would_keep_old_state():
+    def dbt_args(item_id):
+        return [r["args"] for r in _item(item_id)["snowflake_checks"]["rules"] if r["type"] == "dbt_command"]
+
+    assert dbt_args("dynamic_mart") == [["build", "--select", "customer_order_counts_dt", "--full-refresh"]]
+    assert dbt_args("incremental_merge") == [["build", "--select", "orders", "--full-refresh"],
+                                             ["build", "--select", "orders"]]
+
+
 def test_dbt_profile_has_three_targets_and_no_secrets():
     profile = yaml.safe_load((DBT_PROJECT / "profiles.yml").read_text())["learn_snowflake"]
     assert profile["target"] == "dev"

@@ -50,6 +50,6 @@ where order_date >= (select max(order_date) from {{ this }})
 {% endif %}
 ```
 
-The checker runs `dbt build --select orders` twice. The first run creates `DBT_DEV.ORDERS` with `create table ... as` if it is missing (or drops the view the scaffold built). The second run finds the table, builds a temporary view of the new rows, and runs `merge into ... using ... on ... order_id`. The table still has 99 rows, and query history has the `MERGE` by `LEARN_DBT`.
+The checker runs `dbt build --select orders` twice. The first run adds `--full-refresh`, so dbt rebuilds `DBT_DEV.ORDERS` from the whole `select`, whatever an earlier attempt or the scaffold's view left behind. The second run finds the table, builds a temporary view of the new rows, and runs `merge into ... using ... on ... order_id`. The table still has 99 rows, and query history has the `MERGE` by `LEARN_DBT`.
 
 If the count is 100 or more, the `unique_key` line is missing: without it dbt-snowflake runs `insert into` instead of `merge`, so the latest day was added again. If there is no `MERGE`, the second run rebuilt the table: check that `materialized='incremental'` is spelled right. To start over from an empty table, run `dbt build --select orders --full-refresh` with the command the checker prints.

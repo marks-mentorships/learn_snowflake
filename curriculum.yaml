@@ -978,7 +978,7 @@ stages:
         snowflake_checks:
           rules:
             - type: dbt_command
-              args: [build, --select, customer_order_counts_dt]
+              args: [build, --select, customer_order_counts_dt, --full-refresh]
             - type: object_exists
               show: DYNAMIC TABLES
               name: CUSTOMER_ORDER_COUNTS_DT
@@ -1006,7 +1006,7 @@ stages:
         snowflake_checks:
           rules:
             - type: dbt_command
-              args: [build, --select, orders]
+              args: [build, --select, orders, --full-refresh]
             - type: dbt_command
               args: [build, --select, orders]
             - type: query_value

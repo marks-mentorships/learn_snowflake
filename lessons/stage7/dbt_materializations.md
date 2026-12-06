@@ -75,13 +75,15 @@ group by customer_id
 
 The result is the Stage 6 table again, 62 rows, now built from `stg_orders` and named `CUSTOMER_ORDER_COUNTS_DT` in `DBT_DEV`.
 
-On later runs dbt compares the config with the live table. If nothing changed, it leaves the table alone. If `target_lag` or the warehouse changed, it runs `ALTER DYNAMIC TABLE`. If the query changed, it replaces the table.
+On later runs dbt compares the config with the live table. If nothing changed, it leaves the table alone. If `target_lag` or the warehouse changed, it runs `ALTER DYNAMIC TABLE`. dbt-snowflake does not compare the query: if you change the `SELECT`, a plain `dbt build` keeps the old definition, and only `dbt build --full-refresh` replaces the table with the new one. The exercise's check runs with `--full-refresh` for that reason.
 
 ### Keeping it suspended
 
 Every Stage 6 dynamic table ended with `ALTER DYNAMIC TABLE ... SUSPEND`, so it never wakes the warehouse on its own. dbt has no setting for "build it suspended", so the model does it with a **post-hook**, SQL that dbt runs right after it builds the model. `{{ this }}` is the model's own table.
 
-This does not get in the way of the next run. dbt decides what to do from the table's config (lag, warehouse, refresh mode), not from whether it is running. An unchanged table is left as it is, and the hook suspends it again. A changed query replaces the table, which starts it running, and the hook suspends the new one. A suspended dynamic table still answers queries with the rows from its last refresh.
+This does not get in the way of the next run. dbt decides what to do from the table's config (lag, warehouse, refresh mode), not from whether it is running. An unchanged table is left as it is, and the hook suspends it again. With `--full-refresh`, dbt replaces the table, which starts it running, and the hook suspends the new one. A suspended dynamic table still answers queries with the rows from its last refresh.
+
+The upstream view matters too. Every `dbt build` of the staging models replaces `stg_orders`, and the suspended dynamic table built on the old view does not follow it: run the dynamic table with `--full-refresh` after rebuilding staging so it picks up the new upstream.
 
 dbt-snowflake also offers `scheduler='DISABLE'` with no `target_lag`: Snowflake never refreshes the table on a schedule, and dbt refreshes it on each run. That fits a dynamic table that dbt alone keeps fresh. The course uses `target_lag` with a suspend so the model matches Stage 6.
 
@@ -119,7 +121,7 @@ when not matched then insert ...
 
 `dbt build --full-refresh` ignores the table and rebuilds it from the whole `SELECT`, which is how you recover after changing the model's logic.
 
-The exercise's check runs `dbt build --select orders` twice: the first run may create the table, the second must merge. `ORDERS` still has 99 rows, and query history has a `merge into ... dbt_dev.orders` by `LEARN_DBT`.
+The exercise's check runs `dbt build --select orders` twice: the first with `--full-refresh`, so the table is rebuilt from scratch whatever an earlier attempt left, the second without it, so it must merge. `ORDERS` still has 99 rows, and query history has a `merge into ... dbt_dev.orders` by `LEARN_DBT`.
 
 ## Which materialization
 
@@ -135,6 +137,7 @@ The exercise's check runs `dbt build --select orders` twice: the first run may c
 - **Expecting Time Travel on a dbt table.** Transient tables keep at most one day. Use `transient=false` where it matters.
 - **A `snowflake_warehouse` the role cannot use.** dbt fails at `use warehouse`. Grant `USAGE` first.
 - **A dynamic table left running.** Each refresh can resume the warehouse. Suspend it, here with a post-hook.
+- **Changing a dynamic table's query without `--full-refresh`.** dbt compares only the config, so the old query stays.
 - **An incremental model without `unique_key`.** dbt inserts instead of merging, and overlapping rows are added again.
 - **Changing an incremental model's logic.** Old rows keep the old logic until you run with `--full-refresh`.
 
