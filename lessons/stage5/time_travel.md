@@ -105,7 +105,7 @@ On the first run the table may not exist, so `IF NOT EXISTS` creates it. On ever
 
 ## Common pitfalls
 
-- **Using AT instead of BEFORE with a statement ID.** `AT(STATEMENT => del_qid)` includes the `DELETE`, so you get 95 rows back, not 99.
+- **Using AT instead of BEFORE with a statement ID.** `AT(STATEMENT => $del_qid)` includes the `DELETE`, so you get 95 rows back, not 99.
 - **A statement between the DELETE and the SET.** `LAST_QUERY_ID()` then returns that statement's ID.
 - **Forgetting the $.** `del_qid` without `$` is read as a column name.
 - **Deleting from RAW.** Exercises change copies in `WORK`. If `RAW_ORDERS` is not 99 rows, run `snowflake-learn catch-up 3`.

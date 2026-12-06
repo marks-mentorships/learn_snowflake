@@ -1,6 +1,6 @@
 -- Catch-up for the end of Stage 5. Runs after stage0.sql to stage4.sql (catch-up 5 runs all six). Safe to run more than once.
 -- The tables are built from RAW with IF NOT EXISTS, never replaced. Each INSERT adds only the ids that are missing and the DELETEs remove only rows that are still there, so a second run changes no counts.
--- No DROP or UNDROP: the undrop check looks for an UNDROP in its own session, so run that exercise again after a catch-up.
+-- No DROP or UNDROP: catch-up does not need to undrop, because the undrop check runs the exercise file itself.
 USE ROLE ACCOUNTADMIN;
 USE WAREHOUSE LEARN_WH;
 

@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import yaml
@@ -115,7 +116,7 @@ def test_rerunnable_hints_guard_their_ddl():
     sql = _hint3_sql("undrop")
     table = "LEARN_SNOWFLAKE.WORK.ORDERS_TT"
     create = sql.index(f"CREATE TABLE IF NOT EXISTS {table}")
-    drop = sql.index(f"DROP TABLE {table}")
+    drop = re.search(rf"(?<!UN)DROP TABLE {re.escape(table)}", sql).start()
     undrop = sql.index(f"UNDROP TABLE {table}")
     assert create < drop < undrop
     assert "OR REPLACE" not in sql

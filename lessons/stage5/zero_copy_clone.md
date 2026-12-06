@@ -12,7 +12,7 @@ From then on the two are independent:
 - A change on the source writes micro-partitions that belong only to the source.
 - Neither side ever sees the other's changes.
 
-Storage grows only for the micro-partitions that are new on either side. A clone of a 1 TB table that changes 1% of its rows costs about 10 GB of extra storage.
+Storage grows only for the micro-partitions that are new on either side. A clone of a 1 TB table whose changes touch 1% of its micro-partitions costs about 10 GB of extra storage.
 
 ## Cloning a schema
 
@@ -53,6 +53,7 @@ A clone of a database or schema includes the child objects that exist when it ru
 - **Table stages are empty.** Each cloned table gets its own table stage, without the source's files.
 - **Pipes on internal stages are not cloned.** Only pipes that load from external stages (S3, GCS, Azure) come along, and they do not load anything until you resume them.
 - **Tasks are suspended.** Cloned tasks do not run until you resume them, so a dev clone does not start writing on a schedule.
+- **Tasks are not cloned from the past.** A schema or database cloned with `AT` or `BEFORE` has no tasks. A clone of the current state does.
 - **Streams lose their pending rows.** Unconsumed changes in a stream are not available in the clone.
 - **Load history is not cloned.** `COPY INTO` on a cloned table can load files again that the source already loaded.
 - **External tables are not cloned.**

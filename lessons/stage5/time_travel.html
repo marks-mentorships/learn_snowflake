@@ -84,7 +84,7 @@ UNDROP TABLE LEARN_SNOWFLAKE.WORK.ORDERS_TT;
 <p>On the first run the table may not exist, so <code>IF NOT EXISTS</code> creates it. On every later run it already exists, the create does nothing, and <code>DROP</code> then <code>UNDROP</code> act on the same table. The checker then looks in its own session&rsquo;s query history for a successful <code>UNDROP TABLE ... ORDERS_TT</code>.</p>
 <h2>Common pitfalls</h2>
 <ul>
-<li><strong>Using AT instead of BEFORE with a statement ID.</strong> <code>AT(STATEMENT =&gt; del_qid)</code> includes the <code>DELETE</code>, so you get 95 rows back, not 99.</li>
+<li><strong>Using AT instead of BEFORE with a statement ID.</strong> <code>AT(STATEMENT =&gt; $del_qid)</code> includes the <code>DELETE</code>, so you get 95 rows back, not 99.</li>
 <li><strong>A statement between the DELETE and the SET.</strong> <code>LAST_QUERY_ID()</code> then returns that statement&rsquo;s ID.</li>
 <li><strong>Forgetting the $.</strong> <code>del_qid</code> without <code>$</code> is read as a column name.</li>
 <li><strong>Deleting from RAW.</strong> Exercises change copies in <code>WORK</code>. If <code>RAW_ORDERS</code> is not 99 rows, run <code>snowflake-learn catch-up 3</code>.</li>

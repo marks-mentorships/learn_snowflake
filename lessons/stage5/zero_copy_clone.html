@@ -21,7 +21,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li>A change on the source writes micro-partitions that belong only to the source.</li>
 <li>Neither side ever sees the other&rsquo;s changes.</li>
 </ul>
-<p>Storage grows only for the micro-partitions that are new on either side. A clone of a 1 TB table that changes 1% of its rows costs about 10 GB of extra storage.</p>
+<p>Storage grows only for the micro-partitions that are new on either side. A clone of a 1 TB table whose changes touch 1% of its micro-partitions costs about 10 GB of extra storage.</p>
 <h2>Cloning a schema</h2>
 <pre><code class="language-sql">CREATE SCHEMA IF NOT EXISTS LEARN_SNOWFLAKE.RAW_DEV CLONE LEARN_SNOWFLAKE.RAW;
 </code></pre>
@@ -45,6 +45,7 @@ CREATE DATABASE LEARN_SNOWFLAKE_DEV CLONE LEARN_SNOWFLAKE;
 <li><strong>Table stages are empty.</strong> Each cloned table gets its own table stage, without the source&rsquo;s files.</li>
 <li><strong>Pipes on internal stages are not cloned.</strong> Only pipes that load from external stages (S3, GCS, Azure) come along, and they do not load anything until you resume them.</li>
 <li><strong>Tasks are suspended.</strong> Cloned tasks do not run until you resume them, so a dev clone does not start writing on a schedule.</li>
+<li><strong>Tasks are not cloned from the past.</strong> A schema or database cloned with <code>AT</code> or <code>BEFORE</code> has no tasks. A clone of the current state does.</li>
 <li><strong>Streams lose their pending rows.</strong> Unconsumed changes in a stream are not available in the clone.</li>
 <li><strong>Load history is not cloned.</strong> <code>COPY INTO</code> on a cloned table can load files again that the source already loaded.</li>
 <li><strong>External tables are not cloned.</strong></li>
