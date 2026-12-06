@@ -4,7 +4,7 @@
 text('CUSTOMERS_PII',1000,80,50);
 const cols=[['ID',60,260],['FIRST_NAME',280,660],['LAST_NAME',680,1220],['EMAIL',1240,1940]];
 cols.forEach(([n,a,b])=>{rect(a,120,b-a,100,{strokeWidth:2.6});text(n,(a+b)/2,185,42);});
-text('no tag, no policy',360,300,36,'middle',GREY);
+text('no policy',360,300,36,'middle',GREY);
 highlight(700,270,500,560);                   // masked through the tag
 rect(740,300,420,130);
 text("PII = 'name'",950,355,42);

@@ -103,7 +103,7 @@ Snowpark is not in the course environment. Every current Snowpark release needs 
 # /// script
 # requires-python = ">=3.11,<3.15"
 # dependencies = [
-#     "snowflake-snowpark-python[secure-local-storage]",
+#     "snowflake-snowpark-python[secure-local-storage]>=1.59",
 # ]
 # ///
 ```

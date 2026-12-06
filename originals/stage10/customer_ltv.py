@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.11,<3.15"
 # dependencies = [
-#     "snowflake-snowpark-python[secure-local-storage]",
+#     "snowflake-snowpark-python[secure-local-storage]>=1.59",
 # ]
 # ///
 """Exercise: run Snowpark from your laptop.

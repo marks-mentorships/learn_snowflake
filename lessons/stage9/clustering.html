@@ -70,7 +70,7 @@ ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE RESUME RECLUSTER;
 <p>While suspended, the table is never reclustered and incurs no clustering charges. <code>SHOW TABLES</code> shows the state in <code>automatic_clustering</code> (<code>ON</code> or <code>OFF</code>) and the key in <code>cluster_by</code>, written <code>LINEAR(O_ORDERDATE)</code>. The <code>INFORMATION_SCHEMA.TABLES</code> view has the same as <code>AUTO_CLUSTERING_ON</code> and <code>CLUSTERING_KEY</code>.</p>
 <p>Two rules shape the exercise:</p>
 <ul>
-<li><strong>Setting a key resumes Automatic Clustering.</strong> That includes setting the same key again; Snowflake counts restating the key as a change. So <code>SUSPEND RECLUSTER</code> comes after the key, on every run.</li>
+<li><strong>Changing the key resumes Automatic Clustering.</strong> Adding the word <code>LINEAR</code>, as in <code>CLUSTER BY LINEAR(O_ORDERDATE)</code>, counts as a change even when the column stays the same. So <code>SUSPEND RECLUSTER</code> comes after every key statement, on every run.</li>
 <li><strong>Set the key only when it is missing.</strong> A changed key can start a one-time clustering cost, so the exercise reads <code>cluster_by</code> first, inside a Snowflake Scripting block:</li>
 </ul>
 <pre><code class="language-sql">EXECUTE IMMEDIATE $$
@@ -102,7 +102,7 @@ ORDER BY 1, 2;
 <h2>Common pitfalls</h2>
 <ul>
 <li><strong>Clustering a small table.</strong> A few micro-partitions prune fine already; the key only adds cost.</li>
-<li><strong>Re-running <code>CLUSTER BY</code> and forgetting to suspend.</strong> Automatic Clustering is on again.</li>
+<li><strong>Changing the key and forgetting to suspend.</strong> Automatic Clustering is on again.</li>
 <li><strong>A key on a column nobody filters on.</strong> Pruning only helps queries that filter or sort on the key.</li>
 <li><strong>A high-cardinality key.</strong> Expensive to maintain; cluster on an expression such as a date instead.</li>
 </ul>

@@ -59,15 +59,15 @@ questions:
   - id: stage9_05
     difficulty: medium
     type: multiple_choice
-    prompt: "ORDERS_SAMPLE has the key O_ORDERDATE and Automatic Clustering suspended. You run ALTER TABLE ORDERS_SAMPLE CLUSTER BY (O_ORDERDATE) again. What is the state afterwards?"
+    prompt: "ORDERS_SAMPLE has the key O_ORDERDATE and Automatic Clustering suspended. You run ALTER TABLE ORDERS_SAMPLE CLUSTER BY LINEAR(O_ORDERDATE). What is the state afterwards?"
     options:
-      a: "Automatic Clustering is on again: setting a clustering key resumes it, so suspend it again"
+      a: "Automatic Clustering is on again: changing the clustering key resumes it, so suspend it again"
       b: "Nothing changes, because the key is the same"
       c: "The statement fails, because the table already has a key"
       d: "The key is dropped, because CLUSTER BY toggles it"
     answer: a
     explanation: |
-      Changing the clustering key resumes Automatic Clustering, which then bills serverless credits for reclustering, and Snowflake counts restating the key as a change. That is why the exercise sets the key only when `SHOW TABLES` does not list it and runs `SUSPEND RECLUSTER` after it on every run.
+      Changing the clustering key resumes Automatic Clustering, which then bills serverless credits for reclustering, and Snowflake counts adding the word `LINEAR` as a change even when the column stays the same. That is why the exercise sets the key only when `SHOW TABLES` does not list it and runs `SUSPEND RECLUSTER` after it on every run.
     related_item: clustering
 
   - id: stage9_06

@@ -2,7 +2,7 @@
 
 Four statements after the `USE` lines: a `CREATE TABLE IF NOT EXISTS ... AS SELECT`, an `EXECUTE IMMEDIATE` block that sets the key only when it is missing, an `ALTER TABLE ... SUSPEND RECLUSTER`, and a `SELECT` of `SYSTEM$CLUSTERING_INFORMATION`.
 
-Order matters. Setting a clustering key turns Automatic Clustering on, and so does setting the same key again. Suspend it after the key, on every run, so the table is never reclustered and costs no clustering credits.
+Order matters. Changing a clustering key turns Automatic Clustering on, and adding `LINEAR` counts as a change even with the same column. Suspend it after every key statement, on every run, so the table is never reclustered and costs no clustering credits.
 
 ## Hint 2
 

@@ -14,8 +14,9 @@
 --      ORDERS_SAMPLE.
 --
 -- Tips:
---   Setting a clustering key, even the same one again, resumes Automatic
---   Clustering, which runs on serverless compute and is billed. Look the key
+--   Changing the clustering key resumes Automatic Clustering, which runs on
+--   serverless compute and is billed. Adding LINEAR counts as a change even
+--   with the same column, so suspend after every key statement. Look the key
 --   up first: SHOW TABLES has a cluster_by column, which you can read with
 --   RESULT_SCAN(LAST_QUERY_ID()) inside a Snowflake Scripting block passed to
 --   EXECUTE IMMEDIATE $$ ... $$. Output columns of SHOW are lower case, so

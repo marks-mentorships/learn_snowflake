@@ -246,7 +246,7 @@ So every exercise leaves its tasks suspended and runs them once with `EXECUTE TA
 
 Automatic Clustering, search optimization and query acceleration run on serverless compute, not on `LEARN_WH`. They bill their own credits, and `LEARN_MONITOR` does not cover them. Each exercise keeps them to a one-off cost or none:
 
-- **Automatic Clustering.** Setting a clustering key turns it on, and setting the same key again turns it back on. The exercise sets `O_ORDERDATE` only when the key is missing and runs `SUSPEND RECLUSTER` right after it, on every run, so `automatic_clustering` ends `OFF`. A suspended table incurs no clustering charges.
+- **Automatic Clustering.** Setting or changing a clustering key turns it on, and adding `LINEAR` counts as a change even with the same column, so suspend after every key statement. The exercise sets `O_ORDERDATE` only when the key is missing and runs `SUSPEND RECLUSTER` right after it, on every run, so `automatic_clustering` ends `OFF`. A suspended table incurs no clustering charges.
 - **Search optimization.** The exercise adds it on `ORDERS_SAMPLE` only when `search_optimization` is `OFF`, because each `ADD` extends the configuration. The first build bills serverless credits once. `ORDERS_SAMPLE` never changes afterwards, so there is no maintenance, only the storage of the search access path. Search optimization cannot be suspended. To stop paying for the storage, drop it: `ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE DROP SEARCH OPTIMIZATION ON EQUALITY(O_CUSTKEY);`. Adding it back costs a full build again.
 - **Query acceleration.** The exercise only calls `SYSTEM$ESTIMATE_QUERY_ACCELERATION`. It never sets `ENABLE_QUERY_ACCELERATION` on a warehouse, so there is nothing to switch off.
 

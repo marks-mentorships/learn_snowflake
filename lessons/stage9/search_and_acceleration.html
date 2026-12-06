@@ -12,7 +12,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 </head>
 <body>
 <h1>Search optimization and query acceleration</h1>
-<p>Clustering helps queries that filter on a range of the key, such as a month of orders. Two more services cover other shapes of slow query. <strong>Search optimization</strong> finds a few rows in a large table, such as the orders of one customer. <strong>Query acceleration</strong> lends a warehouse extra compute for the large scan inside a query. Both need Enterprise Edition or higher; a trial account is Enterprise. Both bill serverless credits, apart from the warehouse.</p>
+<p>Clustering helps queries that filter on a range of the key, such as a month of orders. Two more services cover other shapes of slow query. <strong>Search optimization</strong> finds a few rows in a large table, such as the orders of one customer. <strong>Query acceleration</strong> lends a warehouse extra compute for the large scan inside a query. Both need Enterprise Edition or higher; the course&rsquo;s trial is Enterprise. Both bill serverless credits, apart from the warehouse.</p>
 <h2>Search optimization</h2>
 <p>A point lookup returns one or a few rows: <code>WHERE O_CUSTKEY = 60001</code>. Pruning by value ranges helps little here, because customer keys are spread over every micro-partition. Search optimization builds a <strong>search access path</strong>, a structure that records which values may be in which micro-partition, so the lookup can skip the rest.</p>
 <p>It helps:</p>

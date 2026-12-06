@@ -233,7 +233,8 @@ def test_catch_up_sql_is_idempotent():
     for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6", "stage7", "stage8", "stage9",
                  "stage10"):
         text = (ROOT / f"setup/catch_up/{name}.sql").read_text().upper()
-        without_views = re.sub(r"CREATE\s+OR\s+REPLACE\s+(VIEW|PROCEDURE)\b", "", text)
+        exempt = "VIEW|PROCEDURE" if name == "stage10" else "VIEW"
+        without_views = re.sub(rf"CREATE\s+OR\s+REPLACE\s+({exempt})\b", "", text)
         assert not re.search(r"OR\s+REPLACE", without_views), name
 
 

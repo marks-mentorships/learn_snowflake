@@ -1295,7 +1295,7 @@ stages:
             - type: query_value
               name: the second run scanned no bytes, so it came from the result cache
               sql: >-
-                SELECT IFF(BYTES_SCANNED = 0, 'yes', 'no')
+                SELECT IFF(COALESCE(BYTES_SCANNED, 0) = 0, 'yes', 'no')
                 FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.QUERY_HISTORY_BY_SESSION())
                 WHERE QUERY_ID = $second_qid
               expected: "yes"

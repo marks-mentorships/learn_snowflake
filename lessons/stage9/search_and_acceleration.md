@@ -1,6 +1,6 @@
 # Search optimization and query acceleration
 
-Clustering helps queries that filter on a range of the key, such as a month of orders. Two more services cover other shapes of slow query. **Search optimization** finds a few rows in a large table, such as the orders of one customer. **Query acceleration** lends a warehouse extra compute for the large scan inside a query. Both need Enterprise Edition or higher; a trial account is Enterprise. Both bill serverless credits, apart from the warehouse.
+Clustering helps queries that filter on a range of the key, such as a month of orders. Two more services cover other shapes of slow query. **Search optimization** finds a few rows in a large table, such as the orders of one customer. **Query acceleration** lends a warehouse extra compute for the large scan inside a query. Both need Enterprise Edition or higher; the course's trial is Enterprise. Both bill serverless credits, apart from the warehouse.
 
 ## Search optimization
 

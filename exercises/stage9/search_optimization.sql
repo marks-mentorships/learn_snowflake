@@ -6,7 +6,7 @@
 --
 -- Before you start: finish "Cluster a copy of the orders", which creates
 -- LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE. Search optimization needs Enterprise
--- Edition or higher; a trial account is Enterprise.
+-- Edition or higher; the course's trial is Enterprise.
 --
 -- Task:
 --   1. Add search optimization ON EQUALITY(O_CUSTKEY) to ORDERS_SAMPLE, only

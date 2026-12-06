@@ -79,7 +79,7 @@ While suspended, the table is never reclustered and incurs no clustering charges
 
 Two rules shape the exercise:
 
-- **Setting a key resumes Automatic Clustering.** That includes setting the same key again; Snowflake counts restating the key as a change. So `SUSPEND RECLUSTER` comes after the key, on every run.
+- **Changing the key resumes Automatic Clustering.** Adding the word `LINEAR`, as in `CLUSTER BY LINEAR(O_ORDERDATE)`, counts as a change even when the column stays the same. So `SUSPEND RECLUSTER` comes after every key statement, on every run.
 - **Set the key only when it is missing.** A changed key can start a one-time clustering cost, so the exercise reads `cluster_by` first, inside a Snowflake Scripting block:
 
 ```sql
@@ -121,7 +121,7 @@ ORDER BY 1, 2;
 ## Common pitfalls
 
 - **Clustering a small table.** A few micro-partitions prune fine already; the key only adds cost.
-- **Re-running `CLUSTER BY` and forgetting to suspend.** Automatic Clustering is on again.
+- **Changing the key and forgetting to suspend.** Automatic Clustering is on again.
 - **A key on a column nobody filters on.** Pruning only helps queries that filter or sort on the key.
 - **A high-cardinality key.** Expensive to maintain; cluster on an expression such as a date instead.
 
