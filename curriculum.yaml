@@ -1376,3 +1376,130 @@ stages:
             - type: last_result
               columns: [STATUS]
               min_rows: 1
+
+  - id: stage_10_python
+    title: "Stage 10 — Python in Snowflake"
+    items:
+      - id: python_udfs
+        title: "Python UDFs"
+        type: lesson
+        file: lessons/stage10/python_udfs.html
+
+      - id: order_size_udf
+        title: "Write a Python UDF"
+        type: exercise
+        lesson:   lessons/stage10/python_udfs.html
+        exercise: exercises/stage10/order_size_udf.sql
+        original: originals/stage10/order_size_udf.sql
+        hints:    hints/stage10/order_size_udf.md
+        quiz:     quiz/stage10.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: query_value
+              name: ORDER_SIZE(500) is small
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT LEARN_SNOWFLAKE.WORK.ORDER_SIZE(500)
+              expected: small
+            - type: query_value
+              name: ORDER_SIZE(1000) is medium, so 1000 is not small
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT LEARN_SNOWFLAKE.WORK.ORDER_SIZE(1000)
+              expected: medium
+            - type: query_value
+              name: 3 payments are large (AMOUNT 3000 or more)
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.RAW.RAW_PAYMENTS
+                WHERE LEARN_SNOWFLAKE.WORK.ORDER_SIZE(AMOUNT) = 'large'
+              expected: "3"
+
+      - id: snowpark_dataframes
+        title: "Snowpark DataFrames and stored procedures"
+        type: lesson
+        file: lessons/stage10/snowpark.html
+
+      - id: payment_totals_proc
+        title: "A Python stored procedure with Snowpark"
+        type: exercise
+        lesson:   lessons/stage10/snowpark.html
+        exercise: exercises/stage10/payment_totals_proc.sql
+        original: originals/stage10/payment_totals_proc.sql
+        hints:    hints/stage10/payment_totals_proc.md
+        quiz:     quiz/stage10.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: PROCEDURES
+              name: BUILD_PAYMENT_TOTALS
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: query_value
+              name: PAYMENT_TOTALS has 4 rows, one per payment method
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.PAYMENT_TOTALS
+              expected: "4"
+            - type: query_value
+              name: credit_card totals 87100
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT TOTAL FROM LEARN_SNOWFLAKE.WORK.PAYMENT_TOTALS
+                WHERE PAYMENT_METHOD = 'credit_card'
+              expected: "87100"
+
+      - id: customer_ltv
+        title: "Run Snowpark from your laptop"
+        type: exercise
+        lesson:   lessons/stage10/snowpark.html
+        exercise: exercises/stage10/customer_ltv.py
+        original: originals/stage10/customer_ltv.py
+        hints:    hints/stage10/customer_ltv.md
+        quiz:     quiz/stage10.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: python_script
+              isolated: true
+            - type: query_value
+              name: CUSTOMER_LTV has 62 rows, one per customer with a payment
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.CUSTOMER_LTV
+              expected: "62"
+            - type: query_value
+              name: the largest LIFETIME_VALUE is 9900
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT MAX(LIFETIME_VALUE) FROM LEARN_SNOWFLAKE.WORK.CUSTOMER_LTV
+              expected: "9900"
+
+      - id: notebooks_in_workspaces
+        title: "Notebooks in Workspaces"
+        type: lesson
+        file: lessons/stage10/notebooks.html
+
+      - id: push_notebook
+        title: "Push a notebook to the course workspace"
+        type: exercise
+        lesson:   lessons/stage10/notebooks.html
+        exercise: exercises/stage10/push_notebook.sql
+        original: originals/stage10/push_notebook.sql
+        hints:    hints/stage10/push_notebook.md
+        quiz:     quiz/stage10.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: workspace_file_exists
+              workspace: LEARN_SNOWFLAKE.WORK.COURSE_WS
+              path: notebooks/explore_orders.ipynb

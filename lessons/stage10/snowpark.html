@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Snowpark DataFrames and stored procedures</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Snowpark DataFrames and stored procedures</h1>
+<p>A UDF adds Python to one expression inside a query. <strong>Snowpark</strong> goes further: it is a Python library for building whole queries as DataFrames, and it runs in two places. On your laptop, it connects like the Python connector and sends each DataFrame to Snowflake as SQL. Inside Snowflake, it is the API a Python <strong>stored procedure</strong> uses to read and write tables.</p>
+<h2>DataFrames are lazy</h2>
+<pre><code class="language-python">from snowflake.snowpark.functions import sum as sum_
+
+payments = session.table(&quot;LEARN_SNOWFLAKE.RAW.RAW_PAYMENTS&quot;)
+totals = payments.group_by(&quot;PAYMENT_METHOD&quot;).agg(sum_(&quot;AMOUNT&quot;).alias(&quot;TOTAL&quot;))
+totals.write.save_as_table(&quot;LEARN_SNOWFLAKE.WORK.PAYMENT_TOTALS&quot;, mode=&quot;overwrite&quot;)
+</code></pre>
+<p>The first two lines run nothing. A Snowpark DataFrame is evaluated lazily: <code>table</code>, <code>select</code>, <code>filter</code>, <code>join</code>, <code>group_by</code> and <code>agg</code> only describe a query. An <strong>action</strong> turns the description into one SQL statement and runs it in the warehouse:</p>
+<ul>
+<li><code>collect()</code> returns the rows as a list of <code>Row</code> objects; <code>to_pandas()</code> as a pandas DataFrame.</li>
+<li><code>count()</code> returns the number of rows; <code>show()</code> prints the first ten.</li>
+<li><code>write.save_as_table(name, mode=...)</code> saves the result as a table. <code>mode="overwrite"</code> replaces the table; <code>"append"</code> adds rows; <code>"errorifexists"</code>, the default, fails if the table exists.</li>
+</ul>
+<p>Because the work is pushed down as SQL, the rows stay in Snowflake. <code>totals.queries</code> shows the SQL a DataFrame will send, and every action appears in Query History like any other query. Only <code>collect</code> and <code>to_pandas</code> bring rows to the client, so call them on small results.</p>
+<p>Two habits keep DataFrame code readable:</p>
+<ul>
+<li>Import <code>sum</code> as <code>sum_</code> (and <code>min</code>, <code>max</code> likewise): <code>from snowflake.snowpark.functions import sum</code> would hide Python&rsquo;s built-in <code>sum</code>.</li>
+<li>Select and rename the columns you need before a join. <code>RAW_ORDERS</code> and <code>RAW_PAYMENTS</code> both have an <code>ID</code>; after <code>select(col("ID").alias("ORDER_ID"), ...)</code> the two sides share only <code>ORDER_ID</code>, and <code>orders.join(payments, "ORDER_ID")</code> keeps it once.</li>
+</ul>
+<h2>Stored procedures</h2>
+<p>A stored procedure is called on its own with <code>CALL</code> and can run statements: create tables, load data, call other procedures. That is the difference from a UDF, which only computes a value inside a query. Tasks call procedures to schedule work.</p>
+<pre><code class="language-sql">CREATE OR REPLACE PROCEDURE LEARN_SNOWFLAKE.WORK.BUILD_PAYMENT_TOTALS()
+  RETURNS STRING
+  LANGUAGE PYTHON
+  RUNTIME_VERSION = '3.12'
+  PACKAGES = ('snowflake-snowpark-python')
+  HANDLER = 'run'
+AS $$
+from snowflake.snowpark.functions import sum as sum_
+
+def run(session):
+    payments = session.table(&quot;LEARN_SNOWFLAKE.RAW.RAW_PAYMENTS&quot;)
+    totals = payments.group_by(&quot;PAYMENT_METHOD&quot;).agg(sum_(&quot;AMOUNT&quot;).alias(&quot;TOTAL&quot;))
+    totals.write.save_as_table(&quot;LEARN_SNOWFLAKE.WORK.PAYMENT_TOTALS&quot;, mode=&quot;overwrite&quot;)
+    rows = session.table(&quot;LEARN_SNOWFLAKE.WORK.PAYMENT_TOTALS&quot;).count()
+    return f&quot;PAYMENT_TOTALS has {rows} rows&quot;
+$$;
+
+CALL LEARN_SNOWFLAKE.WORK.BUILD_PAYMENT_TOTALS();
+</code></pre>
+<ul>
+<li><code>PACKAGES = ('snowflake-snowpark-python')</code> is required for a Python procedure: Snowflake passes a Snowpark <code>Session</code> as the handler&rsquo;s first argument. Any procedure arguments follow it.</li>
+<li>The return value is what <code>CALL</code> shows. Here: <code>PAYMENT_TOTALS has 4 rows</code>, with <code>credit_card</code> totalling 87100.</li>
+<li>A failing handler shows the Python traceback in the error. In Snowsight, Query History holds it with the <code>CALL</code>.</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>UDF</th>
+<th>Stored procedure</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Called with</td>
+<td>an expression in a query</td>
+<td><code>CALL</code></td>
+</tr>
+<tr>
+<td>Returns</td>
+<td>a value per row (UDTF: rows)</td>
+<td>one value, or a table</td>
+</tr>
+<tr>
+<td>Runs SQL, DDL, DML</td>
+<td>no</td>
+<td>yes, through the <code>Session</code></td>
+</tr>
+<tr>
+<td>Typical use</td>
+<td>a calculation reused in queries</td>
+<td>a pipeline step, often run by a task</td>
+</tr>
+</tbody>
+</table>
+<h3>Owner&rsquo;s rights and caller&rsquo;s rights</h3>
+<p>A procedure runs with one of two sets of privileges, chosen when it is created:</p>
+<ul>
+<li><strong>Owner&rsquo;s rights</strong>, the default, or <code>EXECUTE AS OWNER</code>: the procedure runs with the privileges of the role that owns it. <code>BUILD_PAYMENT_TOTALS</code> is owned by <code>ACCOUNTADMIN</code>, so a role you grant <code>USAGE</code> on the procedure can rebuild <code>PAYMENT_TOTALS</code> without any privilege on <code>RAW</code> or <code>WORK</code>. This is how you delegate one task without handing over the privileges behind it. An owner&rsquo;s rights procedure cannot read or set the caller&rsquo;s session variables or change the caller&rsquo;s session parameters.</li>
+<li><strong>Caller&rsquo;s rights</strong>, <code>EXECUTE AS CALLER</code>: the procedure runs with the privileges of the role that calls it. Anything the caller could not do outside the procedure fails inside it. It can read the caller&rsquo;s session variables, and changes it makes to the session persist after the <code>CALL</code>.</li>
+</ul>
+<p><code>EXECUTE AS RESTRICTED CALLER</code>, in preview, runs with only the caller grants an administrator allowed. <code>ALTER PROCEDURE ... EXECUTE AS ...</code> switches an existing procedure.</p>
+<p>The exercise&rsquo;s <code>CREATE OR REPLACE PROCEDURE</code> replaces your procedure each time the file runs, so you can fix the handler and run it again. The catch-up file does the same: <code>CREATE PROCEDURE</code> has no <code>IF NOT EXISTS</code>, and a procedure holds no data.</p>
+<h2>Snowpark on your laptop</h2>
+<p>The same DataFrame code runs from a Python script. Only the session changes: inside a procedure, Snowflake hands you one; on your laptop, you build it from your connection file:</p>
+<pre><code class="language-python">import os
+
+from snowflake.snowpark import Session
+
+connection_name = os.environ.get(&quot;SNOWFLAKE_CONNECTION&quot;, &quot;learn&quot;)
+session = Session.builder.config(&quot;connection_name&quot;, connection_name).create()
+try:
+    ...
+finally:
+    session.close()
+</code></pre>
+<p><code>Session.builder.config("connection_name", ...)</code> reads the named block from <code>~/.snowflake/connections.toml</code>, the same <code>[learn]</code> block the course uses. <code>close()</code> ends the session; the <code>finally</code> runs it even after an error.</p>
+<p>Local or in Snowflake, the DataFrame work runs in the warehouse. What differs is where the Python between the actions runs, and so what it can reach: a local script can read your files and talk to other systems, and needs your credentials; a procedure needs none, runs where a task can schedule it, and reaches no network without an external access integration.</p>
+<h3>Running the exercise script</h3>
+<p>Snowpark is not in the course environment. Every current Snowpark release needs version 4 of the Snowflake Python connector, and the course pins version 5. So <code>exercises/stage10/customer_ltv.py</code> carries its own dependency list at the top, in a <code># /// script</code> block, the inline script metadata format that <code>uv</code> reads:</p>
+<pre><code class="language-python"># /// script
+# requires-python = &quot;&gt;=3.11,&lt;3.15&quot;
+# dependencies = [
+#     &quot;snowflake-snowpark-python[secure-local-storage]&quot;,
+# ]
+# ///
+</code></pre>
+<p>Run it from the course folder with either command:</p>
+<pre><code class="language-bash">uv run --script exercises/stage10/customer_ltv.py
+uv run exercises/stage10/customer_ltv.py
+</code></pre>
+<p><code>uv</code> builds a separate environment for the script from that block and ignores the course&rsquo;s <code>pyproject.toml</code>. The first run downloads Snowpark and its dependencies into uv&rsquo;s cache, so it needs the network; later runs reuse the cache. <code>uv run python exercises/stage10/customer_ltv.py</code> uses the course environment instead and fails with <code>ModuleNotFoundError: snowflake.snowpark</code>. The checker runs <code>uv run --script</code> for you when you press <code>v</code>.</p>
+<h3>MFA in the script&rsquo;s environment</h3>
+<p>The script&rsquo;s environment has connector 4, and connector 4 caches the MFA token differently from the connector 5 the rest of the course uses:</p>
+<ul>
+<li><strong>Connector 5</strong>, the course: <code>client_store_temporary_credential</code> is <code>True</code> by default, so <code>authenticator = "username_password_mfa"</code> caches the token with no extra setting or package.</li>
+<li><strong>Connector 4</strong>, the script: the setting was <code>client_request_mfa_token</code>, <code>False</code> by default. On Linux, that default means no caching. On macOS and Windows, the connector stores the token in the system keychain through the <code>keyring</code> package, which it does not install by itself; Snowflake&rsquo;s docs list the <code>secure-local-storage</code> extra, which adds <code>keyring</code>, as a Linux requirement before version 5.</li>
+</ul>
+<p>The script covers both: the <code>[secure-local-storage]</code> extra installs <code>keyring</code>, and <code>main()</code> passes <code>client_request_mfa_token=True</code> with the connection name, which connector 4 adds to your <code>[learn]</code> settings. You change nothing in <code>connections.toml</code>. <code>ALLOW_CLIENT_MFA_CACHING = TRUE</code> from Stage 0 must still be set on the account. Expect one MFA approval on the first run, since the two connectors do not promise to share a cached token; later runs reuse it.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Calling <code>collect()</code> or <code>to_pandas()</code> on a big DataFrame.</strong> Every row crosses the network. Aggregate first, or <code>save_as_table</code>.</li>
+<li><strong>Forgetting the action.</strong> A DataFrame that is never saved, counted or collected sends no SQL; the script succeeds and the table is not there.</li>
+<li><strong>A missing <code>PACKAGES</code> clause in a procedure.</strong> The handler cannot import Snowpark without <code>snowflake-snowpark-python</code>.</li>
+<li><strong>Running the script with <code>python</code>.</strong> Use <code>uv run --script</code> so the script gets its own environment.</li>
+<li><strong>Expecting a caller&rsquo;s session variable in an owner&rsquo;s rights procedure.</strong> Pass the value as an argument instead.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage10/payment_totals_proc.sql</code>. Write the procedure and the <code>CALL</code>, and run it. The call returns <code>PAYMENT_TOTALS has 4 rows</code>.</li>
+<li>Press <code>v</code>.</li>
+<li>Open <code>exercises/stage10/customer_ltv.py</code>. Write <code>build_customer_ltv</code>: read both tables, join, group by customer, sum, save, count.</li>
+<li>Run <code>uv run --script exercises/stage10/customer_ltv.py</code> from the course folder. Approve the MFA prompt. It prints <code>CUSTOMER_LTV has 62 rows</code>: 62 of the 100 customers have a payment, and the largest lifetime value is 9900 cents.</li>
+<li>Press <code>v</code>.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li>Snowpark DataFrames: https://docs.snowflake.com/en/developer-guide/snowpark/python/working-with-dataframes</li>
+<li>Creating a session for Snowpark Python: https://docs.snowflake.com/en/developer-guide/snowpark/python/creating-session</li>
+<li>Writing stored procedures with SQL and Python: https://docs.snowflake.com/en/developer-guide/stored-procedure/python/procedure-python-overview</li>
+<li><code>CREATE PROCEDURE</code>: https://docs.snowflake.com/en/sql-reference/sql/create-procedure</li>
+<li>Caller&rsquo;s rights and owner&rsquo;s rights: https://docs.snowflake.com/en/developer-guide/stored-procedure/stored-procedures-rights</li>
+<li>Connecting with the Python connector (MFA token caching): https://docs.snowflake.com/en/developer-guide/python-connector/python-connector-connect</li>
+<li>Running scripts with uv: https://docs.astral.sh/uv/guides/scripts/</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

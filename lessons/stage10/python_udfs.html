@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Python UDFs</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Python UDFs</h1>
+<p>SQL covers most of what the course has done so far. Some logic reads better in Python: a chain of rules, a parser, a call into a library such as <code>numpy</code>. A <strong>user-defined function</strong> (UDF) lets you write that logic in Python and call it from SQL like a built-in function. The Python runs inside the warehouse, next to the data, so no rows leave Snowflake.</p>
+<h2>A scalar UDF</h2>
+<p>A scalar UDF returns one value for each row it is called on:</p>
+<pre><code class="language-sql">CREATE OR REPLACE FUNCTION LEARN_SNOWFLAKE.WORK.ORDER_SIZE(amount NUMBER)
+  RETURNS STRING
+  LANGUAGE PYTHON
+  RUNTIME_VERSION = '3.12'
+  HANDLER = 'size'
+AS $$
+def size(amount):
+    if amount is None:
+        return None
+    if amount &lt; 1000:
+        return 'small'
+    if amount &lt; 3000:
+        return 'medium'
+    return 'large'
+$$;
+
+SELECT AMOUNT, LEARN_SNOWFLAKE.WORK.ORDER_SIZE(AMOUNT) FROM LEARN_SNOWFLAKE.RAW.RAW_PAYMENTS;
+</code></pre>
+<ul>
+<li><code>LANGUAGE PYTHON</code> and <code>RUNTIME_VERSION</code> pick the Python version the handler runs on. Snowflake supports 3.10, 3.11, 3.12, 3.13 and 3.14 for UDFs and procedures; 3.9 still works but is deprecated, and a free-threaded 3.14t runtime is in preview. The course uses 3.12.</li>
+<li><code>HANDLER</code> names the Python function Snowflake calls for each row. The code between <code>$$</code> and <code>$$</code> is the module that holds it: an <strong>in-line handler</strong>. A handler can also live in a file on a stage, named with <code>IMPORTS</code>.</li>
+<li>Snowflake converts the arguments and the result between SQL and Python types. A <code>NUMBER</code> with scale 0, like <code>AMOUNT</code>, arrives as a Python <code>int</code>, a SQL <code>NULL</code> as <code>None</code>, and a returned <code>str</code> becomes a <code>STRING</code>.</li>
+<li>A UDF is a schema object, like a table. Calling it needs <code>USAGE</code> on it; creating it needs <code>CREATE FUNCTION</code> on the schema.</li>
+</ul>
+<p><code>RAW_PAYMENTS.AMOUNT</code> holds cents, so 1000 is $10.00: under $10 is small, under $30 medium, the rest large. Of the 113 payments, 39 are small, 71 medium and 3 large, and the three large ones are exactly 3000. A rule written <code>amount &lt;= 3000</code> for medium would find no large payment at all: check the boundary against the data.</p>
+<h3>What a UDF cannot do</h3>
+<p>A UDF computes a value inside a query. It cannot run SQL, create a table or change data; that is the job of a stored procedure, in the next lesson. Its code runs in a restricted sandbox inside the warehouse, with no access to the network unless an administrator attaches an external access integration.</p>
+<p>The first call after the warehouse resumes is slower, by up to about half a minute: Snowflake installs the handler&rsquo;s packages on the warehouse on first use and keeps them until the warehouse suspends.</p>
+<h2>Vectorized UDFs</h2>
+<p>A scalar handler is called once per row. A <strong>vectorized</strong> UDF gets a batch of rows as a pandas <code>DataFrame</code> and returns a pandas <code>Series</code> or array, one value per row in the batch. The SQL that calls it does not change.</p>
+<pre><code class="language-sql">CREATE OR REPLACE FUNCTION LEARN_SNOWFLAKE.WORK.CENTS_TO_DOLLARS(amount NUMBER)
+  RETURNS FLOAT
+  LANGUAGE PYTHON
+  RUNTIME_VERSION = '3.12'
+  PACKAGES = ('pandas')
+  HANDLER = 'convert'
+AS $$
+import pandas
+from _snowflake import vectorized
+
+@vectorized(input=pandas.DataFrame)
+def convert(df):
+    return df[0] / 100
+$$;
+</code></pre>
+<p>The <code>_snowflake</code> module exists only inside Snowflake. <code>df[0]</code> is the first argument for every row in the batch. Batches hold up to a few thousand rows and each call must finish within 180 seconds; <code>max_batch_size</code> caps the batch only when the code cannot handle more. Vectorize when the work is a pandas or numpy operation over a column: one call per batch costs less than one call per row.</p>
+<h2>UDTFs: functions that return rows</h2>
+<p>A <strong>user-defined table function</strong> (UDTF) returns zero or more rows for each input row, and is called in the <code>FROM</code> clause with <code>TABLE(...)</code>. Its handler is a class:</p>
+<ul>
+<li><code>process(self, ...)</code> runs for each input row and <code>yield</code>s output rows as tuples.</li>
+<li><code>end_partition(self)</code>, optional, runs after the last row of a partition and can <code>yield</code> more rows, such as a total.</li>
+<li><code>__init__(self)</code>, optional, sets up state for a partition. It cannot output rows.</li>
+</ul>
+<pre><code class="language-sql">CREATE OR REPLACE FUNCTION LEARN_SNOWFLAKE.WORK.RUNNING_TOTALS(method STRING, amount NUMBER)
+  RETURNS TABLE (method STRING, amount NUMBER, running_total NUMBER)
+  LANGUAGE PYTHON
+  RUNTIME_VERSION = '3.12'
+  HANDLER = 'RunningTotal'
+AS $$
+class RunningTotal:
+    def __init__(self):
+        self._total = 0
+
+    def process(self, method, amount):
+        self._total += amount
+        yield (method, amount, self._total)
+$$;
+
+SELECT t.method, t.amount, t.running_total
+FROM LEARN_SNOWFLAKE.RAW.RAW_PAYMENTS p,
+     TABLE(LEARN_SNOWFLAKE.WORK.RUNNING_TOTALS(p.PAYMENT_METHOD, p.AMOUNT)
+           OVER (PARTITION BY p.PAYMENT_METHOD ORDER BY p.ID)) t;
+</code></pre>
+<p><code>OVER (PARTITION BY ...)</code> sends each payment method to its own handler instance, so <code>self._total</code> adds up one method&rsquo;s payments, in the order <code>ORDER BY</code> gives. <code>process</code> must <code>yield</code> (or return an iterable of tuples): a <code>process</code> that returns <code>None</code> stops the processing. This one only repeats <code>SUM(AMOUNT) OVER (...)</code>; UDTFs earn their place when one row turns into many, such as splitting a text into tokens, or when the logic needs Python state across the rows of a partition. The exercise does not use these two kinds; they are here so you recognize them.</p>
+<h2>Packages</h2>
+<p><code>PACKAGES = ('pandas', 'numpy==1.26.4')</code> asks Snowflake to install packages for the handler. Packages come from one of two sources:</p>
+<ul>
+<li><strong>Anaconda.</strong> A curated set of packages built by Anaconda for Snowflake, at no extra cost. <code>SELECT * FROM INFORMATION_SCHEMA.PACKAGES WHERE LANGUAGE = 'python'</code> lists them and their versions.</li>
+<li><strong>The shared PyPI repository</strong>, named with <code>ARTIFACT_REPOSITORY = snowflake.snowpark.pypi_shared_repository</code>. Snowflake gives the database role <code>SNOWFLAKE.PYPI_REPOSITORY_USER</code> to <code>PUBLIC</code> by default.</li>
+</ul>
+<p>The <code>DEFAULT_PYTHON_ARTIFACT_REPOSITORY</code> parameter on an account, database or schema sets the source for functions that do not name one.</p>
+<p>About terms: the page on third-party packages says no separate Anaconda terms apply to use inside Snowflake. The stored procedure overview still describes a one-time step, done by <code>ORGADMIN</code> under <strong>Admin &gt; Terms</strong>, to acknowledge the External Offerings Terms, and says that without it you can still use <code>snowflake-snowpark-python</code> without a version pin. The course needs no acknowledgment either way: <code>ORDER_SIZE</code> imports nothing, and the procedure in the next lesson uses only <code>snowflake-snowpark-python</code>, unpinned.</p>
+<h3>No network on a trial</h3>
+<p>A handler cannot reach the internet. Code that calls an API, or a package that downloads data at run time, needs an <strong>external access integration</strong> with a network rule, created by an administrator and named in <code>EXTERNAL_ACCESS_INTEGRATIONS</code>. Snowflake does not enable external access for trial accounts by default; your account team can turn it on. The course stays inside that limit: every Python object in Stage 10 uses only packages Snowflake installs itself and reads only your tables.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong><code>HANDLER</code> does not match the function name.</strong> It is case-sensitive: <code>HANDLER = 'Size'</code> does not find <code>def size</code>.</li>
+<li><strong>Indentation inside <code>$$</code>.</strong> SQL ignores spaces; Python does not. Keep the body flush left with four-space indents.</li>
+<li><strong>A boundary off by one.</strong> <code>&lt;</code> and <code>&lt;=</code> change the counts. Test the edge values: <code>ORDER_SIZE(999)</code>, <code>ORDER_SIZE(1000)</code>, <code>ORDER_SIZE(3000)</code>.</li>
+<li><strong>A UDF that runs SQL.</strong> It cannot. Use a stored procedure.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage10/order_size_udf.sql</code>. Write the function and the count per size.</li>
+<li>Run it in Snowsight or with <code>snow sql -c learn -f exercises/stage10/order_size_udf.sql</code>. Try <code>SELECT LEARN_SNOWFLAKE.WORK.ORDER_SIZE(3000);</code>.</li>
+<li>Press <code>v</code>. The check calls <code>ORDER_SIZE(500)</code> and <code>ORDER_SIZE(1000)</code> and counts the large payments: 3.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li>Introduction to Python UDFs: https://docs.snowflake.com/en/developer-guide/udf/python/udf-python-introduction</li>
+<li><code>CREATE FUNCTION</code>: https://docs.snowflake.com/en/sql-reference/sql/create-function</li>
+<li>Vectorized Python UDFs: https://docs.snowflake.com/en/developer-guide/udf/python/udf-python-batch</li>
+<li>Writing a UDTF in Python: https://docs.snowflake.com/en/developer-guide/udf/python/udf-python-tabular-functions</li>
+<li>Using third-party packages: https://docs.snowflake.com/en/developer-guide/udf/python/udf-python-packages</li>
+<li>External network access limitations: https://docs.snowflake.com/en/developer-guide/external-network-access/external-network-access-limitations</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

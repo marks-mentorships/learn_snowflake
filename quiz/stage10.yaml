@@ -1,0 +1,113 @@
+topic: stage10
+questions:
+  - id: stage10_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "A scalar Python UDF is declared with HANDLER = 'size'. What does Snowflake do with it when a query calls the function on 113 rows?"
+    options:
+      a: "Runs the whole Python file once and returns one value for the query"
+      b: "Calls the Python function size once per row and returns one value per row"
+      c: "Sends the 113 rows to the client that ran the query, where your local Python runs the function"
+      d: "Translates the Python code into SQL before it runs"
+    answer: b
+    explanation: |
+      `HANDLER` names the Python function Snowflake calls. A scalar UDF returns one value for each row passed to it, and the code runs inside the warehouse, not on a client. A vectorized UDF receives batches of rows as a pandas DataFrame instead, and a UDTF returns rows rather than one value.
+    related_item: order_size_udf
+
+  - id: stage10_02
+    difficulty: medium
+    type: multiple_choice
+    prompt: "RAW_PAYMENTS.AMOUNT is stored in cents and the three largest payments are exactly 3000. A UDF returns 'large' only when amount > 3000. How many payments does it call large?"
+    options:
+      a: "3, because 3000 is the largest amount"
+      b: "113, because every payment is compared"
+      c: "0, because no amount is greater than 3000"
+      d: "It fails, because a UDF cannot compare numbers"
+    answer: c
+    explanation: |
+      The largest amount is 3000 cents, $30.00, and `3000 > 3000` is false, so nothing is large. Boundaries decide counts: "3000 or more is large" means the medium test is `amount < 3000`, and everything else falls through to `'large'`.
+    related_item: order_size_udf
+
+  - id: stage10_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "In a Snowpark script, which line sends SQL to Snowflake?"
+    options:
+      a: "totals.write.save_as_table(\"LEARN_SNOWFLAKE.WORK.PAYMENT_TOTALS\", mode=\"overwrite\")"
+      b: "payments = session.table(\"LEARN_SNOWFLAKE.RAW.RAW_PAYMENTS\")"
+      c: "totals = payments.group_by(\"PAYMENT_METHOD\").agg(sum_(\"AMOUNT\"))"
+      d: "from snowflake.snowpark.functions import sum as sum_"
+    answer: a
+    explanation: |
+      A Snowpark DataFrame is evaluated lazily: `table`, `group_by` and `agg` only describe a query. An action such as `collect`, `count`, `show`, `to_pandas` or `save_as_table` turns the description into SQL and runs it in the warehouse.
+    related_item: payment_totals_proc
+
+  - id: stage10_04
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You need logic that reads one table and writes another, run with CALL from a task. Which object fits, and why?"
+    options:
+      a: "A scalar UDF, because a UDF can create and fill a table for each row it is called on"
+      b: "A UDTF, because it returns rows"
+      c: "A view, because it stores the result"
+      d: "A stored procedure: it can write tables and is run with CALL"
+    answer: d
+    explanation: |
+      A UDF computes a value inside a query and cannot run DDL or DML. A stored procedure is called with `CALL`, gets a Snowpark `Session` in Python, and can run any statements its rights allow, which is why tasks call procedures. A UDTF is a function that returns a table inside a query.
+    related_item: payment_totals_proc
+
+  - id: stage10_05
+    difficulty: hard
+    type: multiple_choice
+    prompt: "ACCOUNTADMIN creates BUILD_PAYMENT_TOTALS without an EXECUTE AS clause and grants USAGE on it to a role that cannot write to WORK. That role calls it. What happens?"
+    options:
+      a: "It fails, because the caller cannot write to WORK"
+      b: "It writes PAYMENT_TOTALS, with the privileges of ACCOUNTADMIN, the owner"
+      c: "It writes PAYMENT_TOTALS and can also read the caller's session variables"
+      d: "It runs with the caller's rights, because caller's rights is the default for every procedure"
+    answer: b
+    explanation: |
+      Owner's rights is the default. The procedure runs with the privileges of its owner, so a role can delegate one task without granting the privileges behind it. An owner's rights procedure cannot read or set the caller's session variables. `EXECUTE AS CALLER` would make it fail here.
+    related_item: payment_totals_proc
+
+  - id: stage10_06
+    difficulty: medium
+    type: multiple_choice
+    prompt: "customer_ltv.py starts with a # /// script block. You run uv run python exercises/stage10/customer_ltv.py and it fails with ModuleNotFoundError: snowflake.snowpark. Why?"
+    options:
+      a: "Snowpark cannot be installed on a laptop at all, so the script has to be pasted into a Snowsight worksheet"
+      b: "The script must be run inside Snowsight"
+      c: "uv run python uses the course venv; uv run --script builds the script's own environment"
+      d: "The connection name learn is wrong"
+    answer: c
+    explanation: |
+      Snowpark needs connector 4.x and the course pins connector 5, so Snowpark cannot share the course environment. The inline metadata block lists Snowpark as the script's dependency, and `uv run --script` (or `uv run exercises/stage10/customer_ltv.py`) builds a separate environment from it. The first run downloads the packages.
+    related_item: customer_ltv
+
+  - id: stage10_07
+    difficulty: medium
+    type: multiple_choice
+    prompt: "Where does the Python in customer_ltv.py run, and where does the join run?"
+    options:
+      a: "The Python runs on your laptop; the join is pushed down as SQL and runs in LEARN_WH"
+      b: "Both run on your laptop, after Snowpark downloads the two tables"
+      c: "Both run in a Snowflake container"
+      d: "The Python runs in the warehouse; the join runs on your laptop"
+    answer: a
+    explanation: |
+      Local Snowpark builds DataFrames on the client and sends the SQL they describe to the warehouse. The rows stay in Snowflake until an action such as `collect` or `to_pandas` brings them back. A stored procedure runs the same Python inside Snowflake instead.
+    related_item: customer_ltv
+
+  - id: stage10_08
+    difficulty: hard
+    type: multiple_choice
+    prompt: "You open notebooks/explore_orders.ipynb in Snowsight and press Run. What does the notebook need, and what does that mean on a trial account?"
+    options:
+      a: "Only a warehouse, like a worksheet, so it runs the same on every trial and paid account"
+      b: "Nothing: notebooks run in the browser"
+      c: "An external access integration, which every trial has"
+      d: "A notebook service on a compute pool, which a trial may not offer"
+    answer: d
+    explanation: |
+      Notebooks in Workspaces run only on the container runtime: each user's notebook service occupies a node of a compute pool, and SQL and Snowpark calls are pushed down to the query warehouse. Snowpark Container Services tutorials list trial accounts as not supported, and external access is off by default on trials. Pushing the file with `PUT` works on any account.
+    related_item: push_notebook

@@ -119,10 +119,10 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 45
+    assert len(with_quiz) == 49
     topics = load_topics_for_items(with_quiz)
-    assert len(topics) == 10
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8]
+    assert len(topics) == 11
+    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8]
 
 
 def _hint3_sql(item_id: str) -> str:
@@ -526,3 +526,149 @@ def test_stage9_catch_up_builds_the_sample_table_like_the_hints():
         setup = solution[:solution.rindex("; ") + 1]
         assert setup in body, item_id
     assert body.index("SUSPEND RECLUSTER") < body.index("ADD SEARCH OPTIMIZATION")
+
+
+STAGE10_RUNTIMES = {"3.10", "3.11", "3.12", "3.13", "3.14"}
+NOTEBOOK = ROOT / "exercises" / "stage10" / "explore_orders.ipynb"
+
+
+def _hint3_blocks(item_id: str, lang: str) -> list[str]:
+    hint3 = (ROOT / _item(item_id)["hints"]).read_text().split("## Hint 3", 1)[1]
+    return [b.split("```", 1)[0] for b in hint3.split(f"```{lang}\n")[1:]]
+
+
+def _dollar_body(sql: str) -> str:
+    return sql.split("$$", 2)[1]
+
+
+def _csv(name: str) -> list[dict]:
+    import csv
+
+    with (ROOT / "data" / f"{name}.csv").open() as f:
+        return list(csv.DictReader(f))
+
+
+def _expected(item_id: str, needle: str) -> str:
+    return next(r for r in _rules(item_id) if r["type"] == "query_value" and needle in r["sql"])["expected"]
+
+
+def _script_metadata(text: str) -> dict:
+    import tomllib
+
+    block = text.split("# /// script\n", 1)[1].split("# ///\n", 1)[0]
+    return tomllib.loads("\n".join(ln.removeprefix("#").removeprefix(" ") for ln in block.splitlines()))
+
+
+def test_order_size_udf_hint_sizes_amounts_in_cents():
+    sql = _hint3_sql("order_size_udf")
+    assert sql.startswith("CREATE OR REPLACE FUNCTION LEARN_SNOWFLAKE.WORK.ORDER_SIZE(AMOUNT NUMBER) "
+                          "RETURNS STRING LANGUAGE PYTHON RUNTIME_VERSION = '")
+    assert re.search(r"RUNTIME_VERSION = '([\d.]+)'", sql).group(1) in STAGE10_RUNTIMES
+    assert "HANDLER = 'SIZE'" in sql and "PACKAGES" not in sql
+
+    namespace: dict = {}
+    exec(_dollar_body(_hint3_blocks("order_size_udf", "sql")[0]), namespace)
+    size = namespace["size"]
+    assert [size(a) for a in (0, 500, 999, 1000, 2999, 3000, None)] == [
+        "small", "small", "small", "medium", "medium", "large", None]
+    assert _expected("order_size_udf", "ORDER_SIZE(500)") == size(500)
+    assert _expected("order_size_udf", "ORDER_SIZE(1000)") == size(1000)
+    large = sum(size(int(p["amount"])) == "large" for p in _csv("raw_payments"))
+    assert _expected("order_size_udf", "= 'large'") == str(large) == "3"
+
+
+def test_payment_totals_hint_uses_snowpark_and_matches_the_csv():
+    sql = _hint3_sql("payment_totals_proc")
+    create = sql.index("CREATE OR REPLACE PROCEDURE LEARN_SNOWFLAKE.WORK.BUILD_PAYMENT_TOTALS() "
+                       "RETURNS STRING LANGUAGE PYTHON RUNTIME_VERSION = '")
+    assert re.search(r"RUNTIME_VERSION = '([\d.]+)'", sql).group(1) in STAGE10_RUNTIMES
+    assert "PACKAGES = ('SNOWFLAKE-SNOWPARK-PYTHON') HANDLER = 'RUN'" in sql
+    assert "EXTERNAL_ACCESS_INTEGRATIONS" not in sql and "EXECUTE AS CALLER" not in sql
+    assert sql.rstrip(" ;").endswith("CALL LEARN_SNOWFLAKE.WORK.BUILD_PAYMENT_TOTALS()")
+    assert create < sql.index("CALL ")
+
+    body = _dollar_body(_hint3_blocks("payment_totals_proc", "sql")[0])
+    compile(body, "build_payment_totals", "exec")
+    for piece in ('session.table("LEARN_SNOWFLAKE.RAW.RAW_PAYMENTS")', '.group_by("PAYMENT_METHOD")',
+                  '.alias("TOTAL")', 'save_as_table("LEARN_SNOWFLAKE.WORK.PAYMENT_TOTALS", mode="overwrite")'):
+        assert piece in body, piece
+
+    payments = _csv("raw_payments")
+    methods = {p["payment_method"] for p in payments}
+    credit = sum(int(p["amount"]) for p in payments if p["payment_method"] == "credit_card")
+    assert _expected("payment_totals_proc", "COUNT(*)") == str(len(methods)) == "4"
+    assert _expected("payment_totals_proc", "'credit_card'") == str(credit) == "87100"
+
+
+def test_customer_ltv_runs_in_its_own_uv_environment():
+    item = _item("customer_ltv")
+    rule = next(r for r in _rules("customer_ltv") if r["type"] == "python_script")
+    assert rule.get("isolated") is True and "script" not in rule
+
+    scaffold = (ROOT / item["exercise"]).read_text()
+    meta = _script_metadata(scaffold)
+    assert meta["requires-python"]
+    assert any(d.startswith("snowflake-snowpark-python") for d in meta["dependencies"])
+    assert 'os.environ.get("SNOWFLAKE_CONNECTION", "learn")' in scaffold
+    assert "raise NotImplementedError" in scaffold
+
+    solution = _hint3_blocks("customer_ltv", "python")
+    assert len(solution) == 1
+    solution = solution[0]
+    assert _script_metadata(solution) == meta
+    compile(solution, "customer_ltv.py", "exec")
+    for piece in ('os.environ.get("SNOWFLAKE_CONNECTION", "learn")', '.config("connection_name", connection_name)',
+                  '"LEARN_SNOWFLAKE.RAW.RAW_ORDERS"', '"LEARN_SNOWFLAKE.RAW.RAW_PAYMENTS"', '.join(',
+                  'save_as_table("LEARN_SNOWFLAKE.WORK.CUSTOMER_LTV", mode="overwrite")', "session.close()"):
+        assert piece in solution, piece
+    assert "NotImplementedError" not in solution
+
+
+def test_customer_ltv_expected_values_come_from_the_csvs():
+    users = {o["id"]: o["user_id"] for o in _csv("raw_orders")}
+    ltv: dict[str, int] = {}
+    for p in _csv("raw_payments"):
+        customer = users[p["order_id"]]
+        ltv[customer] = ltv.get(customer, 0) + int(p["amount"])
+    assert _expected("customer_ltv", "COUNT(*)") == str(len(ltv)) == "62"
+    assert _expected("customer_ltv", "MAX(LIFETIME_VALUE)") == str(max(ltv.values())) == "9900"
+
+
+def test_explore_orders_notebook_ships_three_python_cells():
+    nb = json.loads(NOTEBOOK.read_text())
+    assert nb["nbformat"] == 4
+    cells = nb["cells"]
+    assert [c["cell_type"] for c in cells] == ["code"] * 3
+    sources = ["".join(c["source"]) for c in cells]
+    for source in sources:
+        compile(source, "cell", "exec")
+    assert "get_active_session()" in sources[0]
+    assert 'session.table("LEARN_SNOWFLAKE.RAW.RAW_ORDERS")' in sources[1]
+    assert ".plot" in sources[2]
+    assert all(c["outputs"] == [] and c["execution_count"] is None for c in cells)
+
+
+def test_push_notebook_hint_puts_the_notebook_into_a_live_version():
+    sql = _hint3_sql("push_notebook")
+    ws = "ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS"
+    add = sql.index(f"{ws} ADD LIVE VERSION FROM LAST")
+    put = sql.index("PUT FILE://EXERCISES/STAGE10/EXPLORE_ORDERS.IPYNB "
+                    f"'{WORKSPACE.upper()}/VERSIONS/HEAD/NOTEBOOKS/' AUTO_COMPRESS = FALSE OVERWRITE = TRUE")
+    commit = sql.index(f"{ws} COMMIT")
+    assert add < put < commit
+    assert "CREATE WORKSPACE" not in sql and "OR REPLACE" not in sql
+    rule = next(r for r in _rules("push_notebook") if r["type"] == "workspace_file_exists")
+    assert rule["path"] == "notebooks/explore_orders.ipynb"
+
+
+def test_stage10_python_bodies_survive_comment_removal():
+    import io
+
+    from snowflake.connector.util_text import split_statements
+
+    for item_id in ("order_size_udf", "payment_totals_proc"):
+        sql = "\n".join(_hint3_blocks(item_id, "sql"))
+        body = _dollar_body(sql)
+        stmts = [s for s, _ in split_statements(io.StringIO(sql), remove_comments=True)]
+        create = next(s for s in stmts if s.startswith("CREATE OR REPLACE"))
+        assert _dollar_body(create) == body, item_id

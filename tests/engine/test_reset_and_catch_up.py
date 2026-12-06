@@ -125,7 +125,7 @@ def test_catch_up_zero_runs_only_stage_zero(monkeypatch):
 
 def test_catch_up_missing_stage_lists_available(monkeypatch):
     _patch(monkeypatch, FakeConnection())
-    result = runner.invoke(cli_main.app, ["catch-up", "10"])
+    result = runner.invoke(cli_main.app, ["catch-up", "11"])
     assert result.exit_code != 0
     assert "0" in result.output and "1" in result.output
 
@@ -230,9 +230,10 @@ def test_catch_up_workspace_upload_has_live_version_and_commit():
 
 
 def test_catch_up_sql_is_idempotent():
-    for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6", "stage7", "stage8", "stage9"):
+    for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6", "stage7", "stage8", "stage9",
+                 "stage10"):
         text = (ROOT / f"setup/catch_up/{name}.sql").read_text().upper()
-        without_views = re.sub(r"CREATE\s+OR\s+REPLACE\s+VIEW\b", "", text)
+        without_views = re.sub(r"CREATE\s+OR\s+REPLACE\s+(VIEW|PROCEDURE)\b", "", text)
         assert not re.search(r"OR\s+REPLACE", without_views), name
 
 
@@ -434,3 +435,54 @@ def test_stage9_scripting_blocks_reach_snowflake_whole():
     assert all("RESULT_SCAN(LAST_QUERY_ID())" in b and "END IF;" in b for b in blocks)
     after = stmts[stmts.index(blocks[0]) + 1]
     assert after.startswith("ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE SUSPEND RECLUSTER")
+
+
+def _split(name):
+    import io
+
+    from snowflake.connector.util_text import split_statements
+
+    text = (ROOT / f"setup/catch_up/{name}.sql").read_text()
+    return [s for s, _ in split_statements(io.StringIO(text), remove_comments=True)]
+
+
+def _hint_body(item_id):
+    items = [it for st in yaml.safe_load((ROOT / "curriculum.yaml").read_text())["stages"] for it in st["items"]]
+    hints = next(it for it in items if it["id"] == item_id)["hints"]
+    hint3 = (ROOT / hints).read_text().split("## Hint 3", 1)[1]
+    return hint3.split("$$", 2)[1]
+
+
+def test_stage10_builds_the_python_objects_then_pushes_the_notebook_last():
+    stmts = _split("stage10")
+    flat = [" ".join(s.split()) for s in stmts]
+    assert flat[:2] == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"]
+    header = (ROOT / "setup/catch_up/stage10.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage9.sql" in header
+
+    def at(prefix):
+        return next(i for i, s in enumerate(flat) if s.upper().startswith(prefix))
+
+    function = at("CREATE FUNCTION IF NOT EXISTS LEARN_SNOWFLAKE.WORK.ORDER_SIZE(AMOUNT NUMBER) RETURNS STRING")
+    procedure = at("CREATE OR REPLACE PROCEDURE LEARN_SNOWFLAKE.WORK.BUILD_PAYMENT_TOTALS() RETURNS STRING")
+    call = flat.index("CALL LEARN_SNOWFLAKE.WORK.BUILD_PAYMENT_TOTALS();")
+    table = at("CREATE TABLE IF NOT EXISTS LEARN_SNOWFLAKE.WORK.CUSTOMER_LTV")
+    fill = at("INSERT OVERWRITE INTO LEARN_SNOWFLAKE.WORK.CUSTOMER_LTV")
+    assert function < procedure < call < table < fill
+    assert "JOIN LEARN_SNOWFLAKE.RAW.RAW_PAYMENTS" in flat[fill] and "GROUP BY" in flat[fill]
+
+    ws = "ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS"
+    assert flat[-3] == f"{ws} ADD LIVE VERSION FROM LAST;"
+    assert flat[-2].startswith("PUT file://exercises/stage10/explore_orders.ipynb "
+                               "'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/notebooks/'")
+    assert flat[-1] == f"{ws} COMMIT;"
+
+    assert stmts[function].split("$$", 2)[1] == _hint_body("order_size_udf")
+    assert stmts[procedure].split("$$", 2)[1] == _hint_body("payment_totals_proc")
+    body = "\n".join(flat).upper()
+    targets = re.findall(r"(?:CREATE (?:OR REPLACE )?(?:FUNCTION|PROCEDURE|TABLE)(?: IF NOT EXISTS)?|"
+                         r"INSERT (?:OVERWRITE )?INTO|ALTER TABLE|TRUNCATE TABLE|DELETE FROM|UPDATE|MERGE INTO) "
+                         r"([\w.]+)", body)
+    assert targets and all(t.startswith("LEARN_SNOWFLAKE.WORK.") for t in targets), targets
+    assert "CREATE WORKSPACE" not in body
+    assert len(re.findall(r"OR\s+REPLACE", body)) == 1
