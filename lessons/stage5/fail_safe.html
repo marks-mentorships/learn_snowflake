@@ -21,6 +21,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li><strong>Fail-safe.</strong> 7 days after Time Travel ends. Only Snowflake can recover from it.</li>
 </ol>
 <p>After Fail-safe the data is gone for good.</p>
+<p><img alt="Changed data in the permanent table ORDERS_RESTORED stays 7 days in Time Travel and then 7 fixed days in Fail-safe that only Snowflake Support can read, while the transient table SCRATCH with retention 0 has neither." src="../../images/stage5/fail_safe/lifecycle.png" /></p>
 <h2>Retention by edition</h2>
 <p><code>DATA_RETENTION_TIME_IN_DAYS</code> sets the Time Travel period. The limits depend on the edition and the table type:</p>
 <table>

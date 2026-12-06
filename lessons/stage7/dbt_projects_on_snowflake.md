@@ -27,6 +27,8 @@ There are two places the files live in Snowflake:
 
 In Snowsight, open **Projects > Workspaces**, pick `COURSE_WS` and open the `learn_dbt` folder: Snowsight recognises a dbt project and shows a dbt toolbar where you can pick a profile and run `compile`, `run` or `build` from the browser. The object is under the `WORK` schema in the object explorer, with its run history.
 
+![PUT copies learn_dbt into the workspace COURSE_WS, DEPLOY copies it into the dbt project object WORK.LEARN_DBT, and EXECUTE DBT PROJECT runs dbt 1.12.3 inside Snowflake to build DBT_PROD, by hand or from the suspended task DBT_NIGHTLY.](../../images/stage7/dbt_projects_on_snowflake/project_object.png)
+
 ## Pushing the project
 
 One `PUT` per local folder, into the matching workspace folder:

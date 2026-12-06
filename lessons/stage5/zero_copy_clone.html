@@ -22,6 +22,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li>Neither side ever sees the other&rsquo;s changes.</li>
 </ul>
 <p>Storage grows only for the micro-partitions that are new on either side. A clone of a 1 TB table whose changes touch 1% of its micro-partitions costs about 10 GB of extra storage.</p>
+<p><img alt="After the clone, RAW and RAW_DEV read the same micro-partitions with 99 rows; the DELETE on RAW_DEV writes new micro-partitions with 89 rows that only the clone sees." src="../../images/stage5/zero_copy_clone/shared_partitions.png" /></p>
 <h2>Cloning a schema</h2>
 <pre><code class="language-sql">CREATE SCHEMA IF NOT EXISTS LEARN_SNOWFLAKE.RAW_DEV CLONE LEARN_SNOWFLAKE.RAW;
 </code></pre>

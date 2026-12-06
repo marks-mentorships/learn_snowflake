@@ -50,6 +50,7 @@ CREATE OR REPLACE TABLE LEARN_SNOWFLAKE.WORK.ORDERS_RESTORED AS
 SELECT * FROM LEARN_SNOWFLAKE.WORK.ORDERS_TT BEFORE(STATEMENT =&gt; $del_qid);   -- 99 rows
 </code></pre>
 <p><code>SET</code> stores a value in a session variable, and <code>$del_qid</code> reads it back. <code>LAST_QUERY_ID()</code> returns the ID of the previous statement in the same session, so the <code>SET</code> must come right after the <code>DELETE</code>.</p>
+<p><img alt="The DELETE of the 4 returned orders leaves ORDERS_TT with 95 rows, and BEFORE(STATEMENT =&gt; $del_qid) reads the version just before it, so ORDERS_RESTORED gets all 99 rows back." src="../../images/stage5/time_travel/restore_timeline.png" /></p>
 <p>In real life you would usually put only the missing rows back instead of making a second table:</p>
 <pre><code class="language-sql">INSERT INTO LEARN_SNOWFLAKE.WORK.ORDERS_TT
 SELECT * FROM LEARN_SNOWFLAKE.WORK.ORDERS_TT BEFORE(STATEMENT =&gt; $del_qid)
@@ -61,6 +62,7 @@ SELECT * FROM LEARN_SNOWFLAKE.WORK.ORDERS_TT BEFORE(STATEMENT =&gt; $del_qid)
 <pre><code class="language-sql">DROP TABLE LEARN_SNOWFLAKE.WORK.ORDERS_TT;
 UNDROP TABLE LEARN_SNOWFLAKE.WORK.ORDERS_TT;
 </code></pre>
+<p><img alt="DROP TABLE moves ORDERS_TT and its 95 rows into Time Travel for the retention period, and UNDROP TABLE brings it back to the live schema." src="../../images/stage5/time_travel_undrop/drop_undrop.png" /></p>
 <p><code>SHOW TABLES HISTORY</code> lists dropped tables next to live ones. It adds a <code>dropped_on</code> column, which is <code>NULL</code> for a live table:</p>
 <pre><code class="language-sql">SHOW TABLES HISTORY LIKE 'ORDERS_TT' IN SCHEMA LEARN_SNOWFLAKE.WORK;
 </code></pre>

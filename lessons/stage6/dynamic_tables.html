@@ -94,6 +94,7 @@ SELECT CUSTOMER_ID,
   FROM LEARN_SNOWFLAKE.WORK.CUSTOMER_CHANGES;
 </code></pre>
 <p><code>LEAD</code> takes <code>CHANGED_AT</code> from the customer&rsquo;s next change. The latest change has no next row, so its <code>VALID_TO</code> is <code>NULL</code> and it is the current version. The 8 changes for 5 customers give 8 rows, 5 of them current. When a new change lands in <code>CUSTOMER_CHANGES</code>, the next refresh closes the old current row and adds the new one, with no <code>MERGE</code> to write.</p>
+<p><img alt="CUSTOMER_ORDER_COUNTS is a SELECT over the 99 rows of RAW_ORDERS with a target lag of 1 hour and holds 62 rows, and CUSTOMER_SCD2 turns customer 1's three emails into versions where only the last one has no VALID_TO." src="../../images/stage6/dynamic_tables/dt_lag.png" /></p>
 <h2>Why every exercise suspends</h2>
 <pre><code class="language-sql">ALTER DYNAMIC TABLE LEARN_SNOWFLAKE.WORK.CUSTOMER_ORDER_COUNTS SUSPEND;
 </code></pre>

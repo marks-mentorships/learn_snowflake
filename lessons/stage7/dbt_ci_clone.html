@@ -44,6 +44,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <pre><code class="language-bash">dbt build --select orders --target ci --project-dir exercises/stage7/learn_dbt --profiles-dir exercises/stage7/learn_dbt
 </code></pre>
 <p><code>ORDERS</code> already exists in <code>DBT_CI</code>, cloned from <code>DBT_DEV</code>, so the incremental model takes its merge path: it selects orders from the latest date on and merges them in. The table keeps its 99 rows, and query history shows <code>merge into ... dbt_ci.orders</code> by <code>LEARN_DBT</code>. Without the clone, the first CI build would create every table from scratch.</p>
+<p><img alt="CREATE OR REPLACE SCHEMA DBT_CI CLONE DBT_DEV copies all six models without copying data, and dbt build --select orders --target ci merges into the cloned orders, which keeps 99 rows." src="../../images/stage7/ci_clone/ci_clone.png" /></p>
 <h2>Building only what changed: state and defer</h2>
 <p>The exercise builds one model by name. A real CI job picks the models from the change itself, with two dbt features that both read a <strong>manifest</strong>, the <code>target/manifest.json</code> that every dbt run writes:</p>
 <ul>
@@ -52,6 +53,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 </ul>
 <pre><code class="language-bash">dbt build --select state:modified+ --defer --state prod-artifacts/ --target ci
 </code></pre>
+<p><img alt="When stg_orders changes, state:modified+ selects it and the three marts that read it, and --defer points the unselected stg_customers at DBT_PROD." src="../../images/stage7/dbt_ci_clone/state_defer.png" /></p>
 <p>Clone and defer solve the same problem in two ways. Defer reads unchanged models from production in place. A clone copies them next to the changed ones, which also suits incremental models: an incremental model needs its own existing table to merge into, and the clone gives it one with real history. Many teams use both: clone production into the CI schema, then build <code>state:modified+</code>.</p>
 <h2>Common pitfalls</h2>
 <ul>

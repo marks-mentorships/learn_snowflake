@@ -12,6 +12,8 @@ When a row in a permanent table is deleted or changed, the old micro-partitions 
 
 After Fail-safe the data is gone for good.
 
+![Changed data in the permanent table ORDERS_RESTORED stays 7 days in Time Travel and then 7 fixed days in Fail-safe that only Snowflake Support can read, while the transient table SCRATCH with retention 0 has neither.](../../images/stage5/fail_safe/lifecycle.png)
+
 ## Retention by edition
 
 `DATA_RETENTION_TIME_IN_DAYS` sets the Time Travel period. The limits depend on the edition and the table type:

@@ -39,7 +39,7 @@ code .
 uv sync
 ```
 
-This installs the Snowflake Python connector and the `snowflake-learn` command.
+This installs the Snowflake Python connector, the `snowflake-learn` command, and `dbt-core` and `dbt-snowflake` 1.12 for Stage 7. `uv run dbt --version` shows the exact patch release. dbt Projects on Snowflake runs dbt Core 1.12.3, so your local patch release may differ from it; models that build locally build there too. dbt may print a banner about dbt v2 when it starts; the course uses dbt Core 1.12 and you can ignore it.
 
 **3. Write the connection file.**
 
@@ -80,13 +80,28 @@ warehouse = "LEARN_WH"
 
 Use the same `account` as `[learn]` and the full path to your key. The private key (`*.p8`) lives in `~/.snowflake/keys/`, never in the course folder or the repo. The course `.gitignore` ignores `*.p8` as a backstop. `snowflake-learn` keeps using `[learn]` for its checks.
 
-**5. Point dbt at your account (Stage 7).**
+**5. Set up dbt (Stage 7).**
 
-Stage 7 runs dbt as the service user `LEARN_DBT`. The dbt profile, `exercises/stage7/learn_dbt/profiles.yml`, holds no secrets: it reads your account identifier from `SNOWFLAKE_ACCOUNT` and the private key from `~/.snowflake/keys/learn_dbt.p8` (or the path in `LEARN_DBT_KEY`). Before you start `snowflake-learn` for Stage 7, run this in the same terminal, with the `account` from your `[learn]` block:
+Stage 7 runs dbt as the service user `LEARN_DBT`, which signs in with its own key pair, like `LEARN_SVC` in Stage 2. Make the key before the exercise "Create the dbt role and service user":
+
+```bash
+mkdir -p ~/.snowflake/keys && chmod 700 ~/.snowflake/keys
+openssl genrsa 2048 | openssl pkcs8 -topk8 -inform PEM -out ~/.snowflake/keys/learn_dbt.p8 -nocrypt
+chmod 600 ~/.snowflake/keys/learn_dbt.p8
+openssl rsa -in ~/.snowflake/keys/learn_dbt.p8 -pubout | grep -v -- '-----' | tr -d '\n'
+```
+
+The last command prints the public key on one line. Paste it into the exercise's `ALTER USER LEARN_DBT SET RSA_PUBLIC_KEY = '...'`. The private key stays in `~/.snowflake/keys/`.
+
+The dbt profile, `exercises/stage7/learn_dbt/profiles.yml`, holds no secrets. It reads your account identifier from the `SNOWFLAKE_ACCOUNT` environment variable. Use the `account` from your `[learn]` block. To look it up, open the account menu at the bottom left of Snowsight and choose **Account details**, or run `SELECT CURRENT_ORGANIZATION_NAME() || '-' || CURRENT_ACCOUNT_NAME();`. Before you start `snowflake-learn` for Stage 7, run this in the same terminal:
 
 ```bash
 export SNOWFLAKE_ACCOUNT=myorg-myaccount
 ```
+
+The checker passes that terminal's environment to dbt. The profile reads the key from `~/.snowflake/keys/learn_dbt.p8`. If you keep it somewhere else, also set `LEARN_DBT_KEY` to the full path (dbt does not expand `~`).
+
+You need no extra setup for dbt Projects on Snowflake. dbt runs inside Snowflake in your session, so it needs no account, user or key. It reads `exercises/stage7/learn_dbt/dbt_projects_profiles.yml`, which Snowflake uses in place of `profiles.yml`. Local dbt never reads that file.
 
 ## Running
 
@@ -136,7 +151,8 @@ uv run snowflake-learn quiz            # run the quiz for every stage
 uv run snowflake-learn reset-progress  # reset progress only
 uv run snowflake-learn reset           # reset progress, restore every exercise file,
                                        # and offer to drop LEARN_SNOWFLAKE, the LEARN_SVC
-                                       # user, the LEARN_READER role, LEARN_WH and
+                                       # and LEARN_DBT users, the LEARN_READER and
+                                       # LEARN_TRANSFORMER roles, LEARN_WH and
                                        # LEARN_WH_LOAD in your account
 uv run snowflake-learn catch-up N      # run every stage file from 0 to N to rebuild
                                        # the course objects up to the end of stage N
@@ -146,20 +162,29 @@ uv run snowflake-learn catch-up N      # run every stage file from 0 to N to reb
 
 On a new account, `catch-up 2` creates `LEARN_SVC` without a public key. Set the key with the `ALTER USER` from the lesson "Service users and key pairs" before you use `[learn_svc]`.
 
-`catch-up 7` creates the role `LEARN_TRANSFORMER` and the service user `LEARN_DBT`, also without a public key, and nothing that dbt builds. Run the exercise "Create the dbt role and service user" again to set the key, then rebuild the dbt schemas from the course folder:
+`catch-up 7` creates the role `LEARN_TRANSFORMER` and the service user `LEARN_DBT`, also without a public key. It runs no dbt, so it builds no dbt schemas, no dbt project object and no `DBT_NIGHTLY` task. Run the exercise "Create the dbt role and service user" (`dbt_user`) again to set the key, then rebuild the dbt schemas from the course folder:
 
 ```bash
 export SNOWFLAKE_ACCOUNT=myorg-myaccount
 uv run dbt build --project-dir exercises/stage7/learn_dbt --profiles-dir exercises/stage7/learn_dbt
 ```
 
-That rebuilds `DBT_DEV`. Run "Run dbt against a cloned CI schema" again for `DBT_CI`.
+That rebuilds `DBT_DEV`. Run "Run dbt against a cloned CI schema" again for `DBT_CI`, and the two dbt Projects on Snowflake exercises again for `DBT_PROD`, the project object and the task.
 
 ## How exercises work
 
 Each item is a lesson or an exercise. For a lesson, press `l` to read it, then `n` to move on. For an exercise, read the lesson, then edit the SQL file the CLI points you at, such as `exercises/stage0/course_setup.sql`. Press `v`. The checker runs your file against your account, then reads the objects it made and compares each setting. Fix any failure and press `v` again. Press `n` once every check passes.
 
-The course keeps what it creates in a few named objects: database `LEARN_SNOWFLAKE` with schema `WORK`, warehouses `LEARN_WH` and `LEARN_WH_LOAD`, role `LEARN_ROLE`, resource monitor `LEARN_MONITOR`, and the shared workspace `LEARN_SNOWFLAKE.WORK.COURSE_WS`. Stage 2 adds the read-only role `LEARN_READER`, the service user `LEARN_SVC` and the schema `LEARN_SNOWFLAKE.RAW`. Stage 3 adds the file format `CSV_FMT`, the stage `LANDING` and the tables `RAW_CUSTOMERS` (100 rows), `RAW_ORDERS` (99) and `RAW_PAYMENTS` (113) in `RAW`. Stage 4 adds `RAW.ORDER_EVENTS` (117 events in one `VARIANT` column) and the view `WORK.LATEST_ORDER_STATUS`.
+The course keeps what it creates in a few named objects: database `LEARN_SNOWFLAKE` with schema `WORK`, warehouses `LEARN_WH` and `LEARN_WH_LOAD`, role `LEARN_ROLE`, resource monitor `LEARN_MONITOR`, and the shared workspace `LEARN_SNOWFLAKE.WORK.COURSE_WS`. Stage 2 adds the read-only role `LEARN_READER`, the service user `LEARN_SVC` and the schema `LEARN_SNOWFLAKE.RAW`. Stage 3 adds the file format `CSV_FMT`, the stage `LANDING` and the tables `RAW_CUSTOMERS` (100 rows), `RAW_ORDERS` (99) and `RAW_PAYMENTS` (113) in `RAW`. Stage 4 adds `RAW.ORDER_EVENTS` (117 events in one `VARIANT` column) and the view `WORK.LATEST_ORDER_STATUS`. Stage 5 adds `WORK.ORDERS_TT` (95 rows), `WORK.ORDERS_RESTORED` (99, retention 7 days), the transient table `WORK.SCRATCH` and the schema `RAW_DEV`, a clone of `RAW` with 89 orders. Stage 6 adds `ORDERS_SRC`, the stream `ORDERS_STREAM`, `ORDERS_CURRENT`, the tasks `APPLY_ORDERS`, `GRAPH_ROOT` and `GRAPH_CHILD`, and the dynamic tables `CUSTOMER_ORDER_COUNTS` (62 rows) and `CUSTOMER_SCD2` (8 rows, 5 current) in `WORK`. Stage 7 adds the role `LEARN_TRANSFORMER`, the service user `LEARN_DBT`, the dbt schemas `DBT_DEV`, `DBT_CI` and `DBT_PROD`, the dbt project object `WORK.LEARN_DBT` and the task `WORK.DBT_NIGHTLY`.
+
+### Checks that run dbt
+
+Six Stage 7 exercises run dbt when you press `v`:
+
+- **On your machine**: "Declare the sources and build staging", "A permanent table on its own warehouse", "A dynamic table built by dbt" and "Run dbt against a cloned CI schema" each run one `dbt build`, and "An incremental model with merge" runs two. A `dbt build` here takes roughly 20 to 60 seconds: dbt starts, signs in as `LEARN_DBT`, then builds on an X-Small warehouse that may have to resume first.
+- **Inside Snowflake**: "Deploy and run the project inside Snowflake" pushes the project and runs `EXECUTE DBT PROJECT`, which builds every model into `DBT_PROD`. Allow a minute or two. "Schedule the project with a task" runs the task once and waits up to 5 minutes for the run to finish.
+
+The other checks run plain SQL and take a few seconds. "Run a small task graph" in Stage 6 waits up to 2 minutes for the child task.
 
 ## Stages
 
@@ -170,6 +195,9 @@ The course keeps what it creates in a few named objects: database `LEARN_SNOWFLA
 | 2 | Access control | `LEARN_READER`, read grants on `RAW`, the service user `LEARN_SVC` |
 | 3 | Loading data | `CSV_FMT`, the `LANDING` stage, three raw tables loaded with `COPY INTO` |
 | 4 | Snowflake SQL | `ORDER_EVENTS` from JSON, `FLATTEN`, the `LATEST_ORDER_STATUS` view with `QUALIFY` |
+| 5 | Data protection | Deleted rows restored with Time Travel, `UNDROP`, retention and a transient table, the `RAW_DEV` clone |
+| 6 | Pipelines inside Snowflake | `ORDERS_STREAM`, the `APPLY_ORDERS` task and a task graph, two dynamic tables, all left suspended |
+| 7 | dbt on Snowflake | `LEARN_TRANSFORMER` and `LEARN_DBT`, dbt models in `DBT_DEV`, a CI clone in `DBT_CI`, the `LEARN_DBT` project object and its task |
 
 ## Cost
 
@@ -181,3 +209,12 @@ The trial gives you 30 days or $400 of credits, whichever comes first. The cours
 - The resource monitor `LEARN_MONITOR` has a quota of 10 credits. It notifies you at 80 percent and suspends its warehouses at 100 percent.
 
 Check what you spend in Snowsight, or with the query in the lesson "Snowflake architecture".
+
+### Tasks and dynamic tables
+
+Stages 6 and 7 create objects that can spend credits on their own, with nobody watching:
+
+- **Tasks.** A task runs on its warehouse, here `LEARN_WH`, and each run bills at least 60 seconds of it. Checking a `WHEN` condition that turns out false runs in cloud services, not on the warehouse, but still adds a small charge. A resumed task with a 60-minute schedule could wake `LEARN_WH` up to 24 times a day, and a resumed `DBT_NIGHTLY` would wake it every night of your trial.
+- **Dynamic tables.** A running dynamic table refreshes whenever its base tables change, and each refresh resumes its warehouse.
+
+So every exercise leaves its tasks suspended and runs them once with `EXECUTE TASK`, and every dynamic table ends suspended: in SQL with `ALTER DYNAMIC TABLE ... SUSPEND`, in dbt with a post-hook. A suspended dynamic table still answers queries with the rows from its last refresh. Clones of dynamic tables, such as the copy in `DBT_CI`, start suspended. The `catch-up` files create tasks and dynamic tables suspended too. If you resume one to try it, suspend it again afterwards. dbt Projects on Snowflake costs nothing beyond the warehouse time of its runs.

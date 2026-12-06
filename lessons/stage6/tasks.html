@@ -38,6 +38,7 @@ WHEN NOT MATCHED AND s.METADATA$ACTION = 'INSERT' THEN
 <li>The body is the <code>MERGE</code>. It reads the stream inside DML, so a successful run consumes the stream.</li>
 </ul>
 <p>The <code>WHERE</code> in the <code>USING</code> subquery drops the <code>DELETE</code> half of each update. Without it, order 1 appears twice in the source, once as <code>DELETE</code> and once as <code>INSERT</code>, and the <code>MERGE</code> fails with &ldquo;Duplicate row detected during DML action&rdquo;.</p>
+<p><img alt="EXECUTE TASK runs the suspended task APPLY_ORDERS once; it checks SYSTEM$STREAM_HAS_DATA, and its MERGE reads ORDERS_STREAM and writes orders 1001 to 1003 and order 1 into ORDERS_CURRENT, which empties the stream." src="../../images/stage6/task_merge/stream_task_merge.png" /></p>
 <h2>WHEN SYSTEM$STREAM_HAS_DATA</h2>
 <p><code>SYSTEM$STREAM_HAS_DATA</code> returns <code>TRUE</code> when the stream has rows. Snowflake evaluates <code>WHEN</code> in the cloud services layer, not on the warehouse, so a skipped run never resumes <code>LEARN_WH</code>. It is not quite free: each skipped check adds a small cloud services charge. Still, a task that checks every 5 minutes and runs twice a day costs two warehouse runs, not 288. Match the schedule to how often data arrives.</p>
 <p>Checking an empty stream with <code>SYSTEM$STREAM_HAS_DATA</code> also keeps it from going stale.</p>
@@ -90,6 +91,7 @@ EXECUTE TASK LEARN_SNOWFLAKE.WORK.GRAPH_ROOT;
 <li>A child with several predecessors waits for all of them.</li>
 <li><code>SHOW TASKS</code> lists each child&rsquo;s <code>predecessors</code> as a JSON array of fully qualified names.</li>
 </ul>
+<p><img alt="EXECUTE TASK starts the suspended root GRAPH_ROOT once, and GRAPH_CHILD runs after it and inserts a row into GRAPH_RUNS only because it was resumed." src="../../images/stage6/tasks/task_graph.png" /></p>
 <p>A graph can also have one <strong>finalizer</strong> task, created with <code>FINALIZE = &lt;root&gt;</code>. It runs after every other task in the graph has run to completion. Use it to release resources, clean up and send notifications.</p>
 <p>In the exercise, the child is resumed and the root is suspended with no schedule. The child costs nothing between runs, because nothing starts the root except you.</p>
 <h2>Common pitfalls</h2>

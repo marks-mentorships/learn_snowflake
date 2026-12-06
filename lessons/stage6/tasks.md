@@ -30,6 +30,8 @@ WHEN NOT MATCHED AND s.METADATA$ACTION = 'INSERT' THEN
 
 The `WHERE` in the `USING` subquery drops the `DELETE` half of each update. Without it, order 1 appears twice in the source, once as `DELETE` and once as `INSERT`, and the `MERGE` fails with "Duplicate row detected during DML action".
 
+![EXECUTE TASK runs the suspended task APPLY_ORDERS once; it checks SYSTEM$STREAM_HAS_DATA, and its MERGE reads ORDERS_STREAM and writes orders 1001 to 1003 and order 1 into ORDERS_CURRENT, which empties the stream.](../../images/stage6/task_merge/stream_task_merge.png)
+
 ## WHEN SYSTEM$STREAM_HAS_DATA
 
 `SYSTEM$STREAM_HAS_DATA` returns `TRUE` when the stream has rows. Snowflake evaluates `WHEN` in the cloud services layer, not on the warehouse, so a skipped run never resumes `LEARN_WH`. It is not quite free: each skipped check adds a small cloud services charge. Still, a task that checks every 5 minutes and runs twice a day costs two warehouse runs, not 288. Match the schedule to how often data arrives.
@@ -99,6 +101,8 @@ The rules:
 - The root must be suspended before you recreate any task in the graph or add or remove a child.
 - A child with several predecessors waits for all of them.
 - `SHOW TASKS` lists each child's `predecessors` as a JSON array of fully qualified names.
+
+![EXECUTE TASK starts the suspended root GRAPH_ROOT once, and GRAPH_CHILD runs after it and inserts a row into GRAPH_RUNS only because it was resumed.](../../images/stage6/tasks/task_graph.png)
 
 A graph can also have one **finalizer** task, created with `FINALIZE = <root>`. It runs after every other task in the graph has run to completion. Use it to release resources, clean up and send notifications.
 

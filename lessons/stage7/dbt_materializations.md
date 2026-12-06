@@ -132,6 +132,8 @@ The exercise's check runs `dbt build --select orders` twice: the first with `--f
 | Fresh | always | as of the last run | within the target lag | as of the last run |
 | Good for | staging, light logic | marts people query | marts that must stay fresh without a scheduler | large tables that grow |
 
+![The staging models become views, customer_orders a permanent table built on LEARN_WH_LOAD with 100 rows, customer_order_counts_dt a suspended dynamic table with 62 rows, and orders an incremental table that dbt merges into with 99 rows.](../../images/stage7/dbt_materializations/materializations.png)
+
 ## Common pitfalls
 
 - **Expecting Time Travel on a dbt table.** Transient tables keep at most one day. Use `transient=false` where it matters.

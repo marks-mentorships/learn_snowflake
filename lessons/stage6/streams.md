@@ -46,6 +46,8 @@ and the stream returns 5 rows:
 | 1002 | placed | INSERT | FALSE |
 | 1003 | placed | INSERT | FALSE |
 
+![ORDERS_STREAM keeps only an offset after the copy of 99 rows; the 3 inserts and the update of order 1 after it come back as 5 rows, with the update as a DELETE and INSERT pair marked ISUPDATE.](../../images/stage6/streams/stream_rows.png)
+
 A stream shows the net change between its offset and now, not every statement. If you insert a row and then update it, the stream shows one plain insert with the new values. If you insert a row and delete it again, the stream shows nothing for it.
 
 ## When a stream is consumed

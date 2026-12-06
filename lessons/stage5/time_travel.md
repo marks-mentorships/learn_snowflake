@@ -53,6 +53,8 @@ SELECT * FROM LEARN_SNOWFLAKE.WORK.ORDERS_TT BEFORE(STATEMENT => $del_qid);   --
 
 `SET` stores a value in a session variable, and `$del_qid` reads it back. `LAST_QUERY_ID()` returns the ID of the previous statement in the same session, so the `SET` must come right after the `DELETE`.
 
+![The DELETE of the 4 returned orders leaves ORDERS_TT with 95 rows, and BEFORE(STATEMENT => $del_qid) reads the version just before it, so ORDERS_RESTORED gets all 99 rows back.](../../images/stage5/time_travel/restore_timeline.png)
+
 In real life you would usually put only the missing rows back instead of making a second table:
 
 ```sql
@@ -71,6 +73,8 @@ The exercise writes a separate `ORDERS_RESTORED` so the checker can count both t
 DROP TABLE LEARN_SNOWFLAKE.WORK.ORDERS_TT;
 UNDROP TABLE LEARN_SNOWFLAKE.WORK.ORDERS_TT;
 ```
+
+![DROP TABLE moves ORDERS_TT and its 95 rows into Time Travel for the retention period, and UNDROP TABLE brings it back to the live schema.](../../images/stage5/time_travel_undrop/drop_undrop.png)
 
 `SHOW TABLES HISTORY` lists dropped tables next to live ones. It adds a `dropped_on` column, which is `NULL` for a live table:
 

@@ -110,6 +110,7 @@ openssl rsa -in ~/.snowflake/keys/learn_dbt.p8 -pubout | grep -v -- '-----' | tr
 <li><code>threads: 4</code> lets dbt build up to four independent models at once on the same warehouse.</li>
 <li>The three targets differ only in <code>schema</code>. <code>--target ci</code> builds the same models into <code>DBT_CI</code>.</li>
 </ul>
+<p><img alt="Local dbt reads profiles.yml, signs a JWT with learn_dbt.p8 as the service user LEARN_DBT and works as LEARN_TRANSFORMER, which reads RAW and owns DBT_DEV, DBT_CI and DBT_PROD." src="../../images/stage7/dbt_snowflake_setup/dbt_signin.png" /></p>
 <h3>Finding the account identifier</h3>
 <p>Use the same value as <code>account</code> under <code>[learn]</code> in <code>~/.snowflake/connections.toml</code>. If you need to look it up, in Snowsight open the account menu at the bottom left and choose <strong>Account details</strong>, or run:</p>
 <pre><code class="language-sql">SELECT CURRENT_ORGANIZATION_NAME() || '-' || CURRENT_ACCOUNT_NAME();

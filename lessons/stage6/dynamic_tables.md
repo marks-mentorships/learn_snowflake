@@ -74,6 +74,8 @@ SELECT CUSTOMER_ID,
 
 `LEAD` takes `CHANGED_AT` from the customer's next change. The latest change has no next row, so its `VALID_TO` is `NULL` and it is the current version. The 8 changes for 5 customers give 8 rows, 5 of them current. When a new change lands in `CUSTOMER_CHANGES`, the next refresh closes the old current row and adds the new one, with no `MERGE` to write.
 
+![CUSTOMER_ORDER_COUNTS is a SELECT over the 99 rows of RAW_ORDERS with a target lag of 1 hour and holds 62 rows, and CUSTOMER_SCD2 turns customer 1's three emails into versions where only the last one has no VALID_TO.](../../images/stage6/dynamic_tables/dt_lag.png)
+
 ## Why every exercise suspends
 
 ```sql

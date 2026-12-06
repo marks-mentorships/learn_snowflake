@@ -139,6 +139,7 @@ when not matched then insert ...
 </tr>
 </tbody>
 </table>
+<p><img alt="The staging models become views, customer_orders a permanent table built on LEARN_WH_LOAD with 100 rows, customer_order_counts_dt a suspended dynamic table with 62 rows, and orders an incremental table that dbt merges into with 99 rows." src="../../images/stage7/dbt_materializations/materializations.png" /></p>
 <h2>Common pitfalls</h2>
 <ul>
 <li><strong>Expecting Time Travel on a dbt table.</strong> Transient tables keep at most one day. Use <code>transient=false</code> where it matters.</li>

@@ -14,6 +14,8 @@ From then on the two are independent:
 
 Storage grows only for the micro-partitions that are new on either side. A clone of a 1 TB table whose changes touch 1% of its micro-partitions costs about 10 GB of extra storage.
 
+![After the clone, RAW and RAW_DEV read the same micro-partitions with 99 rows; the DELETE on RAW_DEV writes new micro-partitions with 89 rows that only the clone sees.](../../images/stage5/zero_copy_clone/shared_partitions.png)
+
 ## Cloning a schema
 
 ```sql

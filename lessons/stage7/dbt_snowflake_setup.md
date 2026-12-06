@@ -109,6 +109,8 @@ learn_snowflake:
 - `threads: 4` lets dbt build up to four independent models at once on the same warehouse.
 - The three targets differ only in `schema`. `--target ci` builds the same models into `DBT_CI`.
 
+![Local dbt reads profiles.yml, signs a JWT with learn_dbt.p8 as the service user LEARN_DBT and works as LEARN_TRANSFORMER, which reads RAW and owns DBT_DEV, DBT_CI and DBT_PROD.](../../images/stage7/dbt_snowflake_setup/dbt_signin.png)
+
 ### Finding the account identifier
 
 Use the same value as `account` under `[learn]` in `~/.snowflake/connections.toml`. If you need to look it up, in Snowsight open the account menu at the bottom left and choose **Account details**, or run:
