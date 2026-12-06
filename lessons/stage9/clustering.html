@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Micro-partitions and clustering</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Micro-partitions and clustering</h1>
+<p>Snowflake has no indexes to create and no partitions to declare. It splits every table into <strong>micro-partitions</strong> as data arrives, and it reads only the ones a query can need. How well that works depends on the order the rows were loaded in. A <strong>clustering key</strong> tells Snowflake to keep that order for you, at a price.</p>
+<h2>Micro-partitions</h2>
+<ul>
+<li>Each micro-partition holds 50 MB to 500 MB of uncompressed data, stored compressed and by column.</li>
+<li>Snowflake creates them automatically, in the order rows are inserted or loaded.</li>
+<li>For each micro-partition it keeps metadata: the range of values of every column, the number of distinct values, and more.</li>
+<li>A query reads only the columns it names, and only in the micro-partitions it cannot rule out.</li>
+</ul>
+<h2>Pruning</h2>
+<p>A filter such as <code>WHERE O_ORDERDATE BETWEEN '1995-01-01' AND '1995-01-31'</code> lets Snowflake skip every micro-partition whose date range does not overlap January 1995. This is <strong>pruning</strong>. In the Query Profile, compare <code>partitions_scanned</code> with <code>partitions_total</code> on the <code>TableScan</code>.</p>
+<p>Pruning works best when the values of the filter column are grouped: each micro-partition then covers a narrow range, and most fall outside the filter. Data loaded day by day is naturally grouped by date. Data that arrives in random order, or a table that has seen many updates, spreads each date over many micro-partitions, and pruning skips little.</p>
+<p>Some predicates cannot prune at all, for example a filter with a subquery, even when the subquery returns a constant.</p>
+<h2>Clustering depth</h2>
+<p>Snowflake measures how well a table is grouped by some columns:</p>
+<ul>
+<li><strong>Overlap</strong>: how many other micro-partitions share part of a micro-partition&rsquo;s value range.</li>
+<li><strong>Depth</strong>: how many micro-partitions overlap at a point. The smallest possible average depth is 1; an empty table has 0.</li>
+<li><strong>Constant</strong> micro-partitions hold one value for the columns and cannot get better.</li>
+</ul>
+<p><code>SYSTEM$CLUSTERING_INFORMATION</code> returns these as JSON. For a table with a clustering key, the table name is enough; for any other columns, name them:</p>
+<pre><code class="language-sql">SELECT SYSTEM$CLUSTERING_INFORMATION('LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE');
+SELECT SYSTEM$CLUSTERING_INFORMATION('LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE', '(O_CUSTKEY)');
+</code></pre>
+<p>The JSON holds <code>cluster_by_keys</code>, <code>total_partition_count</code>, <code>average_overlaps</code>, <code>average_depth</code>, <code>notes</code> with suggestions, <code>clustering_errors</code>, and <code>version</code>. A high <code>average_depth</code> means a poorly grouped table. Depth is a guide, not a verdict: if queries are fast enough, the table is clustered well enough.</p>
+<h2>Clustering keys</h2>
+<pre><code class="language-sql">ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE CLUSTER BY (O_ORDERDATE);
+</code></pre>
+<p>With a key set, <strong>Automatic Clustering</strong> reclusters the table in the background: it rewrites micro-partitions so rows with close key values sit together. It needs no warehouse of yours; Snowflake runs it on serverless compute and bills it separately. It reclusters only when the table would benefit, so a new key does not mean immediate work.</p>
+<p>A key is worth it when most of these hold:</p>
+<ul>
+<li>The table is very large, typically several terabytes, so it has many micro-partitions.</li>
+<li>Queries are slow, and the profile shows poor pruning.</li>
+<li>Most queries filter or sort on the same few columns.</li>
+<li>The table is queried often and changes rarely. Every change has to be reclustered, so a table that churns is expensive to keep clustered.</li>
+</ul>
+<p>Choosing the columns:</p>
+<ul>
+<li>Start with the columns used in selective filters; a date column is the usual first choice for fact tables.</li>
+<li>Mind the cardinality. A Boolean prunes almost nothing; a nanosecond timestamp has too many values to cluster cheaply. Use an expression that keeps the order but reduces the values, such as <code>TO_DATE(ts)</code>.</li>
+<li>Use at most 3 or 4 columns, from lowest to highest cardinality.</li>
+</ul>
+<p><code>ORDERS_SAMPLE</code> is 1,500,000 rows, far from the size where a key pays off. The exercise sets one to practise the commands and read the JSON, and suspends the service at once.</p>
+<h2>Optima Clustering and Clustering Classic</h2>
+<p>Automatic Clustering has two versions. Tables clustered for the first time from September 1, 2026 use <strong>Optima Clustering</strong>; tables clustered before stay on <strong>Clustering Classic</strong>. <code>SYSTEM$CLUSTERING_INFORMATION</code> names the version in <code>version</code>.</p>
+<ul>
+<li>Clustering Classic bills serverless compute time to cluster the table the first time and to keep it clustered as data changes.</li>
+<li>Optima Clustering bills per uncompressed GB ingested, times an overlap factor near 0 for data that arrives already well grouped. Setting or changing a key adds a one-time cost based on the table&rsquo;s size at that moment.</li>
+<li><code>CLUSTER BY AUTO</code> lets Snowflake pick the key itself, with Optima Clustering. This course sets the key by hand.</li>
+<li>For Optima tables, <code>SYSTEM$CLUSTERING_INFORMATION</code> leaves out <code>total_constant_partition_count</code> and <code>partition_depth_histogram</code>.</li>
+</ul>
+<h2>Suspending Automatic Clustering</h2>
+<pre><code class="language-sql">ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE SUSPEND RECLUSTER;
+ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE RESUME RECLUSTER;
+</code></pre>
+<p>While suspended, the table is never reclustered and incurs no clustering charges. <code>SHOW TABLES</code> shows the state in <code>automatic_clustering</code> (<code>ON</code> or <code>OFF</code>) and the key in <code>cluster_by</code>, written <code>LINEAR(O_ORDERDATE)</code>. The <code>INFORMATION_SCHEMA.TABLES</code> view has the same as <code>AUTO_CLUSTERING_ON</code> and <code>CLUSTERING_KEY</code>.</p>
+<p>Two rules shape the exercise:</p>
+<ul>
+<li><strong>Setting a key resumes Automatic Clustering.</strong> That includes setting the same key again; Snowflake counts restating the key as a change. So <code>SUSPEND RECLUSTER</code> comes after the key, on every run.</li>
+<li><strong>Set the key only when it is missing.</strong> A changed key can start a one-time clustering cost, so the exercise reads <code>cluster_by</code> first, inside a Snowflake Scripting block:</li>
+</ul>
+<pre><code class="language-sql">EXECUTE IMMEDIATE $$
+DECLARE
+  clustered INTEGER;
+BEGIN
+  SHOW TABLES LIKE 'ORDERS_SAMPLE' IN SCHEMA LEARN_SNOWFLAKE.WORK;
+  SELECT COUNT(*) INTO :clustered
+    FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+    WHERE &quot;cluster_by&quot; = 'LINEAR(O_ORDERDATE)';
+  IF (clustered = 0) THEN
+    ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE CLUSTER BY (O_ORDERDATE);
+  END IF;
+END;
+$$;
+</code></pre>
+<p><code>RESULT_SCAN(LAST_QUERY_ID())</code> reads the <code>SHOW</code> output as a table. The <code>SHOW</code> columns are lower case, so they need double quotes.</p>
+<p>Under Optima Clustering, suspending stops billing for newly ingested data, and resuming charges a catch-up for what arrived in between. To stop clustering for good, <code>ALTER TABLE ... DROP CLUSTERING KEY</code> is the cleaner way. A table cloned from a clustered table starts with Automatic Clustering suspended.</p>
+<h2>Watching the cost</h2>
+<p>Automatic Clustering has no warehouse, so resource monitors do not cover it. Watch it instead:</p>
+<pre><code class="language-sql">SELECT TO_DATE(START_TIME) AS DAY, TABLE_NAME, SUM(CREDITS_USED) AS CREDITS
+FROM SNOWFLAKE.ACCOUNT_USAGE.AUTOMATIC_CLUSTERING_HISTORY
+WHERE START_TIME &gt;= DATEADD(MONTH, -1, CURRENT_TIMESTAMP())
+GROUP BY 1, 2
+ORDER BY 1, 2;
+</code></pre>
+<p><code>SYSTEM$ESTIMATE_AUTOMATIC_CLUSTERING_COSTS</code> estimates the cost of a key before you set it.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Clustering a small table.</strong> A few micro-partitions prune fine already; the key only adds cost.</li>
+<li><strong>Re-running <code>CLUSTER BY</code> and forgetting to suspend.</strong> Automatic Clustering is on again.</li>
+<li><strong>A key on a column nobody filters on.</strong> Pruning only helps queries that filter or sort on the key.</li>
+<li><strong>A high-cardinality key.</strong> Expensive to maintain; cluster on an expression such as a date instead.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage9/clustering.sql</code>. Copy the orders, add the block that sets the key, suspend reclustering, and select the clustering information.</li>
+<li>Run the file twice. The second run skips the <code>ALTER TABLE ... CLUSTER BY</code> and suspends again.</li>
+<li>Run <code>SHOW TABLES LIKE 'ORDERS_SAMPLE' IN SCHEMA LEARN_SNOWFLAKE.WORK;</code> and read <code>cluster_by</code> and <code>automatic_clustering</code>.</li>
+<li>Compare the JSON for the key with <code>SYSTEM$CLUSTERING_INFORMATION('LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE', '(O_CUSTKEY)')</code>.</li>
+<li>Press <code>v</code>.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li>Micro-partitions and data clustering: https://docs.snowflake.com/en/user-guide/tables-clustering-micropartitions</li>
+<li>Clustering keys and clustered tables: https://docs.snowflake.com/en/user-guide/tables-clustering-keys</li>
+<li>Automatic Clustering, costs and suspending: https://docs.snowflake.com/en/user-guide/tables-auto-reclustering</li>
+<li><code>SYSTEM$CLUSTERING_INFORMATION</code>: https://docs.snowflake.com/en/sql-reference/functions/system_clustering_information</li>
+<li><code>ALTER TABLE</code> clustering actions: https://docs.snowflake.com/en/sql-reference/sql/alter-table</li>
+<li><code>SHOW TABLES</code> output columns: https://docs.snowflake.com/en/sql-reference/sql/show-tables</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

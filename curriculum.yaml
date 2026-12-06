@@ -1272,3 +1272,132 @@ stages:
                 USE ROLE ACCOUNTADMIN;
                 SELECT SNOWFLAKE.CORE.DUPLICATE_COUNT(SELECT EMAIL FROM LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII)
               expected: "0"
+
+  - id: stage_9_performance
+    title: "Stage 9 — Performance"
+    items:
+      - id: reading_query_profiles
+        title: "Reading a query profile"
+        type: lesson
+        file: lessons/stage9/query_profile.html
+
+      - id: query_profile
+        title: "Read a query's operator statistics"
+        type: exercise
+        lesson:   lessons/stage9/query_profile.html
+        exercise: exercises/stage9/query_profile.sql
+        original: originals/stage9/query_profile.sql
+        hints:    hints/stage9/query_profile.md
+        quiz:     quiz/stage9.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: last_result
+              columns: [OPERATOR_ID, OPERATOR_TYPE, OPERATOR_STATISTICS]
+              min_rows: 3
+
+      - id: caching_layers
+        title: "Result cache, warehouse cache and metadata"
+        type: lesson
+        file: lessons/stage9/caching.html
+
+      - id: result_cache
+        title: "Reuse a cached result"
+        type: exercise
+        lesson:   lessons/stage9/caching.html
+        exercise: exercises/stage9/result_cache.sql
+        original: originals/stage9/result_cache.sql
+        hints:    hints/stage9/result_cache.md
+        quiz:     quiz/stage9.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: last_result
+              columns: [QUERY_ID, QUERY_TEXT, BYTES_SCANNED]
+              min_rows: 1
+            - type: query_value
+              name: the second run scanned no bytes, so it came from the result cache
+              sql: >-
+                SELECT IFF(BYTES_SCANNED = 0, 'yes', 'no')
+                FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.QUERY_HISTORY_BY_SESSION())
+                WHERE QUERY_ID = $second_qid
+              expected: "yes"
+
+      - id: micro_partitions_clustering
+        title: "Micro-partitions and clustering"
+        type: lesson
+        file: lessons/stage9/clustering.html
+
+      - id: clustering
+        title: "Cluster a copy of the orders"
+        type: exercise
+        lesson:   lessons/stage9/clustering.html
+        exercise: exercises/stage9/clustering.sql
+        original: originals/stage9/clustering.sql
+        hints:    hints/stage9/clustering.md
+        quiz:     quiz/stage9.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: query_value
+              name: ORDERS_SAMPLE has 1,500,000 rows
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE
+              expected: "1500000"
+            - type: object_text
+              show: TABLES
+              name: ORDERS_SAMPLE
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: cluster_by
+              contains: O_ORDERDATE
+            - type: object_property
+              show: TABLES
+              name: ORDERS_SAMPLE
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: automatic_clustering
+              expected: "OFF"
+
+      - id: search_and_acceleration
+        title: "Search optimization and query acceleration"
+        type: lesson
+        file: lessons/stage9/search_and_acceleration.html
+
+      - id: search_optimization
+        title: "Add search optimization"
+        type: exercise
+        lesson:   lessons/stage9/search_and_acceleration.html
+        exercise: exercises/stage9/search_optimization.sql
+        original: originals/stage9/search_optimization.sql
+        hints:    hints/stage9/search_optimization.md
+        quiz:     quiz/stage9.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_property
+              show: TABLES
+              name: ORDERS_SAMPLE
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: search_optimization
+              expected: "ON"
+            - type: last_result
+              columns: [expression_id, method, target]
+              min_rows: 1
+
+      - id: acceleration_estimate
+        title: "Estimate query acceleration"
+        type: exercise
+        lesson:   lessons/stage9/search_and_acceleration.html
+        exercise: exercises/stage9/acceleration_estimate.sql
+        original: originals/stage9/acceleration_estimate.sql
+        hints:    hints/stage9/acceleration_estimate.md
+        quiz:     quiz/stage9.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: last_result
+              columns: [STATUS]
+              min_rows: 1

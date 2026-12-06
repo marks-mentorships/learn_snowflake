@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Result cache, warehouse cache and metadata</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Result cache, warehouse cache and metadata</h1>
+<p>Snowflake can answer a query without doing all the work three ways: it returns a result it already has, it reads table data a running warehouse already holds, or it answers from the statistics it keeps about every micro-partition. Each one has its own rules, and knowing them explains why the same query is fast one minute and slow the next.</p>
+<h2>The result cache</h2>
+<p>When a query runs, Snowflake keeps its result. If you repeat the query and nothing has changed, Snowflake returns the stored result instead of running it again. Snowflake calls this result reuse. Typically a result is reused when all of these hold:</p>
+<ul>
+<li>The new query text matches the earlier one exactly. <code>SELECT DISTINCT(severity) FROM weather_events</code> and <code>select distinct(severity) from weather_events</code> are different queries, and so is the same query with a table alias.</li>
+<li>The query has no functions that return something new each time, such as <code>RANDOM</code>, <code>UUID_STRING</code> or <code>RANDSTR</code>, and no external functions, and it does not read hybrid tables.</li>
+<li>The data behind the result has not changed, and the table&rsquo;s micro-partitions have not been rewritten, for example by reclustering.</li>
+<li>The role running it has the privileges the query needs: <code>SELECT</code> on every table for a <code>SELECT</code>; for a <code>SHOW</code>, the same role that ran it first.</li>
+<li>The stored result is still there. A result is kept for 24 hours. Each reuse starts the 24 hours again, up to 31 days after the query first ran.</li>
+</ul>
+<p>Even then, Snowflake does not promise to reuse a result. The session parameter <code>USE_CACHED_RESULT</code>, <code>TRUE</code> by default, turns reuse on or off for an account, a user or a session:</p>
+<pre><code class="language-sql">ALTER SESSION SET USE_CACHED_RESULT = FALSE;   -- every query runs
+ALTER SESSION UNSET USE_CACHED_RESULT;         -- back to the default, TRUE
+</code></pre>
+<p>Turn it off when you measure a query: a reused result tells you nothing about the plan. The previous exercise did exactly that.</p>
+<h3>Seeing that a result was reused</h3>
+<p>A reused result never reaches the warehouse. The Query Profile in Snowsight shows a single operator, <strong>Query Result Reuse</strong>. In <code>QUERY_HISTORY_BY_SESSION</code>, which lists the recent queries of your session, the reused query scanned no bytes:</p>
+<pre><code class="language-sql">SELECT QUERY_ID, QUERY_TEXT, BYTES_SCANNED, TOTAL_ELAPSED_TIME
+FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.QUERY_HISTORY_BY_SESSION())
+WHERE QUERY_ID = $second_qid;
+</code></pre>
+<p>The Information Schema table functions need the database in front of <code>INFORMATION_SCHEMA</code> unless the session uses that database. The query history has no column that says &ldquo;reused&rdquo;; a scan of 0 bytes for a query that reads a table is the sign. A query answered from metadata also scans 0 bytes, so test the cache with a query that needs real work, such as a <code>GROUP BY</code>.</p>
+<h3>The result cache and RESULT_SCAN</h3>
+<p>The stored result is also what <code>RESULT_SCAN</code> reads. The clustering and search optimization exercises use <code>SELECT ... FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))</code> to read the output of a <code>SHOW</code> like a table. That works for the same 24 hours.</p>
+<h2>The warehouse cache</h2>
+<p>A running warehouse keeps the table data its queries read on its local disks. A later query on the same warehouse that needs the same micro-partitions reads them from there instead of from remote storage. The query does not have to be the same text: any query on the same columns benefits.</p>
+<ul>
+<li>The cache belongs to the warehouse. Another warehouse does not see it.</li>
+<li>It is dropped when the warehouse suspends. <code>LEARN_WH</code> suspends after 60 seconds idle, so a query run five minutes later starts cold.</li>
+<li><code>percentage_scanned_from_cache</code> in a <code>TableScan</code>&rsquo;s <code>io</code> statistics, and in the Account Usage query history, shows how much came from it.</li>
+</ul>
+<p>That is the trade-off behind auto-suspend from Stage 1. Snowflake suggests suspending task warehouses at once, about 5 minutes for ad hoc and data science work, and at least 10 minutes for BI warehouses that serve the same dashboards all day. A warehouse that waits burns credits while idle, so a longer suspend only pays when queries actually reuse the cache.</p>
+<h2>Metadata</h2>
+<p>Snowflake keeps statistics for every micro-partition: the row count and, for each column, the range of values and the number of distinct values. Some queries are answered from those alone, without a warehouse reading any data. The Query Profile calls this a <strong>Metadata-based Result</strong>. <code>SELECT COUNT(*) FROM SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.ORDERS</code> is one. The same statistics drive pruning in the clustering lesson.</p>
+<h2>Which one answered?</h2>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>What happened</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Profile shows Query Result Reuse, 0 bytes scanned</td>
+<td>The result cache</td>
+</tr>
+<tr>
+<td>Profile shows Metadata-based Result</td>
+<td>Metadata, no warehouse</td>
+</tr>
+<tr>
+<td>A normal plan with a high percentage scanned from cache</td>
+<td>The warehouse cache</td>
+</tr>
+<tr>
+<td>A normal plan with 0% from cache</td>
+<td>A cold read from remote storage</td>
+</tr>
+</tbody>
+</table>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Benchmarking with the cache on.</strong> The second run looks instant, and you learn nothing. Turn <code>USE_CACHED_RESULT</code> off while you measure.</li>
+<li><strong>Expecting reuse after an edit.</strong> One changed character, an alias or lower-case keywords make it a new query.</li>
+<li><strong>Expecting the warehouse cache after a suspend.</strong> It is gone. Stored results are kept for 24 hours whether the warehouse runs or not.</li>
+<li><strong>Testing reuse with <code>COUNT(*)</code>.</strong> Metadata answers it, and it scans no bytes even the first time.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage9/result_cache.sql</code>. Turn reuse on, run the <code>GROUP BY</code> query twice with a <code>SET</code> after each, and select the second run from <code>QUERY_HISTORY_BY_SESSION</code>.</li>
+<li>Run the file. The second run scanned 0 bytes.</li>
+<li>Run the comparison query in the file&rsquo;s comments to see both runs side by side, then open the second query&rsquo;s profile in Snowsight.</li>
+<li>Press <code>v</code>.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li>Using persisted query results: https://docs.snowflake.com/en/user-guide/querying-persisted-results</li>
+<li><code>USE_CACHED_RESULT</code>: https://docs.snowflake.com/en/sql-reference/parameters</li>
+<li><code>QUERY_HISTORY_BY_SESSION</code>: https://docs.snowflake.com/en/sql-reference/functions/query_history</li>
+<li>Optimizing the warehouse cache: https://docs.snowflake.com/en/user-guide/performance-query-warehouse-cache</li>
+<li>Query Profile operators, including Query Result Reuse and Metadata-based Result: https://docs.snowflake.com/en/user-guide/ui-snowsight-activity</li>
+<li><code>RESULT_SCAN</code>: https://docs.snowflake.com/en/sql-reference/functions/result_scan</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

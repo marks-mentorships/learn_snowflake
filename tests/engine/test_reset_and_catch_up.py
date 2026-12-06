@@ -125,7 +125,7 @@ def test_catch_up_zero_runs_only_stage_zero(monkeypatch):
 
 def test_catch_up_missing_stage_lists_available(monkeypatch):
     _patch(monkeypatch, FakeConnection())
-    result = runner.invoke(cli_main.app, ["catch-up", "9"])
+    result = runner.invoke(cli_main.app, ["catch-up", "10"])
     assert result.exit_code != 0
     assert "0" in result.output and "1" in result.output
 
@@ -230,7 +230,7 @@ def test_catch_up_workspace_upload_has_live_version_and_commit():
 
 
 def test_catch_up_sql_is_idempotent():
-    for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6", "stage7", "stage8"):
+    for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6", "stage7", "stage8", "stage9"):
         text = (ROOT / f"setup/catch_up/{name}.sql").read_text().upper()
         without_views = re.sub(r"CREATE\s+OR\s+REPLACE\s+VIEW\b", "", text)
         assert not re.search(r"OR\s+REPLACE", without_views), name
@@ -408,3 +408,28 @@ def test_stage8_scripting_blocks_reach_snowflake_whole():
     assert len(blocks) == 2
     assert all(b.rstrip().endswith("$$;") for b in blocks)
     assert all("BEGIN" in b and "END IF;" in b for b in blocks)
+
+
+def test_stage9_starts_as_accountadmin_and_writes_only_orders_sample():
+    stage9 = _statements("stage9")
+    assert stage9[:2] == ["USE ROLE ACCOUNTADMIN", "USE WAREHOUSE LEARN_WH"]
+    body = "\n".join(stage9).upper()
+    assert set(re.findall(r"(?:CREATE TABLE IF NOT EXISTS|ALTER TABLE) (\S+)", body)) == {"LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE"}
+    assert "RESUME RECLUSTER" not in body and "QUERY_ACCELERATION" not in body
+    header = (ROOT / "setup/catch_up/stage9.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage8.sql" in header
+
+
+def test_stage9_scripting_blocks_reach_snowflake_whole():
+    import io
+
+    from snowflake.connector.util_text import split_statements
+
+    text = (ROOT / "setup/catch_up/stage9.sql").read_text()
+    stmts = [s for s, _ in split_statements(io.StringIO(text), remove_comments=True)]
+    blocks = [s for s in stmts if s.startswith("EXECUTE IMMEDIATE $$")]
+    assert len(blocks) == 2
+    assert all(b.rstrip().endswith("$$;") for b in blocks)
+    assert all("RESULT_SCAN(LAST_QUERY_ID())" in b and "END IF;" in b for b in blocks)
+    after = stmts[stmts.index(blocks[0]) + 1]
+    assert after.startswith("ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE SUSPEND RECLUSTER")

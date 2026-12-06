@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Reading a query profile</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Reading a query profile</h1>
+<p>A slow query is slow somewhere. Snowflake splits every query into <strong>operators</strong>, such as a scan of a table, a join, an aggregate or a sort, and records how many rows each one read and produced, how much it read from storage, and how much of the time it took. The <strong>Query Profile</strong> in Snowsight draws those operators as a tree. <code>GET_QUERY_OPERATOR_STATS</code> returns the same numbers as rows you can query.</p>
+<p>This stage reads the TPC-H sample data in <code>SNOWFLAKE_SAMPLE_DATA.TPCH_SF1</code>: 1,500,000 orders, 150,000 customers and 6,001,215 line items. The database is read-only and shared with every account. Newer accounts have it already; if <code>SHOW DATABASES LIKE 'SNOWFLAKE_SAMPLE_DATA'</code> returns nothing, create it as <code>ACCOUNTADMIN</code>:</p>
+<pre><code class="language-sql">CREATE DATABASE SNOWFLAKE_SAMPLE_DATA FROM SHARE SFC_SAMPLES.SAMPLE_DATA;
+GRANT IMPORTED PRIVILEGES ON DATABASE SNOWFLAKE_SAMPLE_DATA TO ROLE PUBLIC;
+</code></pre>
+<h2>Operators</h2>
+<p>Each operator has a type. The ones you meet most:</p>
+<ul>
+<li><code>TableScan</code> reads one table. Its statistics include <code>pruning</code>: <code>partitions_scanned</code> out of <code>partitions_total</code>.</li>
+<li><code>Filter</code> drops rows that fail a condition.</li>
+<li><code>Join</code> combines two inputs on a condition. <code>JoinFilter</code> removes rows early that cannot match the join further up.</li>
+<li><code>Aggregate</code> groups rows and computes <code>COUNT</code>, <code>SUM</code> and so on.</li>
+<li><code>Sort</code> and <code>SortWithLimit</code> order rows, the second for <code>ORDER BY ... LIMIT</code>.</li>
+<li><code>Result</code> returns the rows to you.</li>
+</ul>
+<p>In Snowsight, open <strong>Monitoring &gt; Query History</strong>, pick a query and select <strong>Query Profile</strong>. The <strong>Most Expensive Nodes</strong> pane lists the operators that took the largest share of the time.</p>
+<h2>GET_QUERY_OPERATOR_STATS</h2>
+<pre><code class="language-sql">SELECT C.C_MKTSEGMENT, COUNT(*) AS ORDER_COUNT, SUM(O.O_TOTALPRICE) AS REVENUE
+FROM SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.ORDERS AS O
+JOIN SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.CUSTOMER AS C ON C.C_CUSTKEY = O.O_CUSTKEY
+GROUP BY C.C_MKTSEGMENT
+ORDER BY REVENUE DESC;
+
+SET qid = LAST_QUERY_ID();
+
+SELECT * FROM TABLE(GET_QUERY_OPERATOR_STATS($qid));
+</code></pre>
+<ul>
+<li><code>LAST_QUERY_ID()</code> returns the ID of the statement that ran just before it in the session, so the <code>SET</code> must come right after the query. <code>$qid</code> reads the session variable.</li>
+<li>The function is a table function, so it goes in <code>FROM TABLE(...)</code>. It reports on finished queries from the last 14 days, and needs <code>MONITOR</code> or <code>OPERATE</code> on the warehouse the query ran on.</li>
+<li>Each row is one operator: <code>OPERATOR_ID</code>, <code>PARENT_OPERATORS</code>, <code>OPERATOR_TYPE</code>, and three objects. <code>OPERATOR_STATISTICS</code> holds <code>input_rows</code>, <code>output_rows</code>, <code>io</code>, <code>pruning</code> and <code>spilling</code>. <code>EXECUTION_TIME_BREAKDOWN</code> holds <code>overall_percentage</code>, the share of the query&rsquo;s time. <code>OPERATOR_ATTRIBUTES</code> holds details such as the join condition or the scanned table.</li>
+</ul>
+<p>You read the objects with the colon path syntax from Stage 4:</p>
+<pre><code class="language-sql">SELECT OPERATOR_ID, OPERATOR_TYPE,
+       OPERATOR_STATISTICS:output_rows / OPERATOR_STATISTICS:input_rows AS ROW_MULTIPLE
+FROM TABLE(GET_QUERY_OPERATOR_STATS($qid))
+WHERE OPERATOR_TYPE = 'Join';
+</code></pre>
+<p>The statistics of one query ID never change. Running the same query text again gives a new ID and can give different numbers, for example when part of the data now comes from the warehouse cache.</p>
+<h2>Three problems the profile shows</h2>
+<p><strong>Exploding joins.</strong> A <code>Join</code> that puts out many times the rows it reads usually has a missing or too loose condition, so each row matches many rows of the other side, or every row matches every row, a Cartesian product. A <code>ROW_MULTIPLE</code> far above 1 is the sign. Check the <code>equality_join_condition</code> in <code>OPERATOR_ATTRIBUTES</code>.</p>
+<p><strong>Spilling.</strong> When an operator&rsquo;s intermediate data does not fit in memory, Snowflake spills it to the warehouse&rsquo;s local disk, and when that is full, to remote storage. <code>bytes_spilled_local_storage</code> and <code>bytes_spilled_remote_storage</code> under <code>spilling</code> show it. Remote spilling slows a query badly. A larger warehouse, which has more memory and local disk, or processing the data in smaller batches fixes it.</p>
+<p><strong>Inefficient pruning.</strong> Snowflake keeps the minimum and maximum of each column for each micro-partition and skips the partitions a filter cannot match. Compare <code>partitions_scanned</code> with <code>partitions_total</code> in each <code>TableScan</code>: a small fraction is good pruning. When a scan reads nearly every partition and a <code>Filter</code> above it throws most rows away, the data is not stored in an order that matches the filter. The clustering lesson picks this up.</p>
+<h2>The result cache gets in the way</h2>
+<p>Run the same query twice and the second run is usually answered from the <strong>result cache</strong>: Snowflake returns the stored result and does not run the plan, so its profile has no join or scan to look at. The exercise turns reuse off for its session while the query runs, then puts the default back:</p>
+<pre><code class="language-sql">ALTER SESSION SET USE_CACHED_RESULT = FALSE;
+-- the query, then SET qid = LAST_QUERY_ID();
+ALTER SESSION UNSET USE_CACHED_RESULT;
+</code></pre>
+<p><code>UNSET</code> returns the parameter to its default, <code>TRUE</code>. The next lesson covers the cache itself.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>A <code>SET</code> that is not right after the query.</strong> <code>LAST_QUERY_ID()</code> then holds the wrong statement, often the <code>ALTER SESSION</code>, which has one operator.</li>
+<li><strong>Profiling a cached run.</strong> The result came from the cache, so the plan you wanted is not there.</li>
+<li><strong>Reading <code>overall_percentage</code> alone.</strong> A <code>TableScan</code> that takes most of the time is normal for a scan-heavy query. Look at rows and partitions too.</li>
+<li><strong>Comparing <code>bytes_scanned</code> across sources.</strong> Query history, the profile and <code>GET_QUERY_OPERATOR_STATS</code> can count scanned bytes differently. Compare within one source.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage9/query_profile.sql</code>. Write the five statements after the <code>USE</code> lines.</li>
+<li>Run the file and read the result: find the <code>Join</code>, compare its <code>input_rows</code> and <code>output_rows</code>, and read <code>pruning</code> on both <code>TableScan</code>s.</li>
+<li>Open the same query in Snowsight&rsquo;s Query History and compare the Query Profile with the rows.</li>
+<li>Press <code>v</code>.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li><code>GET_QUERY_OPERATOR_STATS</code>: https://docs.snowflake.com/en/sql-reference/functions/get_query_operator_stats</li>
+<li>Query Profile and common problems it shows: https://docs.snowflake.com/en/user-guide/ui-snowsight-activity</li>
+<li><code>LAST_QUERY_ID</code>: https://docs.snowflake.com/en/sql-reference/functions/last_query_id</li>
+<li>The sample database: https://docs.snowflake.com/en/user-guide/sample-data-using</li>
+<li><code>USE_CACHED_RESULT</code>: https://docs.snowflake.com/en/sql-reference/parameters</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

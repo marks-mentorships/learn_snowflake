@@ -119,10 +119,10 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 41
+    assert len(with_quiz) == 46
     topics = load_topics_for_items(with_quiz)
-    assert len(topics) == 9
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8]
+    assert len(topics) == 10
+    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8]
 
 
 def _hint3_sql(item_id: str) -> str:
@@ -468,3 +468,66 @@ def test_stage8_catch_up_runs_every_hint_solution():
     body = " ".join(" ".join(ln for ln in text.splitlines() if not ln.strip().startswith("--")).split()).upper()
     for item_id in STAGE8:
         assert _hint3_sql(item_id) in body, item_id
+
+
+STAGE9 = ("query_profile", "result_cache", "clustering", "search_optimization", "acceleration_estimate")
+SAMPLE = "LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE"
+
+
+def test_performance_hints_switch_off_serverless():
+    sqls = {item_id: _hint3_sql(item_id) for item_id in STAGE9}
+    for item_id, sql in sqls.items():
+        assert "OR REPLACE" not in sql, item_id
+        assert "RESUME RECLUSTER" not in sql, item_id
+        assert "ENABLE_QUERY_ACCELERATION" not in sql, item_id
+        written = re.findall(r"(?:CREATE TABLE IF NOT EXISTS|ALTER TABLE) (\S+)", sql)
+        assert set(written) <= {SAMPLE}, (item_id, written)
+
+    clustering = sqls["clustering"]
+    create = clustering.index(f"CREATE TABLE IF NOT EXISTS {SAMPLE} AS SELECT * FROM SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.ORDERS")
+    block = clustering.index("EXECUTE IMMEDIATE $$")
+    guard = clustering.index(f"IF (CLUSTERED = 0) THEN ALTER TABLE {SAMPLE} CLUSTER BY (O_ORDERDATE)")
+    block_end = clustering.index("$$;", guard)
+    suspend = clustering.index(f"ALTER TABLE {SAMPLE} SUSPEND RECLUSTER")
+    assert create < block < clustering.index("SHOW TABLES LIKE 'ORDERS_SAMPLE'") < guard < block_end < suspend
+    assert clustering.count("CLUSTER BY") == 1
+
+    search = sqls["search_optimization"]
+    block = search.index("EXECUTE IMMEDIATE $$")
+    show = search.index("SHOW TABLES LIKE 'ORDERS_SAMPLE' IN SCHEMA LEARN_SNOWFLAKE.WORK")
+    guard = search.index(f"IF (OPTIMIZED = 0) THEN ALTER TABLE {SAMPLE} ADD SEARCH OPTIMIZATION ON EQUALITY(O_CUSTKEY)")
+    assert block < show < search.index("\"SEARCH_OPTIMIZATION\" = 'ON'") < guard
+    assert search.count("ADD SEARCH OPTIMIZATION") == 1
+    assert search.rstrip(" ;").endswith(f"DESCRIBE SEARCH OPTIMIZATION ON {SAMPLE}")
+
+
+def test_performance_hints_capture_query_ids_in_session_variables():
+    for item_id in ("query_profile", "acceleration_estimate"):
+        sql = _hint3_sql(item_id)
+        off = sql.index("ALTER SESSION SET USE_CACHED_RESULT = FALSE")
+        saved = sql.index("SET QID = LAST_QUERY_ID()")
+        assert off < sql.index("SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.") < saved < sql.index("ALTER SESSION UNSET USE_CACHED_RESULT")
+    assert _hint3_sql("query_profile").rstrip(" ;").endswith("SELECT * FROM TABLE(GET_QUERY_OPERATOR_STATS($QID))")
+    assert "SYSTEM$ESTIMATE_QUERY_ACCELERATION($QID)" in _hint3_sql("acceleration_estimate")
+    assert "TPCH_SF1.LINEITEM" in _hint3_sql("acceleration_estimate")
+
+    cache = _hint3_sql("result_cache")
+    on = cache.index("ALTER SESSION SET USE_CACHED_RESULT = TRUE")
+    first = cache.index("SET FIRST_QID = LAST_QUERY_ID()")
+    second = cache.index("SET SECOND_QID = LAST_QUERY_ID()")
+    assert on < first < second
+    query = cache[on:first].split(";")[1].strip()
+    assert query.startswith("SELECT") and cache[first:second].split(";")[1].strip() == query
+    assert "WHERE QUERY_ID = $SECOND_QID" in cache[second:]
+    rule = next(r for r in _rules("result_cache") if r["type"] == "query_value")
+    assert "$second_qid" in rule["sql"]
+
+
+def test_stage9_catch_up_builds_the_sample_table_like_the_hints():
+    text = (ROOT / "setup/catch_up/stage9.sql").read_text()
+    body = " ".join(" ".join(ln for ln in text.splitlines() if not ln.strip().startswith("--")).split()).upper()
+    for item_id in ("clustering", "search_optimization"):
+        solution = _hint3_sql(item_id)
+        setup = solution[:solution.rindex("; ") + 1]
+        assert setup in body, item_id
+    assert body.index("SUSPEND RECLUSTER") < body.index("ADD SEARCH OPTIMIZATION")

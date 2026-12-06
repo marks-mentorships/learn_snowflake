@@ -1,0 +1,113 @@
+topic: stage9
+questions:
+  - id: stage9_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "In GET_QUERY_OPERATOR_STATS, a Join has input_rows 2,000,000 and output_rows 90,000,000. What does that point to?"
+    options:
+      a: "Remote spilling, because the join ran out of memory"
+      b: "An exploding join: a missing or too loose join condition matches each row with many rows of the other input"
+      c: "Good pruning, because the join read few micro-partitions"
+      d: "A result served from the cache"
+    answer: b
+    explanation: |
+      A Join that puts out far more rows than it reads usually has a condition that matches one row with many, or no condition at all, a Cartesian product. Compare `operator_statistics:output_rows` with `input_rows` for each `Join`, then check its `equality_join_condition` in `OPERATOR_ATTRIBUTES`.
+    related_item: query_profile
+
+  - id: stage9_02
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A TableScan shows partitions_scanned 9,800 of partitions_total 10,000, and a Filter above it keeps 1% of the rows. What does the Query Profile tell you?"
+    options:
+      a: "Pruning had almost no effect: the data is not stored in an order that matches the filter"
+      b: "The warehouse is too small and spilled to remote storage"
+      c: "Search optimization is building and will finish soon"
+      d: "Nothing: scanning most partitions is normal for every filter"
+    answer: a
+    explanation: |
+      Efficient pruning scans a small fraction of `partitions_total`. A selective `Filter` above a scan that read almost every partition means the micro-partitions' value ranges overlap for that column. A clustering key on the filter column, or search optimization for point lookups, can help on a large table.
+    related_item: query_profile
+
+  - id: stage9_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You run SELECT DISTINCT(severity) FROM weather_events; and then select distinct(severity) from weather_events; on unchanged data. Is the second result reused?"
+    options:
+      a: "Yes, because the data has not changed"
+      b: "Yes, because both return the same rows"
+      c: "No, because the result cache expires after one minute"
+      d: "No, because the text differs: lower-case keywords make it a different query for the result cache"
+    answer: d
+    explanation: |
+      Result reuse needs the new query to match the earlier one exactly, including case and aliases. The data must not have changed, the earlier result must still be stored (24 hours, renewed on reuse up to 31 days), and `USE_CACHED_RESULT` must be on.
+    related_item: result_cache
+
+  - id: stage9_04
+    difficulty: hard
+    type: multiple_choice
+    prompt: "LEARN_WH suspends after 60 seconds. You run a scan, wait five minutes and run a different query over the same columns. Which cache can help the second query?"
+    options:
+      a: "The warehouse cache, because it is kept for 24 hours"
+      b: "The result cache, because the columns are the same"
+      c: "Neither: the warehouse cache is dropped when the warehouse suspends, and a different query cannot reuse a result"
+      d: "Both, one after the other"
+    answer: c
+    explanation: |
+      The warehouse cache holds table data on the running warehouse's local disks and is lost on suspend. The result cache returns stored results only for an identical query. Metadata answers some queries, such as `COUNT(*)` on a whole table, without either.
+    related_item: result_cache
+
+  - id: stage9_05
+    difficulty: medium
+    type: multiple_choice
+    prompt: "ORDERS_SAMPLE has the key O_ORDERDATE and Automatic Clustering suspended. You run ALTER TABLE ORDERS_SAMPLE CLUSTER BY (O_ORDERDATE) again. What is the state afterwards?"
+    options:
+      a: "Automatic Clustering is on again: setting a clustering key resumes it, so suspend it again"
+      b: "Nothing changes, because the key is the same"
+      c: "The statement fails, because the table already has a key"
+      d: "The key is dropped, because CLUSTER BY toggles it"
+    answer: a
+    explanation: |
+      Changing the clustering key resumes Automatic Clustering, which then bills serverless credits for reclustering, and Snowflake counts restating the key as a change. That is why the exercise sets the key only when `SHOW TABLES` does not list it and runs `SUSPEND RECLUSTER` after it on every run.
+    related_item: clustering
+
+  - id: stage9_06
+    difficulty: easy
+    type: multiple_choice
+    prompt: "Which table is the best candidate for a clustering key?"
+    options:
+      a: "A 100-row lookup table that is joined in every query"
+      b: "A multi-terabyte fact table that rarely changes and is mostly filtered on its date column"
+      c: "A table that receives a million updates an hour, spread over every date"
+      d: "A table whose queries all filter on a Boolean column"
+    answer: b
+    explanation: |
+      Clustering pays off on tables with many micro-partitions, typically several terabytes, that are queried often, change rarely, and whose queries filter on the same columns. Frequent changes make clustering expensive to maintain, and a very low-cardinality column such as a Boolean gives little pruning.
+    related_item: clustering
+
+  - id: stage9_07
+    difficulty: medium
+    type: multiple_choice
+    prompt: "ORDERS_SAMPLE has search optimization ON EQUALITY(O_CUSTKEY) and never changes. What does search optimization cost from now on?"
+    options:
+      a: "One build every time a query uses it"
+      b: "Nothing at all, because the warehouse does the work"
+      c: "The same as the first build, every day"
+      d: "The storage of the search access path; maintenance compute is billed only when data in the table changes"
+    answer: d
+    explanation: |
+      The first build runs on serverless compute and is billed per second. Afterwards Snowflake stores the search access path, typically about a quarter of the table's size, and spends maintenance compute only when rows are added, changed or deleted. Search optimization cannot be suspended; `ALTER TABLE ... DROP SEARCH OPTIMIZATION` removes it, and adding it back costs a full build again.
+    related_item: search_optimization
+
+  - id: stage9_08
+    difficulty: hard
+    type: multiple_choice
+    prompt: "SYSTEM$ESTIMATE_QUERY_ACCELERATION returns status eligible and upperLimitScaleFactor 4 for a query on a Medium warehouse (4 credits an hour). You enable query acceleration with QUERY_ACCELERATION_MAX_SCALE_FACTOR = 2. What can the service lease at most?"
+    options:
+      a: "4 credits an hour, the warehouse's own rate"
+      b: "16 credits an hour, from the upper limit scale factor"
+      c: "8 credits an hour: 2 times the warehouse's size, billed per second only while in use"
+      d: "Unlimited compute, because the query is eligible"
+    answer: c
+    explanation: |
+      The maximum scale factor caps the compute the service may lease as a multiple of the warehouse's size and cost: 2 x 4 credits an hour. The default is 8; 0 removes the cap. The upper limit scale factor is how much the query could have used, not a cap. In this course the service is only estimated, never enabled.
+    related_item: acceleration_estimate

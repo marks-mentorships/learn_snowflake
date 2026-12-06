@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Search optimization and query acceleration</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Search optimization and query acceleration</h1>
+<p>Clustering helps queries that filter on a range of the key, such as a month of orders. Two more services cover other shapes of slow query. <strong>Search optimization</strong> finds a few rows in a large table, such as the orders of one customer. <strong>Query acceleration</strong> lends a warehouse extra compute for the large scan inside a query. Both need Enterprise Edition or higher; a trial account is Enterprise. Both bill serverless credits, apart from the warehouse.</p>
+<h2>Search optimization</h2>
+<p>A point lookup returns one or a few rows: <code>WHERE O_CUSTKEY = 60001</code>. Pruning by value ranges helps little here, because customer keys are spread over every micro-partition. Search optimization builds a <strong>search access path</strong>, a structure that records which values may be in which micro-partition, so the lookup can skip the rest.</p>
+<p>It helps:</p>
+<ul>
+<li>Selective point lookups with <code>=</code> and <code>IN</code>: the <code>EQUALITY</code> method.</li>
+<li>Substring and regular expression searches, <code>LIKE</code>, <code>ILIKE</code>, <code>RLIKE</code>: <code>SUBSTRING</code>.</li>
+<li>Text searches with <code>SEARCH</code> and <code>SEARCH_IP</code>: <code>FULL_TEXT</code>.</li>
+<li>Geospatial predicates on <code>GEOGRAPHY</code> columns: <code>GEO</code>.</li>
+<li>Equality and other predicates on fields inside <code>VARIANT</code>, <code>OBJECT</code> and <code>ARRAY</code> columns.</li>
+</ul>
+<h3>Adding it</h3>
+<pre><code class="language-sql">ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE ADD SEARCH OPTIMIZATION ON EQUALITY(O_CUSTKEY);
+</code></pre>
+<ul>
+<li><code>ON EQUALITY(O_CUSTKEY)</code> limits it to one column and one method. Without <code>ON</code>, Snowflake adds <code>EQUALITY</code> for every supported column, and builds paths for columns nobody searches. Naming the columns is the recommended practice.</li>
+<li>You need <code>OWNERSHIP</code> of the table and the <code>ADD SEARCH OPTIMIZATION</code> privilege on its schema. Querying the table needs only <code>SELECT</code>; the optimizer decides when to use the path.</li>
+<li>Each further <code>ADD SEARCH OPTIMIZATION ON ...</code> adds to the table&rsquo;s configuration. Running <code>ON EQUALITY(c1, c2)</code> and then <code>ON EQUALITY(c3, c4)</code> is the same as one statement with all four columns.</li>
+</ul>
+<p>That last rule is why the exercise looks before it adds. <code>SHOW TABLES</code> has a <code>search_optimization</code> column, <code>ON</code> or <code>OFF</code>, and the block adds the path only when it reads <code>OFF</code>:</p>
+<pre><code class="language-sql">EXECUTE IMMEDIATE $$
+DECLARE
+  optimized INTEGER;
+BEGIN
+  SHOW TABLES LIKE 'ORDERS_SAMPLE' IN SCHEMA LEARN_SNOWFLAKE.WORK;
+  SELECT COUNT(*) INTO :optimized
+    FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+    WHERE &quot;search_optimization&quot; = 'ON';
+  IF (optimized = 0) THEN
+    ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE ADD SEARCH OPTIMIZATION ON EQUALITY(O_CUSTKEY);
+  END IF;
+END;
+$$;
+</code></pre>
+<h3>Checking it</h3>
+<pre><code class="language-sql">DESCRIBE SEARCH OPTIMIZATION ON LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE;
+SHOW TABLES LIKE 'ORDERS_SAMPLE' IN SCHEMA LEARN_SNOWFLAKE.WORK;
+</code></pre>
+<ul>
+<li><code>DESCRIBE</code> lists one row per method and target: <code>expression_id</code>, <code>method</code>, <code>target</code>, <code>target_data_type</code>, and <code>active</code>, which turns <code>true</code> when the first build of that path is done.</li>
+<li><code>SHOW TABLES</code> shows <code>search_optimization</code> = <code>ON</code> at once, <code>search_optimization_progress</code> from 0 to 100 as the build runs, and <code>search_optimization_bytes</code>, the extra storage.</li>
+</ul>
+<p>The build runs in the background and blocks nothing. Queries are not faster until it is complete; wait for 100 before you measure. Then run a lookup and open its profile: a <strong>Search Optimization Access</strong> node means the path was used, and the <code>TableScan</code>&rsquo;s <code>search_optimization</code> statistics count the partitions it pruned.</p>
+<pre><code class="language-sql">SELECT * FROM LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE WHERE O_CUSTKEY = 60001;
+</code></pre>
+<h3>What it costs</h3>
+<ul>
+<li><strong>Build</strong>: serverless compute when you add it, billed per second. On a multi-terabyte table the build can spend many credits in a short time.</li>
+<li><strong>Storage</strong>: the search access path, typically about a quarter of the table&rsquo;s size, and up to its full size when every value is unique.</li>
+<li><strong>Maintenance</strong>: serverless compute each time rows are added, changed or deleted, roughly in proportion to the data that changes. Reclustering adds to it.</li>
+</ul>
+<p><code>ORDERS_SAMPLE</code> never changes after the copy, so after the first build it costs only the storage of the path. Search optimization cannot be suspended. To stop paying, remove it:</p>
+<pre><code class="language-sql">ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_SAMPLE DROP SEARCH OPTIMIZATION ON EQUALITY(O_CUSTKEY);
+</code></pre>
+<p>Adding it back later costs a full build again. <code>SYSTEM$ESTIMATE_SEARCH_OPTIMIZATION_COSTS</code> estimates build, storage and maintenance before you add it; actual costs can differ from the estimate by up to 50%, and in rare cases by several times.</p>
+<h2>Query acceleration</h2>
+<p>Some queries spend most of their time in one large scan with a selective filter or an aggregate. The <strong>query acceleration service</strong> hands parts of that work to shared compute outside the warehouse, so the query finishes sooner on the same warehouse size. It is a warehouse setting, <code>ENABLE_QUERY_ACCELERATION</code>, and it is billed by the second only while the service works, separately from the warehouse.</p>
+<p>Eligible queries usually match one of two patterns: a large scan with an aggregation or a selective filter, or a large scan that inserts or copies many new rows. Common reasons a query is not eligible:</p>
+<ul>
+<li>Not enough partitions in the scan, so the time to get extra compute would cost more than it saves.</li>
+<li>A filter that is not selective enough, or a <code>GROUP BY</code> with too many distinct values.</li>
+<li>A <code>LIMIT</code> that prevents it, or nondeterministic functions such as <code>RANDOM</code> or <code>SEQ</code>.</li>
+</ul>
+<h3>Estimating before you enable</h3>
+<p><code>SYSTEM$ESTIMATE_QUERY_ACCELERATION</code> looks at a query from the last 14 days and returns JSON:</p>
+<pre><code class="language-sql">SELECT
+  est:status::STRING AS STATUS,
+  est:ineligibleReason::STRING AS INELIGIBLE_REASON,
+  est:upperLimitScaleFactor::INTEGER AS UPPER_LIMIT_SCALE_FACTOR
+FROM (SELECT PARSE_JSON(SYSTEM$ESTIMATE_QUERY_ACCELERATION($qid)) AS est);
+</code></pre>
+<table>
+<thead>
+<tr>
+<th><code>status</code></th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>eligible</code></td>
+<td>The query would benefit. <code>estimatedQueryTimes</code> gives the estimated run time per scale factor, and <code>upperLimitScaleFactor</code> the highest useful one.</td>
+</tr>
+<tr>
+<td><code>ineligible</code></td>
+<td>It would not. <code>ineligibleReason</code> says why, for example <code>NO_LARGE_ENOUGH_SCAN</code>; <code>upperLimitScaleFactor</code> is 0.</td>
+</tr>
+<tr>
+<td><code>accelerated</code></td>
+<td>The query already ran with acceleration.</td>
+</tr>
+<tr>
+<td><code>invalid</code></td>
+<td>No query with that ID was found, or it is older than 14 days.</td>
+</tr>
+</tbody>
+</table>
+<p>The estimate assumes the service gets all the compute the scale factor allows, and it ignores concurrency, so treat it as a guide. A 6-million-row <code>LINEITEM</code> on an X-Small warehouse is often <code>ineligible</code>; Snowflake marks a query eligible only when it is confident acceleration would help. To find candidates across the account, query <code>SNOWFLAKE.ACCOUNT_USAGE.QUERY_ACCELERATION_ELIGIBLE</code>.</p>
+<h3>The scale factor</h3>
+<p><code>QUERY_ACCELERATION_MAX_SCALE_FACTOR</code> caps the compute the service may lease, as a multiple of the warehouse&rsquo;s size. A Medium warehouse costs 4 credits an hour; with a scale factor of 5 the service may add up to 20 credits an hour on top. The default is 8, and 0 removes the cap. The cap applies to the whole warehouse, however many queries use the service at once.</p>
+<p>This course only estimates. Turning it on would look like this, and it is not part of any exercise:</p>
+<pre><code class="language-sql">ALTER WAREHOUSE &lt;name&gt; SET ENABLE_QUERY_ACCELERATION = TRUE QUERY_ACCELERATION_MAX_SCALE_FACTOR = 2;
+</code></pre>
+<h2>Choosing a tool</h2>
+<table>
+<thead>
+<tr>
+<th>Query shape</th>
+<th>First thing to try</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Range filters on a date, on a very large table</td>
+<td>A clustering key</td>
+</tr>
+<tr>
+<td>A few rows by key, <code>IN</code> lists, substrings, <code>VARIANT</code> fields</td>
+<td>Search optimization</td>
+</tr>
+<tr>
+<td>One large scan with a selective filter or aggregate that takes most of the time</td>
+<td>Query acceleration</td>
+</tr>
+<tr>
+<td>Memory-bound operators that spill</td>
+<td>A larger warehouse</td>
+</tr>
+</tbody>
+</table>
+<p>Search optimization and query acceleration work together: search optimization prunes the partitions first, and acceleration takes on part of the rest.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Adding search optimization without <code>ON</code>.</strong> It builds paths for every column.</li>
+<li><strong>Running <code>ADD SEARCH OPTIMIZATION ON ...</code> blindly in a re-run script.</strong> Each run adds to the configuration. Look first.</li>
+<li><strong>Measuring before the build is done.</strong> Wait for <code>search_optimization_progress</code> = 100.</li>
+<li><strong>Turning on acceleration to fix a spilling join.</strong> Spilling needs memory: a larger warehouse, or smaller batches.</li>
+<li><strong>Estimating a cached query.</strong> A reused result never scanned anything. Turn <code>USE_CACHED_RESULT</code> off for the query you estimate.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage9/search_optimization.sql</code>. Write the block and the <code>DESCRIBE</code>, run the file, then run it again: the second run adds nothing.</li>
+<li>Follow <code>search_optimization_progress</code> in <code>SHOW TABLES</code> until it reaches 100, then run the lookup on customer 60001 and open its profile.</li>
+<li>Press <code>v</code>.</li>
+<li>Open <code>exercises/stage9/acceleration_estimate.sql</code>. Turn the cache off, run the scan, keep its ID, turn the cache back on and read the estimate.</li>
+<li>Press <code>v</code>, whatever the status.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li>Search optimization service: https://docs.snowflake.com/en/user-guide/search-optimization-service</li>
+<li>Enabling and disabling search optimization: https://docs.snowflake.com/en/user-guide/search-optimization/enabling</li>
+<li>Search optimization costs: https://docs.snowflake.com/en/user-guide/search-optimization/cost-estimation</li>
+<li><code>DESCRIBE SEARCH OPTIMIZATION</code>: https://docs.snowflake.com/en/sql-reference/sql/desc-search-optimization</li>
+<li><code>ALTER TABLE</code> search optimization actions: https://docs.snowflake.com/en/sql-reference/sql/alter-table</li>
+<li>Query acceleration service: https://docs.snowflake.com/en/user-guide/query-acceleration-service</li>
+<li><code>SYSTEM$ESTIMATE_QUERY_ACCELERATION</code>: https://docs.snowflake.com/en/sql-reference/functions/system_estimate_query_acceleration</li>
+</ul>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>
