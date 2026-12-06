@@ -98,10 +98,27 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 19
+    assert len(with_quiz) == 23
     topics = load_topics_for_items(with_quiz)
-    assert len(topics) == 5
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6]
+    assert len(topics) == 6
+    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6]
+
+
+def _hint3_sql(item_id: str) -> str:
+    item = next(it for it in _exercises() if it["id"] == item_id)
+    hint3 = (ROOT / item["hints"]).read_text().split("## Hint 3", 1)[1]
+    blocks = hint3.split("```sql")[1:]
+    return " ".join(" ".join(b.split("```", 1)[0] for b in blocks).split()).upper()
+
+
+def test_rerunnable_hints_guard_their_ddl():
+    sql = _hint3_sql("undrop")
+    table = "LEARN_SNOWFLAKE.WORK.ORDERS_TT"
+    create = sql.index(f"CREATE TABLE IF NOT EXISTS {table}")
+    drop = sql.index(f"DROP TABLE {table}")
+    undrop = sql.index(f"UNDROP TABLE {table}")
+    assert create < drop < undrop
+    assert "OR REPLACE" not in sql
 
 
 def test_raw_data_files_are_copies_of_the_dbt_seeds():

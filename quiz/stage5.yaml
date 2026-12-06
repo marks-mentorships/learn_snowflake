@@ -1,0 +1,85 @@
+topic: stage5
+questions:
+  - id: stage5_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "You ran DELETE FROM ORDERS_TT WHERE STATUS = 'returned' and saved its query ID in $del_qid. What does SELECT COUNT(*) FROM ORDERS_TT BEFORE(STATEMENT => $del_qid) return?"
+    options:
+      a: "95, the count after the DELETE"
+      b: "0, because BEFORE reads only the deleted rows"
+      c: "99, the count just before the DELETE ran"
+      d: "An error, because a DELETE cannot be undone"
+    answer: c
+    explanation: |
+      `BEFORE(STATEMENT => id)` reads the table as it was up to, but not including, the changes made by that statement. `AT(STATEMENT => id)` would include them. The old rows are still there because the table's retention period has not passed.
+    related_item: time_travel
+
+  - id: stage5_02
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You run CREATE OR REPLACE TABLE WORK.ORDERS_TT ... and then UNDROP TABLE WORK.ORDERS_TT. What happens?"
+    options:
+      a: "UNDROP fails, because a table named ORDERS_TT already exists"
+      b: "UNDROP swaps the old version back in and drops the new one"
+      c: "UNDROP restores the old version under a new name"
+      d: "UNDROP does nothing, because CREATE OR REPLACE does not keep the old version"
+    answer: a
+    explanation: |
+      `CREATE OR REPLACE` drops the old table into Time Travel and creates a new one. `UNDROP` refuses to restore over an existing name. Rename the current table first, or guard the create with `IF NOT EXISTS` as the exercise does.
+    related_item: undrop
+
+  - id: stage5_03
+    difficulty: easy
+    type: multiple_choice
+    prompt: "On an Enterprise edition account, which retention periods can you set on a permanent table and on a transient table?"
+    options:
+      a: "1 to 7 days on both"
+      b: "0 to 90 days on both"
+      c: "0 or 1 day on permanent, 0 to 90 on transient"
+      d: "0 to 90 days on permanent, 0 or 1 day on transient"
+    answer: d
+    explanation: |
+      Enterprise edition allows 0 to 90 days on permanent databases, schemas and tables. Transient and temporary tables only take 0 or 1 day on any edition. Standard edition allows 0 or 1 day on everything.
+    related_item: retention
+
+  - id: stage5_04
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A permanent table's Time Travel period has ended. Who can get the old data back from Fail-safe, and for how long?"
+    options:
+      a: "You, with UNDROP, for another 7 days"
+      b: "Only Snowflake Support, on a best-effort basis, for 7 days"
+      c: "You, with AT(OFFSET => ...), for as long as the table exists"
+      d: "Nobody: Fail-safe is only for transient tables"
+    answer: b
+    explanation: |
+      Fail-safe is a fixed, non-configurable 7 days that starts when Time Travel ends. You cannot query it or undrop from it. Recovery is a support case and can take hours to days. It still costs storage, which is why scratch data belongs in transient tables, which have no Fail-safe.
+    related_item: retention
+
+  - id: stage5_05
+    difficulty: medium
+    type: multiple_choice
+    prompt: "Right after CREATE SCHEMA RAW_DEV CLONE RAW, how much extra table storage does RAW_DEV use?"
+    options:
+      a: "None until rows in one of the schemas change, because the clone points at the same micro-partitions"
+      b: "The same as RAW, because every table is copied"
+      c: "Half of RAW, because clones are compressed"
+      d: "None, ever, because a clone is a set of views"
+    answer: a
+    explanation: |
+      A zero-copy clone shares the source's micro-partitions. Storage grows only for data that is added or changed after the clone, on either side. The clone is a real schema with real tables, not views, so changes on one side never show on the other.
+    related_item: clone_schema
+
+  - id: stage5_06
+    difficulty: hard
+    type: multiple_choice
+    prompt: "RAW holds the tables, the file format CSV_FMT and the internal stage LANDING with three files. What does CREATE SCHEMA RAW_DEV CLONE RAW give you?"
+    options:
+      a: "Everything, including LANDING and its files"
+      b: "Only the tables"
+      c: "The tables and LANDING, but LANDING is empty"
+      d: "The tables and CSV_FMT, but no LANDING stage"
+    answer: d
+    explanation: |
+      A schema clone copies tables and other schema objects such as file formats. Internal named stages are cloned only with `INCLUDE INTERNAL STAGES`, and even then files are copied only from a stage with a directory table. Pipes that load from an internal stage are never cloned.
+    related_item: clone_schema

@@ -230,7 +230,7 @@ def test_catch_up_workspace_upload_has_live_version_and_commit():
 
 
 def test_catch_up_sql_is_idempotent():
-    for name in ("stage0", "stage1", "stage2", "stage3", "stage4"):
+    for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5"):
         text = (ROOT / f"setup/catch_up/{name}.sql").read_text().upper()
         without_views = re.sub(r"CREATE\s+OR\s+REPLACE\s+VIEW\b", "", text)
         assert not re.search(r"OR\s+REPLACE", without_views), name
@@ -257,6 +257,33 @@ def test_stage4_reloads_order_events_and_rebuilds_the_view():
     assert sum("OR REPLACE" in s for s in stage4) == 1
     header = (ROOT / "setup/catch_up/stage4.sql").read_text().splitlines()[0]
     assert header.startswith("--") and "stage3.sql" in header
+
+
+def test_stage5_builds_the_data_protection_end_state_without_or_replace():
+    stage5 = _statements("stage5")
+    assert stage5[0] == "USE ROLE ACCOUNTADMIN"
+    assert "USE WAREHOUSE LEARN_WH" in stage5
+    work = "LEARN_SNOWFLAKE.WORK"
+    for table in ("ORDERS_TT", "ORDERS_RESTORED"):
+        create = next(i for i, s in enumerate(stage5)
+                      if s.startswith(f"CREATE TABLE IF NOT EXISTS {work}.{table} AS SELECT"))
+        fill = next(i for i, s in enumerate(stage5)
+                    if s.startswith(f"INSERT INTO {work}.{table} ") and "NOT EXISTS" in s)
+        assert create < fill, table
+    assert f"DELETE FROM {work}.ORDERS_TT WHERE STATUS = 'returned'" in stage5
+    assert f"ALTER TABLE {work}.ORDERS_RESTORED SET DATA_RETENTION_TIME_IN_DAYS = 7" in stage5
+    assert any(s.startswith(f"CREATE TRANSIENT TABLE IF NOT EXISTS {work}.SCRATCH")
+               and "DATA_RETENTION_TIME_IN_DAYS = 0" in s for s in stage5)
+    clone = stage5.index("CREATE SCHEMA IF NOT EXISTS LEARN_SNOWFLAKE.RAW_DEV CLONE LEARN_SNOWFLAKE.RAW")
+    delete = stage5.index("DELETE FROM LEARN_SNOWFLAKE.RAW_DEV.RAW_ORDERS WHERE ID <= 10")
+    assert clone < delete
+    assert not any(s.startswith(("DROP", "UNDROP", "TRUNCATE")) for s in stage5)
+    raw = "LEARN_SNOWFLAKE.RAW."
+    assert not any(s.startswith((f"DELETE FROM {raw}", f"INSERT INTO {raw}", f"UPDATE {raw}")) for s in stage5)
+    text = (ROOT / "setup/catch_up/stage5.sql").read_text().upper()
+    assert "OR REPLACE" not in text
+    header = (ROOT / "setup/catch_up/stage5.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage4.sql" in header
 
 
 def test_catch_up_error_names_connection(monkeypatch):

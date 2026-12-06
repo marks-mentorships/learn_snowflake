@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Zero-copy cloning</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Zero-copy cloning</h1>
+<p>Testing a change against production data usually means copying it first, which takes time and doubles the storage. In Snowflake, <code>CLONE</code> makes a full copy of a table, schema or database in seconds and uses no extra storage until something changes.</p>
+<h2>How a clone works</h2>
+<p>A table is a list of micro-partitions. A clone is a new table that starts with the same list. No data is copied, only metadata, which is why it is fast even for terabytes.</p>
+<p>From then on the two are independent:</p>
+<ul>
+<li>A <code>DELETE</code>, <code>UPDATE</code> or <code>INSERT</code> on the clone writes new micro-partitions that belong only to the clone.</li>
+<li>A change on the source writes micro-partitions that belong only to the source.</li>
+<li>Neither side ever sees the other&rsquo;s changes.</li>
+</ul>
+<p>Storage grows only for the micro-partitions that are new on either side. A clone of a 1 TB table that changes 1% of its rows costs about 10 GB of extra storage.</p>
+<h2>Cloning a schema</h2>
+<pre><code class="language-sql">CREATE SCHEMA IF NOT EXISTS LEARN_SNOWFLAKE.RAW_DEV CLONE LEARN_SNOWFLAKE.RAW;
+</code></pre>
+<p><code>RAW_DEV</code> now has its own <code>RAW_CUSTOMERS</code>, <code>RAW_ORDERS</code>, <code>RAW_PAYMENTS</code> and <code>ORDER_EVENTS</code>, with the same rows as <code>RAW</code>. The exercise then deletes 10 orders from the clone:</p>
+<pre><code class="language-sql">DELETE FROM LEARN_SNOWFLAKE.RAW_DEV.RAW_ORDERS WHERE ID &lt;= 10;
+</code></pre>
+<p><code>RAW_DEV.RAW_ORDERS</code> has 89 rows and <code>RAW.RAW_ORDERS</code> still has 99. <code>IF NOT EXISTS</code> works with <code>CLONE</code> and keeps the file safe to run again: a second run keeps the clone, and the <code>DELETE</code> finds no rows left with <code>ID &lt;= 10</code>. <code>CREATE OR REPLACE SCHEMA ... CLONE</code> would throw away the clone and make a fresh one, which is what you want for a CI copy that should match production each time. The two clauses cannot be used together.</p>
+<p>The same syntax works for one table and for a whole database:</p>
+<pre><code class="language-sql">CREATE TABLE LEARN_SNOWFLAKE.WORK.ORDERS_COPY CLONE LEARN_SNOWFLAKE.RAW.RAW_ORDERS;
+CREATE DATABASE LEARN_SNOWFLAKE_DEV CLONE LEARN_SNOWFLAKE;
+</code></pre>
+<h2>Cloning the past</h2>
+<p>A clone takes <code>AT</code> and <code>BEFORE</code> like a query does, so it can copy an object as it was earlier:</p>
+<pre><code class="language-sql">CREATE SCHEMA LEARN_SNOWFLAKE.RAW_YESTERDAY CLONE LEARN_SNOWFLAKE.RAW AT(OFFSET =&gt; -86400);
+</code></pre>
+<p>This is the quickest way to recover a whole schema after a bad deployment: clone it from before the deployment, check it, then swap it in. It fails if a table in the schema has a shorter retention than the point you ask for. <code>IGNORE TABLES WITH INSUFFICIENT DATA RETENTION</code> skips those tables instead.</p>
+<h2>What a schema or database clone copies</h2>
+<p>A clone of a database or schema includes the child objects that exist when it runs: tables, views, file formats, sequences, streams, tasks and more. Some things are different or missing:</p>
+<ul>
+<li><strong>Internal named stages are not cloned by default.</strong> <code>LANDING</code> in <code>RAW</code> is an internal named stage, so <code>RAW_DEV</code> has no <code>LANDING</code>. Add <code>INCLUDE INTERNAL STAGES</code> to clone them. Even then, files are copied only from stages with a directory table. A stage without one is cloned empty.</li>
+<li><strong>Table stages are empty.</strong> Each cloned table gets its own table stage, without the source&rsquo;s files.</li>
+<li><strong>Pipes on internal stages are not cloned.</strong> Only pipes that load from external stages (S3, GCS, Azure) come along, and they do not load anything until you resume them.</li>
+<li><strong>Tasks are suspended.</strong> Cloned tasks do not run until you resume them, so a dev clone does not start writing on a schedule.</li>
+<li><strong>Streams lose their pending rows.</strong> Unconsumed changes in a stream are not available in the clone.</li>
+<li><strong>Load history is not cloned.</strong> <code>COPY INTO</code> on a cloned table can load files again that the source already loaded.</li>
+<li><strong>External tables are not cloned.</strong></li>
+<li><strong>Grants.</strong> Privileges on the child objects come along. Privileges on the cloned schema or database itself do not: grant <code>USAGE</code> on the new container again.</li>
+</ul>
+<h2>What clones are good for</h2>
+<ul>
+<li><strong>Development copies.</strong> A developer clones production, tries a change and drops the clone. Stage 7 builds dbt models in a clone for CI this way.</li>
+<li><strong>Testing a migration.</strong> Run the migration on a clone of the database first.</li>
+<li><strong>Point-in-time copies.</strong> Clone with <code>AT</code> before a risky load, so you can compare or roll back.</li>
+</ul>
+<p>A clone still costs storage once it diverges, and it keeps its own Time Travel history. Drop clones you no longer need.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Deleting from the source.</strong> The <code>DELETE</code> names <code>RAW_DEV</code>. The checker also counts <code>RAW</code> to make sure it still has 99 rows.</li>
+<li><strong>Expecting the stage.</strong> <code>SHOW STAGES IN SCHEMA LEARN_SNOWFLAKE.RAW_DEV;</code> returns nothing. Load into a clone from the source&rsquo;s stage, or clone with <code>INCLUDE INTERNAL STAGES</code>.</li>
+<li><strong>Cloning a changed source.</strong> <code>IF NOT EXISTS</code> keeps an old clone. If <code>RAW</code> was reloaded after the clone, drop <code>RAW_DEV</code> and clone again.</li>
+<li><strong>Forgetting the container grant.</strong> A role that read <code>RAW</code> cannot read <code>RAW_DEV</code> until it has <code>USAGE</code> on <code>RAW_DEV</code>.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage5/clone_schema.sql</code>. Clone <code>RAW</code> to <code>RAW_DEV</code> and delete orders 1 to 10 from the clone. Press <code>v</code>: 89 and 99.</li>
+<li>Run <code>SHOW TABLES IN SCHEMA LEARN_SNOWFLAKE.RAW_DEV;</code> and <code>SHOW STAGES IN SCHEMA LEARN_SNOWFLAKE.RAW_DEV;</code>. The tables are there, the stage is not.</li>
+<li>Run <code>SHOW FILE FORMATS IN SCHEMA LEARN_SNOWFLAKE.RAW_DEV;</code>. The file formats came along.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

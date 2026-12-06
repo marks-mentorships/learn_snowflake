@@ -543,3 +543,119 @@ stages:
               name: 17 orders end completed
               sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.LATEST_ORDER_STATUS WHERE EVENT = 'completed'
               expected: "17"
+
+  - id: stage_5_data_protection
+    title: "Stage 5 — Data protection"
+    items:
+      - id: time_travel_undrop
+        title: "Time Travel"
+        type: lesson
+        file: lessons/stage5/time_travel.html
+
+      - id: time_travel
+        title: "Restore deleted rows"
+        type: exercise
+        lesson:   lessons/stage5/time_travel.html
+        exercise: exercises/stage5/time_travel.sql
+        original: originals/stage5/time_travel.sql
+        hints:    hints/stage5/time_travel.md
+        quiz:     quiz/stage5.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: query_value
+              name: ORDERS_RESTORED has 99 rows
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_RESTORED
+              expected: "99"
+            - type: query_value
+              name: ORDERS_TT has 95 rows (99 minus 4 returned)
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_TT
+              expected: "95"
+
+      - id: undrop
+        title: "Undrop a table"
+        type: exercise
+        lesson:   lessons/stage5/time_travel.html
+        exercise: exercises/stage5/undrop.sql
+        original: originals/stage5/undrop.sql
+        hints:    hints/stage5/undrop.md
+        quiz:     quiz/stage5.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: TABLES
+              name: ORDERS_TT
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: query_value
+              name: UNDROP TABLE ORDERS_TT ran in this check
+              sql: >-
+                SELECT IFF(COUNT(*) >= 1, 'yes', 'no')
+                FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.QUERY_HISTORY_BY_SESSION(RESULT_LIMIT => 1000))
+                WHERE QUERY_TEXT ILIKE 'UNDROP TABLE%ORDERS_TT%'
+                AND UPPER(EXECUTION_STATUS) = 'SUCCESS'
+              expected: "yes"
+
+      - id: fail_safe
+        title: "Fail-safe and retention"
+        type: lesson
+        file: lessons/stage5/fail_safe.html
+
+      - id: retention
+        title: "Set retention and use a transient table"
+        type: exercise
+        lesson:   lessons/stage5/fail_safe.html
+        exercise: exercises/stage5/retention.sql
+        original: originals/stage5/retention.sql
+        hints:    hints/stage5/retention.md
+        quiz:     quiz/stage5.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_property
+              show: TABLES
+              name: ORDERS_RESTORED
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: retention_time
+              expected: "7"
+            - type: object_property
+              show: TABLES
+              name: SCRATCH
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: kind
+              expected: TRANSIENT
+            - type: object_property
+              show: TABLES
+              name: SCRATCH
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: retention_time
+              expected: "0"
+
+      - id: zero_copy_clone
+        title: "Zero-copy cloning"
+        type: lesson
+        file: lessons/stage5/zero_copy_clone.html
+
+      - id: clone_schema
+        title: "Clone a schema"
+        type: exercise
+        lesson:   lessons/stage5/zero_copy_clone.html
+        exercise: exercises/stage5/clone_schema.sql
+        original: originals/stage5/clone_schema.sql
+        hints:    hints/stage5/clone_schema.md
+        quiz:     quiz/stage5.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: query_value
+              name: RAW_DEV.RAW_ORDERS has 89 rows
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.RAW_DEV.RAW_ORDERS
+              expected: "89"
+            - type: query_value
+              name: RAW.RAW_ORDERS still has 99 rows
+              sql: SELECT COUNT(*) FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS
+              expected: "99"

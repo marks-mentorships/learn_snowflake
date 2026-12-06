@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Time Travel</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Time Travel</h1>
+<p>Someone runs a <code>DELETE</code> with the wrong <code>WHERE</code>, or drops the wrong table. In most databases the fix is a restore from last night&rsquo;s backup. In Snowflake you can read the table as it was a minute ago and copy the old rows back, with plain SQL.</p>
+<h2>How it works</h2>
+<p>Snowflake never changes a micro-partition in place. A <code>DELETE</code>, <code>UPDATE</code> or <code>INSERT</code> writes new micro-partitions and marks the old ones as replaced. Each DML statement makes a new version of the table, and Snowflake keeps the replaced micro-partitions for the table&rsquo;s <strong>retention period</strong>. During that period you can:</p>
+<ul>
+<li>query the table as it was at any earlier point, with <code>AT</code> or <code>BEFORE</code></li>
+<li>clone a table, schema or database as it was at an earlier point</li>
+<li>restore a dropped table, schema or database with <code>UNDROP</code></li>
+</ul>
+<p>The default retention is 1 day, on every edition. You do not turn Time Travel on. It is already on for every table.</p>
+<h2>AT and BEFORE</h2>
+<p><code>AT</code> and <code>BEFORE</code> go straight after the table name in a <code>FROM</code> clause. Each takes one of three ways to name a point in time:</p>
+<pre><code class="language-sql">-- 5 minutes ago (OFFSET is in seconds, and negative)
+SELECT * FROM LEARN_SNOWFLAKE.WORK.ORDERS_TT AT(OFFSET =&gt; -60*5);
+
+-- at a timestamp
+SELECT * FROM LEARN_SNOWFLAKE.WORK.ORDERS_TT
+  AT(TIMESTAMP =&gt; '2026-12-06 09:00:00'::TIMESTAMP_LTZ);
+
+-- just before a statement ran
+SELECT * FROM LEARN_SNOWFLAKE.WORK.ORDERS_TT
+  BEFORE(STATEMENT =&gt; '01b2c3d4-0000-1234-0000-000000000001');
+</code></pre>
+<p><code>AT</code> includes the changes made at that point. <code>BEFORE</code> stops just short of them. With <code>STATEMENT</code>, the difference matters: <code>AT(STATEMENT =&gt; id)</code> includes what the statement did, and <code>BEFORE(STATEMENT =&gt; id)</code> is the table just before it ran. To undo a bad <code>DELETE</code>, use <code>BEFORE</code> with the <code>DELETE</code>&rsquo;s query ID.</p>
+<p><code>STATEMENT</code> is the most precise of the three. A timestamp or an offset can land a second too early or too late. A query ID names exactly one change. You find it in Query History in Snowsight, or right after the statement with <code>LAST_QUERY_ID()</code>.</p>
+<p>If the point you name is older than the retention period, or older than the table itself, the query fails with an error instead of returning partial data.</p>
+<h2>Getting deleted rows back</h2>
+<p>The exercise copies <code>RAW_ORDERS</code> into a scratch table, deletes the 4 <code>returned</code> orders, and rebuilds the table from the version before the <code>DELETE</code>:</p>
+<pre><code class="language-sql">CREATE OR REPLACE TABLE LEARN_SNOWFLAKE.WORK.ORDERS_TT AS
+SELECT * FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS;              -- 99 rows
+
+DELETE FROM LEARN_SNOWFLAKE.WORK.ORDERS_TT WHERE STATUS = 'returned';   -- 95 left
+
+SET del_qid = LAST_QUERY_ID();
+
+CREATE OR REPLACE TABLE LEARN_SNOWFLAKE.WORK.ORDERS_RESTORED AS
+SELECT * FROM LEARN_SNOWFLAKE.WORK.ORDERS_TT BEFORE(STATEMENT =&gt; $del_qid);   -- 99 rows
+</code></pre>
+<p><code>SET</code> stores a value in a session variable, and <code>$del_qid</code> reads it back. <code>LAST_QUERY_ID()</code> returns the ID of the previous statement in the same session, so the <code>SET</code> must come right after the <code>DELETE</code>.</p>
+<p>In real life you would usually put only the missing rows back instead of making a second table:</p>
+<pre><code class="language-sql">INSERT INTO LEARN_SNOWFLAKE.WORK.ORDERS_TT
+SELECT * FROM LEARN_SNOWFLAKE.WORK.ORDERS_TT BEFORE(STATEMENT =&gt; $del_qid)
+ WHERE STATUS = 'returned';
+</code></pre>
+<p>The exercise writes a separate <code>ORDERS_RESTORED</code> so the checker can count both tables: 95 in <code>ORDERS_TT</code> and 99 in <code>ORDERS_RESTORED</code>. It also works on copies in <code>WORK</code>. <code>RAW</code> stays exactly as Stage 3 loaded it, because later stages and the AI agents course read it.</p>
+<h2>Dropping and undropping</h2>
+<p><code>DROP TABLE</code> does not delete the data. The table moves into Time Travel for its retention period, and <code>UNDROP TABLE</code> restores it with all its rows:</p>
+<pre><code class="language-sql">DROP TABLE LEARN_SNOWFLAKE.WORK.ORDERS_TT;
+UNDROP TABLE LEARN_SNOWFLAKE.WORK.ORDERS_TT;
+</code></pre>
+<p><code>SHOW TABLES HISTORY</code> lists dropped tables next to live ones. It adds a <code>dropped_on</code> column, which is <code>NULL</code> for a live table:</p>
+<pre><code class="language-sql">SHOW TABLES HISTORY LIKE 'ORDERS_TT' IN SCHEMA LEARN_SNOWFLAKE.WORK;
+</code></pre>
+<p>A few rules:</p>
+<ul>
+<li><strong>UNDROP fails if the name is taken.</strong> If you drop <code>ORDERS_TT</code> and then create a new <code>ORDERS_TT</code>, the old one is still in Time Travel, but <code>UNDROP</code> refuses to restore it. Rename the new table first.</li>
+<li><strong>CREATE OR REPLACE is a drop.</strong> It moves the old table into Time Travel and creates a new one. Each replace adds a dropped version to <code>SHOW TABLES HISTORY</code>.</li>
+<li><strong>The most recent version comes back.</strong> If a name was dropped several times, <code>UNDROP</code> restores the latest dropped version. Run it again, after renaming, to reach older ones.</li>
+<li><strong>It goes back where it was.</strong> A table is restored to the schema it was dropped from, even if your current schema is different.</li>
+<li><strong>Schemas and databases too.</strong> <code>UNDROP SCHEMA</code> and <code>UNDROP DATABASE</code> work the same way. Dropping a database drops everything in it, and the children keep the database&rsquo;s retention, not their own, unless you dropped them first.</li>
+</ul>
+<h2>Writing a file you can run twice</h2>
+<p>The checker runs your whole file every time you press <code>v</code>, so exercises must pass when run twice in a row.</p>
+<p><code>time_travel</code> uses <code>CREATE OR REPLACE</code>, which starts <code>ORDERS_TT</code> from 99 rows on every run, so the counts are always 95 and 99. Each run also replaces <code>ORDERS_RESTORED</code>, which resets its retention to the default: if you have already done &ldquo;Set retention and use a transient table&rdquo;, run it again afterwards.</p>
+<p><code>undrop</code> cannot use <code>CREATE OR REPLACE</code>. It guards the create instead:</p>
+<pre><code class="language-sql">CREATE TABLE IF NOT EXISTS LEARN_SNOWFLAKE.WORK.ORDERS_TT AS
+SELECT * FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS;
+DROP TABLE LEARN_SNOWFLAKE.WORK.ORDERS_TT;
+UNDROP TABLE LEARN_SNOWFLAKE.WORK.ORDERS_TT;
+</code></pre>
+<p>On the first run the table may not exist, so <code>IF NOT EXISTS</code> creates it. On every later run it already exists, the create does nothing, and <code>DROP</code> then <code>UNDROP</code> act on the same table. The checker then looks in its own session&rsquo;s query history for a successful <code>UNDROP TABLE ... ORDERS_TT</code>.</p>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Using AT instead of BEFORE with a statement ID.</strong> <code>AT(STATEMENT =&gt; del_qid)</code> includes the <code>DELETE</code>, so you get 95 rows back, not 99.</li>
+<li><strong>A statement between the DELETE and the SET.</strong> <code>LAST_QUERY_ID()</code> then returns that statement&rsquo;s ID.</li>
+<li><strong>Forgetting the $.</strong> <code>del_qid</code> without <code>$</code> is read as a column name.</li>
+<li><strong>Deleting from RAW.</strong> Exercises change copies in <code>WORK</code>. If <code>RAW_ORDERS</code> is not 99 rows, run <code>snowflake-learn catch-up 3</code>.</li>
+<li><strong>Waiting too long.</strong> With the default 1-day retention, yesterday&rsquo;s mistake may already be out of Time Travel.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage5/time_travel.sql</code>. Copy, delete, save the query ID, restore. Press <code>v</code>: 99 and 95.</li>
+<li>Run <code>SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_TT AT(OFFSET =&gt; -60);</code> a minute or two after the exercise, and see the count from a minute ago.</li>
+<li>Open <code>exercises/stage5/undrop.sql</code>. Create if missing, drop, undrop. Press <code>v</code>, then press <code>v</code> again to see it pass a second time.</li>
+<li>Run <code>SHOW TABLES HISTORY LIKE 'ORDERS_TT' IN SCHEMA LEARN_SNOWFLAKE.WORK;</code> and read the <code>dropped_on</code> column.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>

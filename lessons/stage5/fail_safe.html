@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Fail-safe and retention</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Fail-safe and retention</h1>
+<p>Time Travel keeps old data for as long as you ask, up to a limit. After that, permanent tables get one more layer, Fail-safe, that you cannot touch yourself. Both cost storage. This lesson is about choosing how much protection each table needs.</p>
+<h2>The lifecycle of changed data</h2>
+<p>When a row in a permanent table is deleted or changed, the old micro-partitions go through three periods:</p>
+<ol>
+<li><strong>Current data.</strong> The live table.</li>
+<li><strong>Time Travel.</strong> The retention period of the table. You can query, clone and undrop.</li>
+<li><strong>Fail-safe.</strong> 7 days after Time Travel ends. Only Snowflake can recover from it.</li>
+</ol>
+<p>After Fail-safe the data is gone for good.</p>
+<h2>Retention by edition</h2>
+<p><code>DATA_RETENTION_TIME_IN_DAYS</code> sets the Time Travel period. The limits depend on the edition and the table type:</p>
+<table>
+<thead>
+<tr>
+<th>Edition</th>
+<th>Permanent tables</th>
+<th>Transient and temporary tables</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Standard</td>
+<td>0 or 1 day</td>
+<td>0 or 1 day</td>
+</tr>
+<tr>
+<td>Enterprise and higher</td>
+<td>0 to 90 days</td>
+<td>0 or 1 day</td>
+</tr>
+</tbody>
+</table>
+<p>The default is 1 day everywhere. The course trial is Enterprise, so a permanent table can keep up to 90 days.</p>
+<p>You can set retention on the account, a database, a schema or a table. A table takes it from its schema, the schema from its database, and the database from the account, unless you set it lower down:</p>
+<pre><code class="language-sql">ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_RESTORED SET DATA_RETENTION_TIME_IN_DAYS = 7;
+</code></pre>
+<p><code>SHOW TABLES</code> shows the result in the <code>retention_time</code> column. An account admin can also set <code>MIN_DATA_RETENTION_TIME_IN_DAYS</code> on the account. The effective retention is then the larger of the two, so a table set to 0 might still keep a day.</p>
+<p>Setting retention to 0 turns Time Travel off for that table. A dropped table with retention 0 cannot be undropped. Changing retention later only affects data still in Time Travel: raising it from 1 to 7 days keeps today&rsquo;s old rows longer, but rows already past the old limit do not come back.</p>
+<h2>Fail-safe</h2>
+<p>Fail-safe is a fixed 7-day period that starts when Time Travel ends. It is:</p>
+<ul>
+<li><strong>Not configurable.</strong> You cannot shorten it, lengthen it or turn it off on a permanent table.</li>
+<li><strong>Not for you.</strong> There is no SQL to read it. Recovery means a case with Snowflake Support, on a best-effort basis, and it can take hours to days.</li>
+<li><strong>Not free.</strong> Data in Fail-safe counts towards your storage bill. Snowsight shows it under Admin, Cost management, Consumption, with the Storage filter.</li>
+</ul>
+<p>Treat Fail-safe as a disaster-recovery layer for Snowflake, not a backup you plan around. If you need to get data back yourself after Time Travel, keep longer retention, or use clones or Snowflake backups.</p>
+<h2>Transient and temporary tables</h2>
+<p>Some data does not need that protection: staging tables you rebuild every night, scratch results, intermediate steps of a pipeline. Two table types skip Fail-safe:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Lives until</th>
+<th>Time Travel</th>
+<th>Fail-safe</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Permanent</td>
+<td>dropped</td>
+<td>0 to 90 days (Enterprise)</td>
+<td>7 days</td>
+</tr>
+<tr>
+<td>Transient</td>
+<td>dropped</td>
+<td>0 or 1 day</td>
+<td>none</td>
+</tr>
+<tr>
+<td>Temporary</td>
+<td>the session ends</td>
+<td>0 or 1 day</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-sql">CREATE TRANSIENT TABLE IF NOT EXISTS LEARN_SNOWFLAKE.WORK.SCRATCH (ID INT)
+  DATA_RETENTION_TIME_IN_DAYS = 0;
+</code></pre>
+<p>With retention 0 and no Fail-safe, changed or dropped data in <code>SCRATCH</code> costs nothing after the change. The other side: once it is gone, nobody can get it back, not even Snowflake.</p>
+<p><code>SHOW TABLES</code> shows <code>TRANSIENT</code> in the <code>kind</code> column. A table cannot be switched between permanent and transient after it is created. To change it, create a new table and copy the rows. A transient schema or database makes every table created in it transient.</p>
+<p>Temporary tables are visible only in the session that made them and vanish when it ends. They suit a script that needs a working table for a few minutes.</p>
+<p>dbt makes transient tables by default on Snowflake for the same reason: a model is rebuilt from its sources, so Fail-safe on it is storage you pay for and never use. Stage 7 comes back to this.</p>
+<h2>Choosing retention</h2>
+<ul>
+<li><strong>Raw data you cannot reload.</strong> Permanent, with longer retention, for example 7 to 30 days.</li>
+<li><strong>Tables you can rebuild from other tables.</strong> Transient, retention 0 or 1.</li>
+<li><strong>Scratch tables.</strong> Transient with retention 0, or temporary.</li>
+<li><strong>Large tables that change a lot.</strong> Each change keeps old micro-partitions for retention plus Fail-safe. Long retention on a table rewritten every hour can cost more storage than the table itself.</li>
+</ul>
+<h2>Common pitfalls</h2>
+<ul>
+<li><strong>Retention above 1 day on Standard edition.</strong> The <code>ALTER</code> fails. The course trial is Enterprise.</li>
+<li><strong>Transient with retention 7.</strong> Transient and temporary tables accept only 0 or 1.</li>
+<li><strong>Recreating a table resets retention.</strong> <code>CREATE OR REPLACE</code> makes a new table with the default. That is why re-running &ldquo;Restore deleted rows&rdquo; means running this exercise again.</li>
+<li><strong>IF NOT EXISTS keeps a wrong table.</strong> If <code>SCRATCH</code> was first created without <code>TRANSIENT</code>, <code>CREATE TRANSIENT TABLE IF NOT EXISTS</code> leaves it as it is. Drop it and run the file again.</li>
+</ul>
+<h2>Walkthrough</h2>
+<ol>
+<li>Open <code>exercises/stage5/retention.sql</code>. Set 7 days on <code>ORDERS_RESTORED</code> and create <code>SCRATCH</code>. Press <code>v</code>.</li>
+<li>Run <code>SHOW TABLES IN SCHEMA LEARN_SNOWFLAKE.WORK;</code> and compare <code>kind</code> and <code>retention_time</code> across the tables.</li>
+<li>Try <code>ALTER TABLE LEARN_SNOWFLAKE.WORK.SCRATCH SET DATA_RETENTION_TIME_IN_DAYS = 7;</code> and read the error.</li>
+</ol>
+<link rel="stylesheet" href="../../../assets/ask.css">
+<script src="../../../assets/ask.js"></script>
+</body>
+</html>
