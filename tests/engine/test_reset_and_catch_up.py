@@ -30,7 +30,9 @@ def test_reset_drops_course_objects(monkeypatch):
     drops = [s for s in conn.executed if s.startswith("DROP")]
     assert drops == [
         "DROP USER IF EXISTS LEARN_SVC",
+        "DROP USER IF EXISTS LEARN_DBT",
         "DROP ROLE IF EXISTS LEARN_READER",
+        "DROP ROLE IF EXISTS LEARN_TRANSFORMER",
         "DROP DATABASE IF EXISTS LEARN_SNOWFLAKE",
         "DROP WAREHOUSE IF EXISTS LEARN_WH",
         "DROP WAREHOUSE IF EXISTS LEARN_WH_LOAD",
@@ -47,6 +49,7 @@ def test_reset_asks_confirmation_and_skips_drop_when_declined(monkeypatch):
     assert "not dropped" in result.output.lower()
     assert "COURSE_WS" in result.output
     assert "LEARN_SVC" in result.output and "LEARN_READER" in result.output
+    assert "LEARN_DBT" in result.output and "LEARN_TRANSFORMER" in result.output
 
 
 def test_reset_restores_exercises_through_reset_exercise(monkeypatch):

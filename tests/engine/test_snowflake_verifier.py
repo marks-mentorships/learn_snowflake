@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from fakes import FakeConnection
+from fakes import FakeConnection, FakeCursor
+from verifier import snowflake as sf
 from verifier.snowflake import RULE_HANDLERS, SnowflakeVerifier, drop_course_objects
 
 EXERCISE = "exercises/stage0/ex.sql"
@@ -31,6 +32,7 @@ def test_rule_handler_keys():
         "connection_ok", "run_file", "object_exists", "object_property",
         "query_value", "last_result", "workspace_file_exists",
         "grant_exists", "describe_property", "stage_file_exists",
+        "task_history", "object_text", "dbt_command",
     }
 
 
@@ -246,7 +248,9 @@ def test_drop_course_objects():
     drop_course_objects(conn)
     assert conn.executed == [
         "DROP USER IF EXISTS LEARN_SVC",
+        "DROP USER IF EXISTS LEARN_DBT",
         "DROP ROLE IF EXISTS LEARN_READER",
+        "DROP ROLE IF EXISTS LEARN_TRANSFORMER",
         "DROP DATABASE IF EXISTS LEARN_SNOWFLAKE",
         "DROP WAREHOUSE IF EXISTS LEARN_WH",
         "DROP WAREHOUSE IF EXISTS LEARN_WH_LOAD",
@@ -416,3 +420,191 @@ def test_stage_file_exists_accepts_gz_suffix(tmp_path):
     empty = FakeConnection({listing: (["name", "size"], [])})
     result = run(tmp_path, [{"type": "stage_file_exists", "stage": stage, "path": "raw_orders.csv"}], empty)
     assert not result.passed and "no files" in result.failed_tests[0].message
+
+
+def test_drop_course_objects_drops_dbt_user_and_transformer_role():
+    conn = FakeConnection()
+    drop_course_objects(conn)
+    order = conn.executed.index
+    assert order("DROP USER IF EXISTS LEARN_SVC") < order("DROP ROLE IF EXISTS LEARN_READER")
+    assert order("DROP USER IF EXISTS LEARN_DBT") < order("DROP ROLE IF EXISTS LEARN_TRANSFORMER")
+    assert max(order("DROP USER IF EXISTS LEARN_SVC"), order("DROP USER IF EXISTS LEARN_DBT")) < min(
+        order("DROP ROLE IF EXISTS LEARN_READER"), order("DROP ROLE IF EXISTS LEARN_TRANSFORMER")
+    )
+
+
+class SequenceConnection(FakeConnection):
+    """Answers TASK_HISTORY queries with the next response in `history`, repeating the last one."""
+
+    def __init__(self, history: list[tuple[list[str], list[tuple]]]):
+        super().__init__()
+        self.history = list(history)
+
+    def execute_string(self, sql_text: str, remove_comments: bool = False):
+        if "TASK_HISTORY" not in sql_text:
+            return super().execute_string(sql_text, remove_comments)
+        self.executed.append(sql_text.strip())
+        columns, rows = self.history.pop(0) if len(self.history) > 1 else self.history[0]
+        return [FakeCursor(columns, rows)]
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    fake = FakeClock()
+    monkeypatch.setattr(sf, "_clock", fake)
+    monkeypatch.setattr(sf, "_sleep", fake.sleep)
+    return fake
+
+
+HISTORY_COLUMNS = ["STATE", "ERROR_MESSAGE"]
+TASK = "LEARN_SNOWFLAKE.WORK.APPLY_ORDERS"
+
+
+def test_task_history_polls_until_terminal_state(tmp_path, clock):
+    conn = SequenceConnection([
+        (HISTORY_COLUMNS, []),
+        (HISTORY_COLUMNS, [("SCHEDULED", None)]),
+        (HISTORY_COLUMNS, [("EXECUTING", None)]),
+        (HISTORY_COLUMNS, [("SUCCEEDED", None)]),
+    ])
+    rule = {"type": "task_history", "task": TASK, "poll_seconds": 5}
+    result = run(tmp_path, [rule], conn)
+    assert result.passed, result.tests
+    queries = [s for s in conn.executed if "TASK_HISTORY" in s]
+    assert len(queries) == 4
+    assert clock.sleeps == [5, 5, 5]
+    sql = queries[0]
+    assert "LEARN_SNOWFLAKE.INFORMATION_SCHEMA.TASK_HISTORY(" in sql
+    assert "TASK_NAME => 'APPLY_ORDERS'" in sql
+    assert "DATABASE_NAME => 'LEARN_SNOWFLAKE'" in sql and "SCHEMA_NAME => 'WORK'" in sql
+    assert "ORDER BY SCHEDULED_TIME DESC LIMIT 1" in sql
+
+
+def test_task_history_timeout_says_still_running(tmp_path, clock):
+    conn = SequenceConnection([(HISTORY_COLUMNS, [("EXECUTING", None)])])
+    rule = {"type": "task_history", "task": TASK, "wait_seconds": 12, "poll_seconds": 5}
+    result = run(tmp_path, [rule], conn)
+    assert not result.passed
+    message = result.failed_tests[0].message
+    assert "still" in message and "EXECUTING" in message
+    assert "press v again" in message.lower()
+    assert "failed" not in message.lower()
+    assert clock.now <= 12
+    assert sum(clock.sleeps) == 12
+
+    never = run(tmp_path, [rule], SequenceConnection([(HISTORY_COLUMNS, [])]))
+    assert not never.passed
+    assert "press v again" in never.failed_tests[0].message.lower()
+
+
+def test_task_history_failed_shows_error_message(tmp_path, clock):
+    conn = SequenceConnection([(HISTORY_COLUMNS, [("FAILED", "Object 'WORK.ORDERS_CURRENT' does not exist")])])
+    result = run(tmp_path, [{"type": "task_history", "task": TASK}], conn)
+    assert not result.passed
+    message = result.failed_tests[0].message
+    assert "FAILED" in message and "SUCCEEDED" in message
+    assert "Object 'WORK.ORDERS_CURRENT' does not exist" in message
+    assert clock.sleeps == []
+
+    skipped = SequenceConnection([(HISTORY_COLUMNS, [("SKIPPED", None)])])
+    assert run(tmp_path, [{"type": "task_history", "task": TASK, "expected": "skipped"}], skipped).passed
+
+    short = run(tmp_path, [{"type": "task_history", "task": "WORK.APPLY_ORDERS"}], conn)
+    assert not short.passed and "database.schema.task" in short.failed_tests[0].message
+
+
+def test_object_text_contains_ignores_case_and_whitespace(tmp_path):
+    condition = "SYSTEM$STREAM_HAS_DATA(\n    'LEARN_SNOWFLAKE.WORK.ORDERS_STREAM')"
+    conn = FakeConnection({"SHOW TASKS LIKE 'APPLY_ORDERS'": (
+        ["name", "condition", "definition"],
+        [("APPLY_ORDERS", condition, "MERGE INTO WORK.ORDERS_CURRENT t\n  USING   WORK.ORDERS_STREAM s ON t.id = s.id")],
+    )})
+    base = {"type": "object_text", "show": "TASKS", "name": "APPLY_ORDERS", "in": "SCHEMA LEARN_SNOWFLAKE.WORK"}
+    rules = [
+        {**base, "column": "condition", "contains": "system$stream_has_data( 'learn_snowflake.work.orders_stream')"},
+        {**base, "column": "definition", "contains": "using work.orders_stream"},
+    ]
+    result = run(tmp_path, rules, conn)
+    assert result.passed, result.tests
+    assert conn.executed[0] == "SHOW TASKS LIKE 'APPLY_ORDERS' IN SCHEMA LEARN_SNOWFLAKE.WORK"
+
+    miss = run(tmp_path, [{**base, "column": "definition", "contains": "DELETE FROM"}], conn)
+    assert not miss.passed
+    message = miss.failed_tests[0].message
+    assert "DELETE FROM" in message and "definition" in message
+
+    absent = FakeConnection({"SHOW TASKS": (["name", "definition"], [])})
+    gone = run(tmp_path, [{**base, "column": "definition", "contains": "MERGE"}], absent)
+    assert not gone.passed and "APPLY_ORDERS not found" in gone.failed_tests[0].message
+
+
+class FakeRunner:
+    def __init__(self, returncode: int = 0, output: str = ""):
+        self.returncode, self.output = returncode, output
+        self.calls: list[dict] = []
+
+    def __call__(self, argv, cwd, env, timeout):
+        self.calls.append({"argv": argv, "cwd": cwd, "env": env, "timeout": timeout})
+        return self.returncode, self.output
+
+
+DBT = "/venv/bin/dbt"
+PROJECT = "exercises/stage7/learn_dbt"
+
+
+def test_dbt_command_passes_on_exit_zero(tmp_path, monkeypatch):
+    runner = FakeRunner(0, "Running with dbt=1.12.3\nDone. PASS=4 WARN=0 ERROR=0 SKIP=0 TOTAL=4\n")
+    monkeypatch.setattr(sf, "_run_process", runner)
+    monkeypatch.setattr(sf, "_find_dbt", lambda: DBT)
+    monkeypatch.setenv("SNOWFLAKE_PRIVATE_KEY_PASSPHRASE", "secret")
+    rule = {"type": "dbt_command", "args": ["build", "--select", "staging"], "target": "ci"}
+    result = run(tmp_path, [rule], FakeConnection())
+    assert result.passed, result.tests
+    call = runner.calls[0]
+    assert call["argv"] == [DBT, "build", "--select", "staging", "--project-dir", PROJECT,
+                            "--profiles-dir", PROJECT, "--target", "ci"]
+    assert call["cwd"] == tmp_path
+    assert call["env"]["SNOWFLAKE_PRIVATE_KEY_PASSPHRASE"] == "secret"
+    assert call["timeout"] == 600
+    assert "PASS=4" in result.tests[0].message
+
+
+def test_dbt_command_failure_shows_tail_and_command(tmp_path, monkeypatch):
+    lines = [f"line {i}" for i in range(1, 31)]
+    runner = FakeRunner(1, "\n".join(lines) + "\n")
+    monkeypatch.setattr(sf, "_run_process", runner)
+    monkeypatch.setattr(sf, "_find_dbt", lambda: DBT)
+    rule = {"type": "dbt_command", "args": ["build", "--select", "staging"]}
+    result = run(tmp_path, [rule], FakeConnection())
+    assert not result.passed
+    assert len(result.tests) == 1
+    message = result.tests[0].message
+    assert "line 11" in message and "line 30" in message
+    assert "line 10\n" not in message and "line 1\n" not in message
+    assert f"{DBT} build --select staging --project-dir {PROJECT} --profiles-dir {PROJECT}" in message
+    assert str(tmp_path) in message
+    assert "Traceback" not in message
+
+
+def test_dbt_command_missing_dbt_says_uv_sync(tmp_path, monkeypatch):
+    runner = FakeRunner()
+    monkeypatch.setattr(sf, "_run_process", runner)
+    monkeypatch.setattr(sf, "_find_dbt", lambda: None)
+    result = run(tmp_path, [{"type": "dbt_command", "args": ["debug"]}], FakeConnection())
+    assert not result.passed
+    assert len(result.tests) == 1
+    assert "uv sync" in result.tests[0].message
+    assert runner.calls == []

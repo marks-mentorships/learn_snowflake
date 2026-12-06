@@ -466,8 +466,8 @@ def reset(
             reset_exercise(item)
 
     if yes or typer.confirm(
-        "Drop LEARN_SNOWFLAKE (with the COURSE_WS workspace in it), the LEARN_SVC user,"
-        " the LEARN_READER role, LEARN_WH and LEARN_WH_LOAD in your Snowflake account?",
+        "Drop LEARN_SNOWFLAKE (with the COURSE_WS workspace in it), the LEARN_SVC and LEARN_DBT users,"
+        " the LEARN_READER and LEARN_TRANSFORMER roles, LEARN_WH and LEARN_WH_LOAD in your Snowflake account?",
         default=False,
     ):
         try:

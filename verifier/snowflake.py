@@ -31,6 +31,16 @@ Rule types:
     `not_null: true`.
   - stage_file_exists: `LIST {stage}` has a file whose name ends with `path`,
     or with `path` plus `.gz`.
+  - task_history: poll `{db}.INFORMATION_SCHEMA.TASK_HISTORY` for the latest run
+    of `task` (`db.schema.name`) every `poll_seconds` (default 5) until its state
+    is terminal (SUCCEEDED, FAILED, FAILED_AND_AUTO_SUSPENDED, CANCELLED, SKIPPED)
+    or `wait_seconds` (default 90) pass; the state must equal `expected`
+    (default SUCCEEDED). No run yet, SCHEDULED and EXECUTING keep polling.
+  - object_text: same SHOW as object_property; `column` contains `contains`
+    (case-insensitive, runs of whitespace collapsed on both sides).
+  - dbt_command: run the venv's `dbt {args} --project-dir {DBT_PROJECT}
+    --profiles-dir {DBT_PROJECT} [--target {target}]` from the course root;
+    passes on exit code 0.
 """
 
 from __future__ import annotations
@@ -38,6 +48,11 @@ from __future__ import annotations
 import contextlib
 import math
 import os
+import shlex
+import shutil
+import subprocess
+import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -67,7 +82,9 @@ def connect():
 def drop_course_objects(conn) -> None:
     conn.execute_string(
         "DROP USER IF EXISTS LEARN_SVC;"
+        " DROP USER IF EXISTS LEARN_DBT;"
         " DROP ROLE IF EXISTS LEARN_READER;"
+        " DROP ROLE IF EXISTS LEARN_TRANSFORMER;"
         " DROP DATABASE IF EXISTS LEARN_SNOWFLAKE;"
         " DROP WAREHOUSE IF EXISTS LEARN_WH;"
         " DROP WAREHOUSE IF EXISTS LEARN_WH_LOAD;"
@@ -194,24 +211,52 @@ def _check_object_exists(ctx: CheckContext, rule: dict) -> list[TestResult]:
     return [TestResult(name=name, passed=False, message=_not_found(rule))]
 
 
+def _show_column(ctx: CheckContext, rule: dict, label: str) -> tuple[Any, list[TestResult] | None]:
+    """Run the rule's SHOW; return the first row's `column` value, or a failed test saying what was missing."""
+    column = rule["column"]
+    columns, rows = _run(ctx.conn, _show_sql(rule))
+    if not rows:
+        return None, [TestResult(name=label, passed=False, message=_not_found(rule))]
+    lowered = [c.lower() for c in columns]
+    if column.lower() not in lowered:
+        return None, [TestResult(
+            name=label, passed=False,
+            message=f"SHOW {rule['show']} has no column `{column}` (columns: {', '.join(columns)})",
+        )]
+    return rows[0][lowered.index(column.lower())], None
+
+
 def _check_object_property(ctx: CheckContext, rule: dict) -> list[TestResult]:
     if missing := _missing(rule, "show", "name", "column", "expected"):
         return missing
     column, expected = rule["column"], rule["expected"]
     label = f"{rule['name']} {column} = {expected}"
-    columns, rows = _run(ctx.conn, _show_sql(rule))
-    if not rows:
-        return [TestResult(name=label, passed=False, message=_not_found(rule))]
-    lowered = [c.lower() for c in columns]
-    if column.lower() not in lowered:
-        return [TestResult(
-            name=label, passed=False,
-            message=f"SHOW {rule['show']} has no column `{column}` (columns: {', '.join(columns)})",
-        )]
-    actual = rows[0][lowered.index(column.lower())]
+    actual, failed = _show_column(ctx, rule, label)
+    if failed:
+        return failed
     if _same(actual, expected):
         return [TestResult(name=label, passed=True)]
     return [TestResult(name=label, passed=False, message=f"expected {expected!r}, got {str(actual).strip()!r}")]
+
+
+def _squash(value) -> str:
+    """Lower-case text with every run of whitespace turned into one space."""
+    return " ".join(str(value or "").split()).lower()
+
+
+def _check_object_text(ctx: CheckContext, rule: dict) -> list[TestResult]:
+    if missing := _missing(rule, "show", "name", "column", "contains"):
+        return missing
+    column, wanted = rule["column"], rule["contains"]
+    label = f"{rule['name']} {column} contains {wanted!r}"
+    actual, failed = _show_column(ctx, rule, label)
+    if failed:
+        return failed
+    if _squash(wanted) in _squash(actual):
+        return [TestResult(name=label, passed=True)]
+    shown = " ".join(str(actual or "").split())
+    found = f"it is: {shown[:300]}{'...' if len(shown) > 300 else ''}" if shown else "it is empty"
+    return [TestResult(name=label, passed=False, message=f"{column} of {rule['name']} does not contain {wanted!r}; {found}")]
 
 
 def _check_query_value(ctx: CheckContext, rule: dict) -> list[TestResult]:
@@ -396,6 +441,109 @@ def _check_stage_file_exists(ctx: CheckContext, rule: dict) -> list[TestResult]:
     return [TestResult(name=label, passed=False, message=f"`{path}` not found in {stage}. {found}")]
 
 
+TERMINAL_TASK_STATES = {"SUCCEEDED", "FAILED", "FAILED_AND_AUTO_SUSPENDED", "CANCELLED", "SKIPPED"}
+
+_sleep: Callable[[float], None] = time.sleep
+_clock: Callable[[], float] = time.monotonic
+
+
+def _task_history_sql(db: str, schema: str, name: str) -> str:
+    return (
+        f"SELECT STATE, ERROR_MESSAGE FROM TABLE({db}.INFORMATION_SCHEMA.TASK_HISTORY("
+        f"TASK_NAME => '{name}', DATABASE_NAME => '{db}', SCHEMA_NAME => '{schema}', RESULT_LIMIT => 10))"
+        " ORDER BY SCHEDULED_TIME DESC LIMIT 1"
+    )
+
+
+def _check_task_history(ctx: CheckContext, rule: dict) -> list[TestResult]:
+    if missing := _missing(rule, "task"):
+        return missing
+    task = rule["task"]
+    expected = str(rule.get("expected") or "SUCCEEDED").strip().upper()
+    wait, poll = float(rule.get("wait_seconds", 90)), float(rule.get("poll_seconds", 5))
+    label = f"last run of {task} {expected}"
+    parts = [_bare(p) for p in str(task).split(".")]
+    if len(parts) != 3 or not all(parts):
+        return [TestResult(name=label, passed=False, message=f"task must be database.schema.task, got {task!r}")]
+    sql = _task_history_sql(*parts)
+
+    deadline = _clock() + wait
+    state, error = None, None
+    while True:
+        _, rows = _run(ctx.conn, sql)
+        if rows:
+            state, error = str(rows[0][0]).strip().upper(), rows[0][1]
+            if state in TERMINAL_TASK_STATES:
+                break
+        remaining = deadline - _clock()
+        if remaining <= 0:
+            status = f"is still going ({state})" if state else "has not started yet"
+            return [TestResult(
+                name=label, passed=False,
+                message=f"the last run of {task} {status} after {wait:g} s. "
+                        "Give it a minute, then press v again to check once it finishes.",
+            )]
+        _sleep(min(poll, remaining))
+
+    if state == expected:
+        return [TestResult(name=label, passed=True)]
+    detail = f": {str(error).strip()}" if not _is_null(error) else ""
+    return [TestResult(name=label, passed=False, message=f"the last run of {task} ended {state}, expected {expected}{detail}")]
+
+
+DBT_PROJECT = "exercises/stage7/learn_dbt"
+DBT_TIMEOUT_SECONDS = 600
+DBT_TAIL_LINES = 20
+
+
+def _find_dbt() -> str | None:
+    """The dbt installed next to this Python, so the course venv's dbt runs even when the venv is not activated."""
+    return shutil.which("dbt", path=str(Path(sys.executable).parent))
+
+
+def _run_process(argv: list[str], cwd: Path, env: dict[str, str], timeout: float) -> tuple[int, str]:
+    """Run `argv`; return its exit code and stdout and stderr combined."""
+    done = subprocess.run(
+        argv, cwd=cwd, env=env, timeout=timeout,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+    )
+    return done.returncode, done.stdout or ""
+
+
+def _check_dbt_command(ctx: CheckContext, rule: dict) -> list[TestResult]:
+    if missing := _missing(rule, "args"):
+        return missing
+    args = rule["args"]
+    args = shlex.split(args) if isinstance(args, str) else [str(a) for a in args]
+    target = rule.get("target")
+    label = "dbt " + " ".join(args) + (f" --target {target}" if target else "")
+    dbt = _find_dbt()
+    if dbt is None:
+        return [TestResult(
+            name=label, passed=False,
+            message="dbt is not installed in the course environment. Run `uv sync` in snowflake/, then press v again.",
+        )]
+    argv = [dbt, *args, "--project-dir", DBT_PROJECT, "--profiles-dir", DBT_PROJECT]
+    if target:
+        argv += ["--target", str(target)]
+    by_hand = f"To see the full output, run this from {ctx.root}:\n  {shlex.join(argv)}"
+    try:
+        code, output = _run_process(argv, ctx.root, dict(os.environ), DBT_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        return [TestResult(
+            name=label, passed=False,
+            message=f"dbt did not finish within {DBT_TIMEOUT_SECONDS} s.\n{by_hand}",
+        )]
+    lines = [ln for ln in output.splitlines() if ln.strip()]
+    if code == 0:
+        return [TestResult(name=label, passed=True, message=lines[-1] if lines else "")]
+    tail = "\n".join(lines[-DBT_TAIL_LINES:]) or "(dbt printed nothing)"
+    return [TestResult(
+        name=label, passed=False,
+        message=f"dbt exited with code {code}. Last {DBT_TAIL_LINES} lines:\n{tail}\n{by_hand}",
+    )]
+
+
 # ---------------------------------------------------------------------------
 # Dispatch table
 # ---------------------------------------------------------------------------
@@ -413,6 +561,9 @@ RULE_HANDLERS: dict[str, RuleHandler] = {
     "grant_exists":           _check_grant_exists,
     "describe_property":      _check_describe_property,
     "stage_file_exists":      _check_stage_file_exists,
+    "task_history":           _check_task_history,
+    "object_text":            _check_object_text,
+    "dbt_command":            _check_dbt_command,
 }
 
 
