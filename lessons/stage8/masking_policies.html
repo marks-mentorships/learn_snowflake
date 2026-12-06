@@ -14,7 +14,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <h1>Masking policies</h1>
 <p>Grants decide whether a role can read a table at all. Often that is too coarse: an analyst should count customers, but not read their email addresses. A <strong>masking policy</strong> hides the values of one column from some roles, at query time, without copying the table or changing the stored data. Snowflake calls this Dynamic Data Masking.</p>
 <h2>Edition</h2>
-<p>Masking policies, row access policies, tag-based masking, classification and data metric functions all need Enterprise edition or higher. The course asked for Enterprise when you signed up, in &ldquo;Sign up and connect&rdquo;. Plain tags work on every edition.</p>
+<p>Masking policies, row access policies, tag-based masking and classification need Enterprise edition or higher. The course asked for Enterprise when you signed up, in &ldquo;Sign up and connect&rdquo;. Plain tags work on every edition. Data metric functions need Enterprise too, and trial accounts do not support them at all, so the lesson &ldquo;Data quality and lineage&rdquo; covers them without an exercise.</p>
 <h2>A policy</h2>
 <pre><code class="language-sql">CREATE MASKING POLICY IF NOT EXISTS LEARN_SNOWFLAKE.WORK.EMAIL_MASK
   AS (val STRING) RETURNS STRING -&gt;

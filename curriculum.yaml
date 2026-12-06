@@ -1248,31 +1248,6 @@ stages:
         type: lesson
         file: lessons/stage8/data_quality_lineage.html
 
-      - id: data_metrics
-        title: "Add data metric functions"
-        type: exercise
-        lesson:   lessons/stage8/data_quality_lineage.html
-        exercise: exercises/stage8/data_metrics.sql
-        original: originals/stage8/data_metrics.sql
-        hints:    hints/stage8/data_metrics.md
-        quiz:     quiz/stage8.yaml
-        verifier: snowflake
-        snowflake_checks:
-          rules:
-            - type: run_file
-            - type: query_value
-              name: CUSTOMERS_PII has 2 data metric functions
-              sql: >-
-                SELECT COUNT(*) FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.DATA_METRIC_FUNCTION_REFERENCES(
-                  REF_ENTITY_NAME => 'LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII', REF_ENTITY_DOMAIN => 'TABLE'))
-              expected: "2"
-            - type: query_value
-              name: EMAIL has no duplicates
-              sql: >-
-                USE ROLE ACCOUNTADMIN;
-                SELECT SNOWFLAKE.CORE.DUPLICATE_COUNT(SELECT EMAIL FROM LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII)
-              expected: "0"
-
   - id: stage_9_performance
     title: "Stage 9 — Performance"
     items:

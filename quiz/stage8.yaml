@@ -101,7 +101,7 @@ questions:
   - id: stage8_08
     difficulty: hard
     type: multiple_choice
-    prompt: "CUSTOMERS_PII has DATA_METRIC_SCHEDULE = 'TRIGGER_ON_CHANGES' and two DMFs, and nothing ever inserts, updates or deletes its rows. What do the DMFs cost, and what appears in DATA_QUALITY_MONITORING_RESULTS?"
+    prompt: "On a paid Enterprise account, a table has DATA_METRIC_SCHEDULE = 'TRIGGER_ON_CHANGES' and two DMFs, and nothing ever inserts, updates or deletes its rows. What do the DMFs cost, and what appears in DATA_QUALITY_MONITORING_RESULTS?"
     options:
       a: "One run an hour each, the default schedule"
       b: "One run when the DMFs are added, then one a day"
@@ -109,5 +109,5 @@ questions:
       d: "Nothing: the DMFs run only after DML changes the table, so there are no runs and no results"
     answer: d
     explanation: |
-      `TRIGGER_ON_CHANGES` runs the DMFs after a DML statement changes the table; reclustering does not count. A table that never changes costs no Data Quality Monitoring credits. You can still call a DMF yourself, as the checker does with `DUPLICATE_COUNT`.
-    related_item: data_metrics
+      `TRIGGER_ON_CHANGES` runs the DMFs after a DML statement changes the table; reclustering does not count. A table that never changes costs no Data Quality Monitoring credits. The course has no DMF exercise: trial accounts do not support data metric functions.
+    related_item: data_quality_lineage

@@ -2,9 +2,13 @@
 
 Governance is also knowing whether the data is right and where it came from. Snowflake measures quality with **data metric functions** and records lineage in two `ACCOUNT_USAGE` views: who read and wrote what, and which object depends on which.
 
-## Data metric functions
+## Data metric functions: not on the trial
 
-A data metric function (DMF) takes a table's column, or several, and returns one number. Snowflake ships **system DMFs** in `SNOWFLAKE.CORE`:
+Data metric functions (DMFs) need Enterprise Edition or higher, and Snowflake's data quality page (https://docs.snowflake.com/en/user-guide/data-quality-intro) lists a limitation: "Trial accounts don't support this feature." The course runs on an Enterprise trial, so this section has no exercise and nothing to run. It explains what DMFs do, for when you work on a paid Enterprise account.
+
+## What a DMF is
+
+A DMF takes a table's column, or several, and returns one number. Snowflake ships **system DMFs** in `SNOWFLAKE.CORE`:
 
 | DMF | Returns |
 | --- | --- |
@@ -14,24 +18,18 @@ A data metric function (DMF) takes a table's column, or several, and returns one
 | `ROW_COUNT` | Rows in the table (takes no column: `ON ()`) |
 | `FRESHNESS` | How old the data is, from a timestamp column or the last DML on the table |
 
-You can call one directly, with a query that projects one column:
-
-```sql
-SELECT SNOWFLAKE.CORE.DUPLICATE_COUNT(SELECT EMAIL FROM LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII);
-```
-
-Every email holds the customer ID, so the result is 0. You can also write your own with `CREATE DATA METRIC FUNCTION`.
+On an account that supports them, you can call one directly with a query that projects one column, for example `SNOWFLAKE.CORE.DUPLICATE_COUNT(SELECT EMAIL FROM ...)`, or write your own with `CREATE DATA METRIC FUNCTION`.
 
 ## Schedules
 
 The real use is to attach DMFs to a table and let Snowflake run them:
 
 ```sql
-ALTER TABLE LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII
+ALTER TABLE my_db.my_schema.customers
   SET DATA_METRIC_SCHEDULE = 'TRIGGER_ON_CHANGES';
 
-ALTER TABLE LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII
-  ADD DATA METRIC FUNCTION SNOWFLAKE.CORE.NULL_COUNT ON (EMAIL);
+ALTER TABLE my_db.my_schema.customers
+  ADD DATA METRIC FUNCTION SNOWFLAKE.CORE.NULL_COUNT ON (email);
 ```
 
 The schedule belongs to the table, and every DMF on the table follows it:
@@ -41,26 +39,19 @@ The schedule belongs to the table, and every DMF on the table follows it:
 - `'TRIGGER_ON_CHANGES'` runs after a DML statement such as `INSERT` or `DELETE` changes the table. Reclustering does not count. It works on regular, transient, temporary, dynamic, external and Iceberg tables, not on views.
 - `''`, an empty string, suspends every DMF on the table.
 
-DMFs run on serverless compute, billed under "Data Quality Monitoring". The cost depends mostly on how often they run, so Snowflake suggests the least frequent schedule you can live with, or a trigger. `TRIGGER_ON_CHANGES` is the cheapest choice for a table that rarely changes, and `CUSTOMERS_PII` never changes after the course creates it.
+DMFs run on serverless compute, billed under "Data Quality Monitoring". The cost depends mostly on how often they run, so Snowflake suggests the least frequent schedule you can live with, or a trigger.
 
-`ADD DATA METRIC FUNCTION` has no `IF NOT EXISTS`, and adding a DMF that is already on the column fails. The exercise checks `INFORMATION_SCHEMA.DATA_METRIC_FUNCTION_REFERENCES` first, in an `EXECUTE IMMEDIATE` block like the row access exercise. That function lists every DMF on a table, with its arguments, schedule and status. `DROP DATA METRIC FUNCTION ... ON (EMAIL)` removes one.
+`ADD DATA METRIC FUNCTION` has no `IF NOT EXISTS`. To keep a setup script safe to run twice, look the association up in `INFORMATION_SCHEMA.DATA_METRIC_FUNCTION_REFERENCES` first, in an `EXECUTE IMMEDIATE` block like the one in the row access exercise. That function lists every DMF on a table, with its arguments, schedule and status. `DROP DATA METRIC FUNCTION ... ON (email)` removes one.
 
-Scheduled DMFs run as the table owner's role unless the association names another with `EXECUTE AS ROLE`. That matters with masking: as `ACCOUNTADMIN`, the owner here, the DMF reads the real emails. A DMF running as a role that sees `'***MASKED***'` would count 1 duplicate value.
+Scheduled DMFs run as the table owner's role unless the association names another with `EXECUTE AS ROLE`. That matters with masking: a DMF on `CUSTOMERS_PII.EMAIL` running as a role that sees `'***MASKED***'` would find 1 duplicated value instead of 0.
 
 ## Results and the event table
 
-Each scheduled run writes a row to the event table `SNOWFLAKE.LOCAL.DATA_QUALITY_MONITORING_RESULTS_RAW`. Most people read the flattened view on it instead:
+Each scheduled run writes a row to the event table `SNOWFLAKE.LOCAL.DATA_QUALITY_MONITORING_RESULTS_RAW`. Most people read the flattened view on it, `SNOWFLAKE.LOCAL.DATA_QUALITY_MONITORING_RESULTS`, with columns such as `MEASUREMENT_TIME`, `TABLE_NAME`, `METRIC_NAME`, `ARGUMENT_NAMES` and `VALUE`.
 
-```sql
-SELECT MEASUREMENT_TIME, METRIC_NAME, ARGUMENT_NAMES, VALUE
-  FROM SNOWFLAKE.LOCAL.DATA_QUALITY_MONITORING_RESULTS
- WHERE TABLE_NAME = 'CUSTOMERS_PII'
- ORDER BY MEASUREMENT_TIME DESC;
-```
+Reading the view needs the application role `SNOWFLAKE.DATA_QUALITY_MONITORING_VIEWER` or `SNOWFLAKE.DATA_QUALITY_MONITORING_ADMIN` on your role. Use `MEASUREMENT_TIME`, not `SCHEDULED_TIME`, to judge a result: it is when the DMF actually read the table. For a trigger, `CHANGE_COMMIT_TIME` is when the change that set it off happened.
 
-Reading the view needs the application role `SNOWFLAKE.DATA_QUALITY_MONITORING_VIEWER` or `SNOWFLAKE.DATA_QUALITY_MONITORING_ADMIN` on your role. Use `MEASUREMENT_TIME`, not `SCHEDULED_TIME`, to judge a result: it is when the DMF actually read the table. For a trigger, `CHANGE_COMMIT_TIME` is when the change that set it off happened. With `TRIGGER_ON_CHANGES` and a table that never changes, the view stays empty. Insert a row into a scratch copy with DMFs on it to see one appear.
-
-An **expectation** turns a number into a pass or fail: `ADD DATA METRIC FUNCTION SNOWFLAKE.CORE.NULL_COUNT ON (EMAIL) EXPECTATION no_nulls (VALUE = 0)`. The left side is always the keyword `VALUE`.
+An **expectation** turns a number into a pass or fail: `ADD DATA METRIC FUNCTION SNOWFLAKE.CORE.NULL_COUNT ON (email) EXPECTATION no_nulls (VALUE = 0)`. The left side is always the keyword `VALUE`.
 
 ## Access history
 
@@ -97,22 +88,20 @@ It has the same latency of up to 3 hours. If you built the dbt models in Stage 7
 
 ## Common pitfalls
 
+- **Trying DMFs on the trial.** Trial accounts do not support them. Use a paid Enterprise account.
 - **A short schedule on a big account.** Every run of every DMF costs serverless credits. Start with a trigger or a daily cron.
-- **Adding a DMF twice.** The second `ADD` fails. Look it up in `DATA_METRIC_FUNCTION_REFERENCES` first.
 - **Reading the results too soon.** Results appear after the next scheduled run, not when you add the DMF.
 - **Expecting today's queries in `ACCOUNT_USAGE`.** They lag by up to 3 hours. `INFORMATION_SCHEMA.QUERY_HISTORY` is the place for the last few minutes.
 - **A DMF that reads masked values.** It measures what its role sees. Leave it on the owner's role, or pick the `EXECUTE AS ROLE` on purpose.
 
 ## Walkthrough
 
-1. Open `exercises/stage8/data_metrics.sql`. Set the schedule and add the two DMFs with the block. Run it twice. Press `v`.
-2. Run the `DATA_METRIC_FUNCTION_REFERENCES` query from the file: two rows, schedule `TRIGGER_ON_CHANGES`.
-3. Call `SNOWFLAKE.CORE.NULL_COUNT(SELECT EMAIL FROM LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII)` yourself. It returns 0.
-4. The next day, run the access history and object dependency queries above. Find your Stage 8 queries on `CUSTOMERS_PII` and the objects that depend on `RAW_ORDERS`.
+1. The day after the Stage 8 exercises, run the access history and object dependency queries above. Find your Stage 8 queries on `CUSTOMERS_PII` and the objects that depend on `RAW_ORDERS`.
+2. In the same `ACCESS_HISTORY` rows, read `POLICIES_REFERENCED` for a query you ran as `LEARN_READER`: it names `EMAIL_MASK` or `ORDERS_BY_STATUS`.
 
 ## Further reading
 
-- Introduction to data quality and its cost: https://docs.snowflake.com/en/user-guide/data-quality-intro
+- Introduction to data quality, its cost and the trial limitation: https://docs.snowflake.com/en/user-guide/data-quality-intro
 - Set up DMFs and schedules: https://docs.snowflake.com/en/user-guide/data-quality-working
 - `ALTER TABLE ... SET DATA_METRIC_SCHEDULE`: https://docs.snowflake.com/en/sql-reference/sql/alter-table
 - `DATA_METRIC_FUNCTION_REFERENCES`: https://docs.snowflake.com/en/sql-reference/functions/data_metric_function_references

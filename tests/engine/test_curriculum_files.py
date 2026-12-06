@@ -119,7 +119,7 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 46
+    assert len(with_quiz) == 45
     topics = load_topics_for_items(with_quiz)
     assert len(topics) == 10
     assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8]
@@ -425,7 +425,7 @@ def test_stage8_reader_counts_match_the_seed_data():
     assert len(set(emails)) == len(emails)
 
 
-STAGE8 = ("mask_email", "row_access", "tag_masking", "classify", "data_metrics")
+STAGE8 = ("mask_email", "row_access", "tag_masking", "classify")
 
 
 def test_stage8_hints_rerun_without_replacing_anything():
@@ -442,12 +442,7 @@ def test_stage8_hints_rerun_without_replacing_anything():
     guard = row.index("IF (ATTACHED = 0) THEN ALTER TABLE LEARN_SNOWFLAKE.WORK.ORDERS_GOV ADD ROW ACCESS POLICY")
     assert block < row.index("POLICY_REFERENCES(") < guard
     assert "WHEN NOT MATCHED THEN INSERT" in row
-
-    dmf = sqls["data_metrics"]
-    assert dmf.index("SET DATA_METRIC_SCHEDULE = 'TRIGGER_ON_CHANGES'") < dmf.index("EXECUTE IMMEDIATE $$")
-    for name, var in (("NULL_COUNT", "NULLS"), ("DUPLICATE_COUNT", "DUPES")):
-        assert f"IF ({var} = 0) THEN ALTER TABLE LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII " \
-               f"ADD DATA METRIC FUNCTION SNOWFLAKE.CORE.{name} ON (EMAIL)" in dmf, name
+    assert "GRANT USAGE ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE LEARN_READER" in row
 
 
 def test_stage8_grants_learn_reader_only_select_on_the_governed_tables():

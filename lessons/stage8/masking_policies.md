@@ -4,7 +4,7 @@ Grants decide whether a role can read a table at all. Often that is too coarse: 
 
 ## Edition
 
-Masking policies, row access policies, tag-based masking, classification and data metric functions all need Enterprise edition or higher. The course asked for Enterprise when you signed up, in "Sign up and connect". Plain tags work on every edition.
+Masking policies, row access policies, tag-based masking and classification need Enterprise edition or higher. The course asked for Enterprise when you signed up, in "Sign up and connect". Plain tags work on every edition. Data metric functions need Enterprise too, and trial accounts do not support them at all, so the lesson "Data quality and lineage" covers them without an exercise.
 
 ## A policy
 

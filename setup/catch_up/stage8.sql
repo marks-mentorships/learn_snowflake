@@ -1,7 +1,6 @@
 -- Catch-up for the end of Stage 8. Runs after stage0.sql to stage7.sql (catch-up 8 runs all nine). Safe to run more than once.
 -- Every object is created with IF NOT EXISTS, never replaced. FORCE sets the same masking policy again, the MERGE adds the mapping row only when it is missing,
--- and the two EXECUTE IMMEDIATE blocks add the row access policy and the data metric functions only when they are not on the table yet.
--- The data metric functions run only when DML changes CUSTOMERS_PII, which nothing in the course does. RAW is only read.
+-- and the EXECUTE IMMEDIATE block adds the row access policy only when it is not on the table yet. RAW is only read.
 USE ROLE ACCOUNTADMIN;
 USE WAREHOUSE LEARN_WH;
 
@@ -59,6 +58,7 @@ BEGIN
 END;
 $$;
 
+GRANT USAGE ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE LEARN_READER;
 GRANT SELECT ON TABLE LEARN_SNOWFLAKE.WORK.ORDERS_GOV TO ROLE LEARN_READER;
 
 CREATE TAG IF NOT EXISTS LEARN_SNOWFLAKE.WORK.PII ALLOWED_VALUES 'email', 'name';
@@ -74,26 +74,3 @@ ALTER TAG LEARN_SNOWFLAKE.WORK.PII
   SET MASKING POLICY LEARN_SNOWFLAKE.WORK.PII_TAG_MASK FORCE;
 
 CALL SYSTEM$CLASSIFY('LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII', {'auto_tag': true});
-
-ALTER TABLE LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII
-  SET DATA_METRIC_SCHEDULE = 'TRIGGER_ON_CHANGES';
-
-EXECUTE IMMEDIATE $$
-DECLARE
-  nulls INTEGER;
-  dupes INTEGER;
-BEGIN
-  SELECT COUNT_IF(METRIC_NAME = 'NULL_COUNT'), COUNT_IF(METRIC_NAME = 'DUPLICATE_COUNT')
-    INTO :nulls, :dupes
-    FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.DATA_METRIC_FUNCTION_REFERENCES(
-      REF_ENTITY_NAME => 'LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII', REF_ENTITY_DOMAIN => 'TABLE'));
-  IF (nulls = 0) THEN
-    ALTER TABLE LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII
-      ADD DATA METRIC FUNCTION SNOWFLAKE.CORE.NULL_COUNT ON (EMAIL);
-  END IF;
-  IF (dupes = 0) THEN
-    ALTER TABLE LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII
-      ADD DATA METRIC FUNCTION SNOWFLAKE.CORE.DUPLICATE_COUNT ON (EMAIL);
-  END IF;
-END;
-$$;

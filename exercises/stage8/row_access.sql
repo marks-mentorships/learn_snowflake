@@ -4,8 +4,10 @@
 -- while every other role sees all of them. A mapping table says which role
 -- sees which status; a row access policy reads it.
 --
--- Before you start: finish "Mask the email column", which gives LEARN_READER
--- USAGE on the schema LEARN_SNOWFLAKE.WORK.
+-- Before you start: finish "Load the raw tables", so
+-- LEARN_SNOWFLAKE.RAW.RAW_ORDERS holds 99 rows, and "Create a read-only role",
+-- so the role LEARN_READER exists. If they do not, run:
+-- snowflake-learn catch-up 3
 --
 -- Task:
 --   1. Create LEARN_SNOWFLAKE.WORK.ORDERS_GOV as a copy of
@@ -18,7 +20,8 @@
 --      STATUS_ACCESS has a row for the current role and the order's status.
 --   4. Add the policy to ORDERS_GOV on the STATUS column, only if it is not
 --      on the table yet.
---   5. Grant LEARN_READER SELECT on ORDERS_GOV.
+--   5. Let LEARN_READER read the table: USAGE on the schema
+--      LEARN_SNOWFLAKE.WORK and SELECT on ORDERS_GOV.
 --
 -- Tips:
 --   Name the policy's argument something other than STATUS, for example
@@ -52,4 +55,4 @@ USE WAREHOUSE LEARN_WH;
 
 -- TODO: 4. add ORDERS_BY_STATUS to ORDERS_GOV on STATUS, if missing
 
--- TODO: 5. grant LEARN_READER SELECT on ORDERS_GOV
+-- TODO: 5. grant LEARN_READER USAGE on WORK and SELECT on ORDERS_GOV

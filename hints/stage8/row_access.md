@@ -1,6 +1,6 @@
 ## Hint 1
 
-Six statements after the `USE` lines: two `CREATE TABLE IF NOT EXISTS`, a `MERGE` that adds the mapping row only when it is missing, a `CREATE ROW ACCESS POLICY`, an `EXECUTE IMMEDIATE` block that adds the policy to the table, and a `GRANT`.
+Seven statements after the `USE` lines: two `CREATE TABLE IF NOT EXISTS`, a `MERGE` that adds the mapping row only when it is missing, a `CREATE ROW ACCESS POLICY`, an `EXECUTE IMMEDIATE` block that adds the policy to the table, and two `GRANT`s: `USAGE` on the schema `WORK` and `SELECT` on `ORDERS_GOV`.
 
 A row access policy returns a `BOOLEAN` for each row. Snowflake keeps the rows where it returns `TRUE`. The policy's argument is the value of the column you name when you add it to the table, here `STATUS`.
 
@@ -79,11 +79,12 @@ BEGIN
 END;
 $$;
 
+GRANT USAGE ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE LEARN_READER;
 GRANT SELECT ON TABLE LEARN_SNOWFLAKE.WORK.ORDERS_GOV TO ROLE LEARN_READER;
 ```
 
 67 of the 99 orders in `raw_orders.csv` are `completed`, so `LEARN_READER` counts 67 and `ACCOUNTADMIN` counts 99.
 
-The file is safe to run again: the tables and the policy are created only if missing, the `MERGE` inserts nothing when the row is there, and the block skips the `ALTER TABLE` when `POLICY_REFERENCES` already lists the policy.
+The file is safe to run again: the tables and the policy are created only if missing, the `MERGE` inserts nothing when the row is there, repeating a grant changes nothing, and the block skips the `ALTER TABLE` when `POLICY_REFERENCES` already lists the policy.
 
 If `LEARN_READER` sees 0 rows, compare the mapping row with the data: statuses are lower case, `'completed'`. If it sees 99, check the argument name in `GET_DDL('POLICY', 'LEARN_SNOWFLAKE.WORK.ORDERS_BY_STATUS')`, and fix a wrong body with `ALTER ROW ACCESS POLICY ... SET BODY -> ...`.

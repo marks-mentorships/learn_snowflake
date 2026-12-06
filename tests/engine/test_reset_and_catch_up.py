@@ -405,9 +405,10 @@ def test_stage8_scripting_blocks_reach_snowflake_whole():
     text = (ROOT / "setup/catch_up/stage8.sql").read_text()
     stmts = [s for s, _ in split_statements(io.StringIO(text), remove_comments=True)]
     blocks = [s for s in stmts if s.startswith("EXECUTE IMMEDIATE $$")]
-    assert len(blocks) == 2
+    assert len(blocks) == 1
     assert all(b.rstrip().endswith("$$;") for b in blocks)
     assert all("BEGIN" in b and "END IF;" in b for b in blocks)
+    assert "DATA METRIC" not in text.upper()
 
 
 def test_stage9_starts_as_accountadmin_and_writes_only_orders_sample():
