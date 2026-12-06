@@ -831,3 +831,50 @@ def test_python_script_missing_file_fails(tmp_path, monkeypatch):
     assert not result.passed
     assert "exercises/nope.py" in result.tests[0].message
     assert runner.calls == []
+
+
+def test_python_script_isolated_runs_uv_script(tmp_path, monkeypatch):
+    runner = FakeRunner(1, "Traceback (most recent call last):\nImportError: boom\n")
+    monkeypatch.setattr(sf, "_run_process", runner)
+    monkeypatch.setattr(sf, "_find_uv", lambda: "/usr/local/bin/uv")
+    monkeypatch.setenv("SNOWFLAKE_CONNECTION", "learn")
+    script = tmp_path / "exercises/stage10/snowpark.py"
+    script.parent.mkdir(parents=True)
+    script.write_text("print('ok')")
+    rule = {"type": "python_script", "script": "exercises/stage10/snowpark.py",
+            "args": ["--rows", "5"], "isolated": True}
+    result = run(tmp_path, [rule], FakeConnection())
+    argv = ["uv", "run", "--script", "exercises/stage10/snowpark.py", "--rows", "5"]
+    call = runner.calls[0]
+    assert call["argv"] == argv
+    assert call["cwd"] == tmp_path
+    assert call["env"]["SNOWFLAKE_CONNECTION"] == "learn"
+    assert call["timeout"] == 300
+    assert not result.passed and len(result.tests) == 1
+    message = result.tests[0].message
+    assert "exited with code 1" in message and "ImportError: boom" in message
+    assert "uv run --script exercises/stage10/snowpark.py --rows 5" in message
+    assert sf.sys.executable not in message
+
+    ok = FakeRunner(0, "snowpark 1.59.0\n")
+    monkeypatch.setattr(sf, "_run_process", ok)
+    passed = run(tmp_path, [{**rule, "isolated": True}], FakeConnection())
+    assert passed.passed, passed.tests
+    assert "snowpark 1.59.0" in passed.tests[0].message
+
+    plain = FakeRunner(0, "ok\n")
+    monkeypatch.setattr(sf, "_run_process", plain)
+    assert run(tmp_path, [{**rule, "isolated": False}], FakeConnection()).passed
+    assert plain.calls[0]["argv"][0] == sf.sys.executable
+
+
+def test_python_script_isolated_without_uv_says_so(tmp_path, monkeypatch):
+    runner = FakeRunner()
+    monkeypatch.setattr(sf, "_run_process", runner)
+    monkeypatch.setattr(sf, "_find_uv", lambda: None)
+    result = run(tmp_path, [{"type": "python_script", "isolated": True}], FakeConnection())
+    assert not result.passed
+    assert len(result.tests) == 1
+    assert "uv is not installed" in result.tests[0].message
+    assert "PATH" in result.tests[0].message
+    assert runner.calls == []

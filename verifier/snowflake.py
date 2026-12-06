@@ -55,6 +55,9 @@ Rule types:
   - python_script: run `python {script} [{args}]` with the venv's Python from the
     course root (`script` defaults to the item's `exercise`); passes on exit
     code 0. A failure shows the last 20 lines and the command to re-run by hand.
+    With `isolated: true`, run `uv run --script {script} [{args}]` instead, so a
+    script with PEP 723 inline metadata (`# /// script`) gets its own environment
+    and dependencies, apart from the course venv; needs `uv` on PATH.
 """
 
 from __future__ import annotations
@@ -657,14 +660,26 @@ def _check_policy_attached(ctx: CheckContext, rule: dict) -> list[TestResult]:
 PYTHON_TIMEOUT_SECONDS = 300
 
 
+def _find_uv() -> str | None:
+    return shutil.which("uv")
+
+
 def _check_python_script(ctx: CheckContext, rule: dict) -> list[TestResult]:
     script = rule.get("script") or ctx.exercise
     if not script:
         return _missing(rule, "script")
     args = rule.get("args") or []
     args = shlex.split(args) if isinstance(args, str) else [str(a) for a in args]
-    argv = [sys.executable, str(script), *args]
-    label = "python " + " ".join([str(script), *args])
+    isolated = bool(rule.get("isolated"))
+    argv = ["uv", "run", "--script", str(script), *args] if isolated else [sys.executable, str(script), *args]
+    label = ("uv run --script " if isolated else "python ") + " ".join([str(script), *args])
+    if isolated and _find_uv() is None:
+        return [TestResult(
+            name=label, passed=False,
+            message="uv is not installed or not on your PATH, and this script needs it to build its own environment. "
+                    "Install it from https://docs.astral.sh/uv/getting-started/installation/, open a new terminal, "
+                    "then press v again.",
+        )]
     if not (ctx.root / script).exists():
         return [TestResult(name=label, passed=False, message=f"file `{script}` does not exist")]
     by_hand = f"To see the full output, run this from {ctx.root}:\n  {shlex.join(argv)}"
