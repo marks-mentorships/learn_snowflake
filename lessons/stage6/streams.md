@@ -82,7 +82,7 @@ A stream keeps every change since its offset. Run the inserts twice into the sam
 - **Stream before the copy.** If the stream is created before `CREATE OR REPLACE TABLE`, it points at the dropped table and goes stale.
 - **Expecting `SELECT` to consume.** It never does. Only DML that commits does.
 - **Updating the new rows.** An insert followed by an update since the offset is one insert. Update an old order to see an update pair.
-- **Sharing a stream between jobs.** Each job gets half the changes, depending on timing.
+- **Sharing a stream between jobs.** Whichever job commits first takes all the changes. The other sees none.
 
 ## Walkthrough
 

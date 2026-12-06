@@ -53,7 +53,7 @@ questions:
       d: "Only GRAPH_CHILD, because the root has no schedule"
     answer: c
     explanation: |
-      `EXECUTE TASK` runs a suspended root once without resuming it, but it does not resume child tasks and skips the ones that are suspended. Resume the child (or call `SYSTEM$TASK_DEPENDENTS_ENABLE`) and leave the root suspended to test a graph by hand.
+      `EXECUTE TASK` runs a suspended root once without resuming it, but it does not resume child tasks and skips the ones that are suspended. Resume the child and leave the root suspended to test a graph by hand.
     related_item: task_graph
 
   - id: stage6_05

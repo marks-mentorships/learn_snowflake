@@ -121,7 +121,7 @@ UPDATE LEARN_SNOWFLAKE.WORK.ORDERS_SRC SET STATUS = 'completed' WHERE ID = 1;
 <li><strong>Stream before the copy.</strong> If the stream is created before <code>CREATE OR REPLACE TABLE</code>, it points at the dropped table and goes stale.</li>
 <li><strong>Expecting <code>SELECT</code> to consume.</strong> It never does. Only DML that commits does.</li>
 <li><strong>Updating the new rows.</strong> An insert followed by an update since the offset is one insert. Update an old order to see an update pair.</li>
-<li><strong>Sharing a stream between jobs.</strong> Each job gets half the changes, depending on timing.</li>
+<li><strong>Sharing a stream between jobs.</strong> Whichever job commits first takes all the changes. The other sees none.</li>
 </ul>
 <h2>Walkthrough</h2>
 <ol>

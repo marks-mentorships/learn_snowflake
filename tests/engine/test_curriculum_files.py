@@ -155,6 +155,8 @@ def test_stage6_hints_leave_tasks_and_dynamic_tables_suspended():
         assert f"EXECUTE TASK LEARN_SNOWFLAKE.WORK.{root}" in sql, item_id
         assert f"ALTER TASK LEARN_SNOWFLAKE.WORK.{root} RESUME" not in sql, item_id
     graph = _hint3_sql("task_graph")
+    root = graph.index("CREATE OR REPLACE TASK LEARN_SNOWFLAKE.WORK.GRAPH_ROOT")
+    assert root < graph.index("CREATE OR REPLACE TASK LEARN_SNOWFLAKE.WORK.GRAPH_CHILD")
     resume = graph.index("ALTER TASK LEARN_SNOWFLAKE.WORK.GRAPH_CHILD RESUME")
     assert resume < graph.index("EXECUTE TASK LEARN_SNOWFLAKE.WORK.GRAPH_ROOT")
     assert "SCHEDULE" not in graph.split("CREATE OR REPLACE TASK LEARN_SNOWFLAKE.WORK.GRAPH_CHILD")[1]

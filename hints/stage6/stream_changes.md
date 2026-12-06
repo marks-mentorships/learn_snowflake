@@ -48,4 +48,4 @@ The stream then holds 5 rows: 3 inserts with `METADATA$ISUPDATE = FALSE`, and th
 
 The file is safe to run again. Replacing `ORDERS_SRC` starts from 99 rows, and replacing the stream puts its offset after the copy, so it always ends with the same 5 rows.
 
-If the checker finds 0 rows, something consumed the stream after this file ran: the `MERGE` in "Apply the stream with a task" does exactly that. Selecting from the stream does not. Run this file again to refill it. If you see 6 inserts, the stream was created before the copy, or the file was run twice without replacing the stream.
+If the checker finds 0 rows, something consumed the stream after this file ran: the `MERGE` in "Apply the stream with a task" does exactly that. Selecting from the stream does not. Run this file again to refill it. If you see 6 inserts, the file ran twice without replacing the table and the stream.
