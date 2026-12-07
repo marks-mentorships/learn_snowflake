@@ -593,7 +593,7 @@ def _check_dbt_command(ctx: CheckContext, rule: dict) -> list[TestResult]:
     if dbt is None:
         return [TestResult(
             name=label, passed=False,
-            message="dbt is not installed in the course environment. Run `uv sync` in snowflake/, then press v again.",
+            message="dbt is not installed in the course environment. Run `uv sync` in the course folder, then press v again.",
         )]
     argv = [dbt, *args, "--project-dir", DBT_PROJECT, "--profiles-dir", DBT_PROJECT]
     if target:
