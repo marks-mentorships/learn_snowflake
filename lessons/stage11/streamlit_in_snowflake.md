@@ -112,7 +112,9 @@ By default a Streamlit app runs with **owner's rights**: every session runs with
 
 ## Credits
 
-The app's query warehouse is **running while a viewer has the app open**, because each rerun queries it. `LEARN_WH` suspends 60 seconds after the last query, and the app queries again when a viewer changes a widget, so an app left open in a browser tab keeps resuming it. Close the tab when you finish. The resource monitor `LEARN_MONITOR` from Stage 0 still caps `LEARN_WH`. A container-runtime app bills the compute pool instead.
+A warehouse-runtime app bills for its **code warehouse**, the warehouse that runs the app's Python. Snowflake resumes it when someone visits the app, and a WebSocket connection keeps it active. The connection expires approximately 15 minutes after the viewer's last activity, which browser settings can change; mouse movement over the app counts as activity. The code warehouse is billed for the time it is active, so a tab left open and untouched keeps billing for about 15 minutes. Close the tab when you finish.
+
+The SQL the app's code runs, such as the count of `DBT_PROD.ORDERS`, uses the app's query warehouse, `LEARN_WH`. That warehouse resumes and suspends by its own settings (`AUTO_SUSPEND = 60`), so its 60 seconds do not end the code warehouse's billing. The resource monitor `LEARN_MONITOR` from Stage 0 caps `LEARN_WH`. A container-runtime app is billed for the compute pool it runs on instead.
 
 ## Common mistakes
 
@@ -136,4 +138,5 @@ The app's query warehouse is **running while a viewer has the app open**, becaus
 - Dependency management and `environment.yml`: https://docs.snowflake.com/en/developer-guide/streamlit/app-development/dependency-management
 - Create your Streamlit app: https://docs.snowflake.com/en/developer-guide/streamlit/app-development/creating-your-app
 - New Streamlits default to container runtime (2026_06): https://docs.snowflake.com/en/release-notes/bcr-bundles/2026_06/bcr-2342
+- Billing considerations for Streamlit in Snowflake: https://docs.snowflake.com/en/developer-guide/streamlit/object-management/billing
 - Owner's rights in Streamlit in Snowflake: https://docs.snowflake.com/en/developer-guide/streamlit/owners-rights

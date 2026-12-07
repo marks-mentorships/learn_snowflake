@@ -5,9 +5,9 @@ questions:
     type: multiple_choice
     prompt: "In orders.dash, the tile orders-by-month lists \"datasources\": [\"ds-orders-by-month\"]. Where does Snowflake find the SQL that feeds that tile?"
     options:
-      a: "In the tile's spec, next to the chart definition"
+      a: "In the tile's spec, in a sql key beside the chart definition and the field encodings"
       b: "In the top-level datasources object, under the key ds-orders-by-month"
-      c: "In a view of the same name in LEARN_SNOWFLAKE.WORK"
+      c: "In a view called ds-orders-by-month that Snowflake creates in LEARN_SNOWFLAKE.WORK when the file is pushed"
       d: "In the layout, under the tile's position"
     answer: b
     explanation: |
@@ -19,10 +19,10 @@ questions:
     type: multiple_choice
     prompt: "A learner writes ds-orders-by-month with the SQL SELECT DATE_TRUNC('month', ORDER_DATE) AS MONTH, COUNT(*) AS ORDERS FROM DBT_PROD.ORDERS GROUP BY 1, but the line chart reads the field ORDER_MONTH. What does the check report?"
     options:
-      a: "A failed test that names the tile and the field ORDER_MONTH"
-      b: "A failed test with the Snowflake error invalid identifier"
-      c: "Nothing: the datasource returns a row, so it passes, and the tile draws no line until you open the dashboard"
-      d: "A failed JSON test, because the column names must match the spec"
+      a: "A failed test that names the tile orders-by-month and the missing field ORDER_MONTH that its chart spec reads"
+      b: "A failed test that shows the Snowflake error invalid identifier MONTH for the datasource"
+      c: "Nothing: the datasource returns a row and passes; the tile draws no line until you open the dashboard"
+      d: "A failed JSON test"
     answer: c
     explanation: |
       The check runs each datasource's SQL with `LIMIT 1` and tests that it returns a row. It does not compare the returned column names with what the chart spec reads. The tile only fails to draw when you open it in Snowsight, so look at the dashboard once.
@@ -34,9 +34,9 @@ questions:
     prompt: "A viewer opens a published dashboard artifact and a Streamlit app, both reading DBT_PROD.ORDERS. The viewer's role has no grant on DBT_PROD. What do they see?"
     options:
       a: "An error in the dashboard tiles, and the app's data, because the app runs with owner's rights"
-      b: "The dashboard's data and an error in the app"
+      b: "The dashboard's data and an error in the app, because a dashboard runs with its owner's rights"
       c: "An error in both"
-      d: "The data in both, because the owner published them"
+      d: "The data in both"
     answer: a
     explanation: |
       Dashboards use caller's rights: each viewer's tile queries run with the viewer's own privileges. A Streamlit app uses owner's rights by default: queries run with the owner's role, on the owner's warehouse, so a viewer with only `USAGE` on the app reads data their own role cannot.
@@ -47,22 +47,22 @@ questions:
     type: multiple_choice
     prompt: "Why does every CREATE STREAMLIT in the course set RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'?"
     options:
-      a: "The warehouse runtime is the only one that can read tables in DBT_PROD"
-      b: "The warehouse runtime is faster than the container runtime for every app"
-      c: "Without it, an account with the 2026_06 bundle creates a container-runtime app, which needs a compute pool that a trial lacks"
-      d: "ALTER STREAMLIT ... ADD LIVE VERSION fails when RUNTIME_NAME is left out"
+      a: "Only the warehouse runtime can read the tables that dbt built in DBT_PROD, because it runs next to the warehouse"
+      b: "The container runtime cannot read tables in a schema that dbt built, and the warehouse runtime can"
+      c: "Without it, an account with the 2026_06 bundle makes a container-runtime app, which needs a compute pool"
+      d: "ADD LIVE VERSION fails without it"
     answer: c
     explanation: |
-      Both runtimes can read the same tables. The 2026_06 behavior change made the container runtime the default for a `CREATE STREAMLIT` without `RUNTIME_NAME`, and a container-runtime app needs a compute pool, which Snowpark Container Services does not give trial accounts. Setting the name keeps the app on `LEARN_WH`.
+      Both runtimes can read the same tables. The 2026_06 behavior change made the container runtime the default for a `CREATE STREAMLIT` without `RUNTIME_NAME`, and a container-runtime app needs a compute pool, which Snowpark Container Services does not give trial accounts. Setting the name keeps the app on a warehouse.
     related_item: orders_app
 
   - id: stage11_05
     difficulty: hard
     type: multiple_choice
-    prompt: "You edit streamlit_app.py, run the PUT of orders_app.sql again, and open ORDERS_APP. The CREATE STREAMLIT IF NOT EXISTS ... FROM statement ran too. Which code does the app show?"
+    prompt: "You edit streamlit_app.py and run orders_app.sql again, so the PUT with OVERWRITE = TRUE and the CREATE STREAMLIT IF NOT EXISTS ... FROM statement both run. Which code does ORDERS_APP show?"
     options:
-      a: "The new code, because OVERWRITE = TRUE replaced the staged file and the app reads the stage"
-      b: "The new code, because IF NOT EXISTS reruns the FROM copy"
+      a: "The new code, because the app reads the stage each time it runs"
+      b: "The new code, because IF NOT EXISTS reruns the FROM copy when the stage changed"
       c: "An error, because the stage file changed after the live version was added"
       d: "The old code: FROM copies the staged files once, when the app is created"
     answer: d
@@ -71,15 +71,15 @@ questions:
     related_item: orders_app
 
   - id: stage11_06
-    difficulty: medium
+    difficulty: hard
     type: multiple_choice
-    prompt: "ORDERS_APP is open in a browser tab all night on LEARN_WH, which has AUTO_SUSPEND = 60. What does it cost?"
+    prompt: "A viewer opens ORDERS_APP, a warehouse-runtime app, then leaves the tab open and touches nothing. What do the billing docs say happens to the code warehouse?"
     options:
-      a: "Nothing: an app that nobody clicks runs no queries"
-      b: "Credits, if the app runs queries (on each load and each widget change), which resume the warehouse; close the tab when you finish"
-      c: "Credits on a compute pool, because every Streamlit app runs on one"
-      d: "Nothing on a trial, because trial accounts have no credits"
+      a: "It suspends 60 seconds later, because LEARN_WH has AUTO_SUSPEND = 60"
+      b: "It stays active, and is billed, until the WebSocket expires about 15 minutes after the last activity"
+      c: "It stays active until someone runs ALTER STREAMLIT ... ABORT"
+      d: "It is never billed on its own: only the queries the app runs are billed, per second, on the query warehouse"
     answer: b
     explanation: |
-      A warehouse-runtime app queries its `QUERY_WAREHOUSE` while a viewer has it open, and each query resumes a suspended warehouse. A compute pool is for the container runtime only, and a trial spends trial credits. `LEARN_MONITOR` still caps `LEARN_WH`.
+      Snowflake resumes the app's code warehouse when someone visits, and a WebSocket connection keeps it active. The connection expires approximately 15 minutes after the viewer's last activity, and mouse movement over the app counts as activity. The code warehouse is billed for the time it is active. The queries the app runs use the query warehouse, which suspends by its own `AUTO_SUSPEND`, so the 60 seconds of `LEARN_WH` do not end the code warehouse's billing.
     related_item: orders_app

@@ -495,7 +495,10 @@ def test_stage11_creates_the_app_then_pushes_the_solved_dashboard_last():
     assert flat[:2] == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"]
     header = (ROOT / "setup/catch_up/stage11.sql").read_text().splitlines()[0]
     assert header.startswith("--") and "stage10.sql" in header
-    assert "DBT_PROD" in "\n".join((ROOT / "setup/catch_up/stage11.sql").read_text().splitlines()[:6])
+    top = "\n".join((ROOT / "setup/catch_up/stage11.sql").read_text().splitlines()[:3])
+    # only steps that exist after catch-up 7: the Stage 7 exercise, not objects no catch-up file creates
+    assert "DBT_PROD" in top and '"Deploy and run the project inside Snowflake"' in top
+    assert "EXECUTE DBT PROJECT" not in top and "DBT_NIGHTLY" not in top
 
     def at(prefix):
         return next(i for i, s in enumerate(flat) if s.upper().startswith(prefix))

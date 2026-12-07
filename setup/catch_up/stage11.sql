@@ -1,6 +1,6 @@
 -- Catch-up for the end of Stage 11. Runs after stage0.sql to stage10.sql (catch-up 11 runs all twelve). Safe to run more than once.
--- Needs the Stage 7 DBT_PROD marts: run EXECUTE DBT PROJECT LEARN_SNOWFLAKE.WORK.LEARN_DBT ARGS = 'build --target prod' (or the
--- scheduled task DBT_NIGHTLY, then suspend it again) first, the way stage7.sql tells you to run dbt. Nothing here reads RAW or changes it.
+-- Needs the Stage 7 DBT_PROD marts, which no catch-up file builds. After catch-up 7, run the Stage 7 exercises "Deploy and run the project inside Snowflake"
+-- (it builds every model into DBT_PROD) and "Schedule the project with a task" again, as README.md says. Nothing here reads RAW or changes it.
 -- Creates the stage APPS, uploads the Streamlit files and creates ORDERS_APP on the warehouse runtime only if it is missing. The
 -- EXECUTE IMMEDIATE block adds the live version only when DESCRIBE STREAMLIT shows none. The solved dashboard is pushed from
 -- setup/catch_up/files/orders.dash, not from your exercise file, and goes last so a workspace error cannot block the objects above.

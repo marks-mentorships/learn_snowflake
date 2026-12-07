@@ -34,7 +34,7 @@ A JSON file has no comments and no trailing commas. A comma after the last entry
 
 ## Hint 3
 
-Replace the empty `"datasources": {}` at the bottom of `orders.dash` with this:
+At the bottom of `orders.dash`, keep the key and replace only the empty `{}` after `"datasources":` with this object, so the line reads `"datasources": { ... }`:
 
 ```json
 {

@@ -123,7 +123,8 @@ $$;
 <h2>Owner&rsquo;s rights</h2>
 <p>By default a Streamlit app runs with <strong>owner&rsquo;s rights</strong>: every session runs with the privileges of the app owner&rsquo;s role, on the owner&rsquo;s query warehouse, not the viewer&rsquo;s. A viewer needs only <code>USAGE</code> on the app. This is the opposite of a dashboard, which uses the viewer&rsquo;s rights. <code>ORDERS_APP</code> is owned by <code>ACCOUNTADMIN</code>, so anyone who can open it would read <code>DBT_PROD.ORDERS</code> through that role. In a real account, create apps with a dedicated role that can read only what the app shows, and treat granting write access on an app as handing over its code.</p>
 <h2>Credits</h2>
-<p>The app&rsquo;s query warehouse is <strong>running while a viewer has the app open</strong>, because each rerun queries it. <code>LEARN_WH</code> suspends 60 seconds after the last query, and the app queries again when a viewer changes a widget, so an app left open in a browser tab keeps resuming it. Close the tab when you finish. The resource monitor <code>LEARN_MONITOR</code> from Stage 0 still caps <code>LEARN_WH</code>. A container-runtime app bills the compute pool instead.</p>
+<p>A warehouse-runtime app bills for its <strong>code warehouse</strong>, the warehouse that runs the app&rsquo;s Python. Snowflake resumes it when someone visits the app, and a WebSocket connection keeps it active. The connection expires approximately 15 minutes after the viewer&rsquo;s last activity, which browser settings can change; mouse movement over the app counts as activity. The code warehouse is billed for the time it is active, so a tab left open and untouched keeps billing for about 15 minutes. Close the tab when you finish.</p>
+<p>The SQL the app&rsquo;s code runs, such as the count of <code>DBT_PROD.ORDERS</code>, uses the app&rsquo;s query warehouse, <code>LEARN_WH</code>. That warehouse resumes and suspends by its own settings (<code>AUTO_SUSPEND = 60</code>), so its 60 seconds do not end the code warehouse&rsquo;s billing. The resource monitor <code>LEARN_MONITOR</code> from Stage 0 caps <code>LEARN_WH</code>. A container-runtime app is billed for the compute pool it runs on instead.</p>
 <h2>Common mistakes</h2>
 <ul>
 <li><strong>No <code>RUNTIME_NAME</code>.</strong> On an account with the 2026_06 bundle, you get a container-runtime app and an error about a compute pool.</li>
@@ -146,6 +147,7 @@ $$;
 <li>Dependency management and <code>environment.yml</code>: https://docs.snowflake.com/en/developer-guide/streamlit/app-development/dependency-management</li>
 <li>Create your Streamlit app: https://docs.snowflake.com/en/developer-guide/streamlit/app-development/creating-your-app</li>
 <li>New Streamlits default to container runtime (2026_06): https://docs.snowflake.com/en/release-notes/bcr-bundles/2026_06/bcr-2342</li>
+<li>Billing considerations for Streamlit in Snowflake: https://docs.snowflake.com/en/developer-guide/streamlit/object-management/billing</li>
 <li>Owner&rsquo;s rights in Streamlit in Snowflake: https://docs.snowflake.com/en/developer-guide/streamlit/owners-rights</li>
 </ul>
 </body>

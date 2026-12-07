@@ -686,6 +686,15 @@ def _dash_with(datasources: dict) -> str:
     return json.dumps(dash)
 
 
+def _dash_after_hint3() -> str:
+    """The scaffold text after doing literally what hint 3 says: replace the `{}` after the key with its block."""
+    hint3 = (ROOT / _item("orders_dash")["hints"]).read_text().split("## Hint 3", 1)[1]
+    assert '`"datasources":`' in hint3 and "keep the key" in hint3
+    scaffold = (STAGE11 / "orders.dash").read_text()
+    assert scaffold.count('"datasources": {}') == 1
+    return scaffold.replace('"datasources": {}', '"datasources": ' + _hint3_blocks("orders_dash", "json")[0].strip())
+
+
 def _run_dash_valid(tmp_path, monkeypatch, content: str, conn):
     from verifier import snowflake as sf
 
@@ -741,6 +750,13 @@ def test_orders_dash_hint3_datasources_pass_dash_valid_and_match_the_catch_up_co
     assert len(conn.executed) == 3
     solved = json.loads((ROOT / "setup/catch_up/files/orders.dash").read_text())
     assert solved == json.loads(_dash_with(datasources))
+
+
+def test_orders_dash_hint3_applied_to_the_scaffold_text_is_valid_json():
+    datasources = _hint3_json("orders_dash")
+    assert json.loads(_dash_after_hint3())["datasources"] == datasources
+    solved = json.loads((ROOT / "setup/catch_up/files/orders.dash").read_text())
+    assert json.loads(_dash_after_hint3()) == solved
 
 
 def test_orders_dash_datasources_read_only_the_dbt_marts_with_real_columns():

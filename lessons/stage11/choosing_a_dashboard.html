@@ -82,13 +82,13 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 </ul>
 <p>A BI tool works well on top of the dbt marts. Whatever you pick, keep the logic that defines a number in one place. The three queries in <code>orders.dash</code> and the one in <code>streamlit_app.py</code> all count orders from <code>DBT_PROD.ORDERS</code>, so they agree. A fourth tool that counts raw rows from <code>RAW_ORDERS</code> would also say 99 today and drift tomorrow. Define it once in dbt, and read the mart everywhere.</p>
 <h2>Cost</h2>
-<p>Each choice costs credits in a different place. A dashboard runs its queries on every viewer&rsquo;s warehouse each time it opens. A Streamlit app keeps its query warehouse running while a viewer has it open and queries again on every widget change. A BI tool queries from its own connection, often with a cache that cuts repeat queries and with its own license on top. For the same orders question, all three read 99 rows from one table in milliseconds; the difference shows up with many viewers or large tables. Put a resource monitor on the warehouse any of them uses, as <code>LEARN_MONITOR</code> does for <code>LEARN_WH</code>.</p>
+<p>Each choice costs credits in a different place. A dashboard runs its queries on every viewer&rsquo;s warehouse each time it opens. A warehouse-runtime Streamlit app bills its code warehouse for the time it is active, about 15 minutes past a viewer&rsquo;s last activity, and its queries use the query warehouse as well. A BI tool queries from its own connection, often with a cache that cuts repeat queries and with its own license on top. For the same orders question, all three read 99 rows from one table in milliseconds; the difference shows up with many viewers or large tables. Put a resource monitor on the warehouse any of them uses, as <code>LEARN_MONITOR</code> does for <code>LEARN_WH</code>.</p>
 <h2>Common mistakes</h2>
 <ul>
 <li><strong>Building a Streamlit app for a static report.</strong> A dashboard needs no Python and respects each viewer&rsquo;s privileges.</li>
 <li><strong>Treating owner&rsquo;s rights as a detail.</strong> An app owned by <code>ACCOUNTADMIN</code> can show anything <code>ACCOUNTADMIN</code> can read to anyone with <code>USAGE</code>.</li>
 <li><strong>Defining a metric in three places.</strong> Count it once, in a dbt model.</li>
-<li><strong>Leaving an app open.</strong> The warehouse behind it keeps resuming.</li>
+<li><strong>Leaving an app open.</strong> Its code warehouse stays active until the connection expires, about 15 minutes after the last activity.</li>
 </ul>
 <h2>Further reading</h2>
 <ul>
