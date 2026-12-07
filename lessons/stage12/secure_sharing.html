@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Secure data sharing</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Secure data sharing</h1>
+<p>Secure Data Sharing lets one Snowflake account give another account read access to its data without copying it. Nothing is exported, loaded or sent: the second account queries the first account&rsquo;s data in place. This lesson is about how that works and what it costs. You build no share in this stage, because a share needs a second account, so the SQL below is a read-only example. The graded exercise comes in the lesson after next, with Iceberg.</p>
+<h2>The words</h2>
+<ul>
+<li><strong>Provider</strong>: the account that shares data. The docs: &ldquo;the account that shares data is called a provider.&rdquo;</li>
+<li><strong>Share</strong>: a named Snowflake object that holds everything needed to share a database. A new share is an empty container. The provider adds objects to it, then chooses which accounts may use it.</li>
+<li><strong>Consumer</strong>: any account that creates a database from a share. That database is read-only, and the consumer queries it like any other.</li>
+<li><strong>Reader account</strong>: an account the provider creates, for a consumer that has no Snowflake account. The provider owns it.</li>
+</ul>
+<h2>What goes into a share</h2>
+<p>For a direct grant, the docs list: tables, external tables, secure views, secure materialized views and secure UDFs. The docs&rsquo; introduction also lists Snowflake-managed and externally managed Apache Iceberg tables, which the next lessons come back to.</p>
+<p>A plain view is not on the list. To share a join, an aggregate or a filter of your tables, put it in a <strong>secure view</strong>. A secure view hides its definition from the consumer, and the consumer sees the rows the view returns and nothing else. Streams cannot be shared directly.</p>
+<h2>Nothing is copied</h2>
+<p>The docs say that &ldquo;no actual data is copied or transferred between accounts.&rdquo; Shared data &ldquo;does not take up any storage in a consumer account&rdquo;, so the consumer pays no storage for it. The only charges to consumers are for the compute resources (virtual warehouses) used to query the imported data. When the provider updates a table, the consumer sees the new rows on the next query, because there is only one copy.</p>
+<h2>A share in SQL (read-only example)</h2>
+<p>On a provider account, with a role that holds the global <code>CREATE SHARE</code> privilege:</p>
+<pre><code class="language-sql">CREATE SECURE VIEW LEARN_SNOWFLAKE.WORK.ORDERS_PUBLIC AS
+  SELECT ID, ORDER_DATE, STATUS FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS;
+
+CREATE SHARE ORDERS_SHARE;
+GRANT USAGE ON DATABASE LEARN_SNOWFLAKE TO SHARE ORDERS_SHARE;
+GRANT USAGE ON SCHEMA LEARN_SNOWFLAKE.WORK TO SHARE ORDERS_SHARE;
+GRANT SELECT ON VIEW LEARN_SNOWFLAKE.WORK.ORDERS_PUBLIC TO SHARE ORDERS_SHARE;
+ALTER SHARE ORDERS_SHARE ADD ACCOUNTS = &lt;organization_name&gt;.&lt;consumer_account_name&gt;;
+</code></pre>
+<p>On the consumer account, with a role that holds <code>CREATE DATABASE</code>:</p>
+<pre><code class="language-sql">CREATE DATABASE ORDERS_FROM_PROVIDER FROM SHARE &lt;provider_organization&gt;.&lt;provider_account&gt;.ORDERS_SHARE;
+GRANT IMPORTED PRIVILEGES ON DATABASE ORDERS_FROM_PROVIDER TO ROLE LEARN_ROLE;
+</code></pre>
+<p><code>IMPORTED PRIVILEGES</code> is how a consumer opens the shared database to its own roles. The view hides <code>USER_ID</code>, which the provider chose not to share. The course does not run this block, and <code>RAW</code> stays as it is.</p>
+<h2>Same region only</h2>
+<p>A direct share works only with accounts in the same region. To share across regions or clouds, the docs point to <strong>listings</strong>, the next lesson.</p>
+<h2>Reader accounts</h2>
+<p>A reader account is for a consumer without a Snowflake account. You create one with <code>CREATE MANAGED ACCOUNT ... TYPE = READER</code>, as <code>ACCOUNTADMIN</code> or a role with the global <code>CREATE ACCOUNT</code> privilege. Provisioning can take up to five minutes, and then you add it to a share.</p>
+<p>Two rules to know:</p>
+<ul>
+<li><strong>The provider pays.</strong> The docs: &ldquo;The provider account pays for all credits consumed by warehouses in the reader account.&rdquo; Warehouses there can consume an unlimited number of credits, so the docs recommend a resource monitor.</li>
+<li><strong>It is mainly for reading.</strong> Users cannot run <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code> or <code>MERGE</code>, or <code>COPY INTO &lt;table&gt;</code>.</li>
+</ul>
+<h2>What a trial account can share</h2>
+<p>A trial account is a normal account for this. The provider docs say: &ldquo;Trial accounts can share data with specified consumers, but not on the Snowflake Marketplace.&rdquo; The trial page&rsquo;s list of features not available on trial accounts names external network access, hybrid tables, outbound private connectivity, Snowflake Openflow and Duo for multi-factor authentication. It does not name data sharing. The sharing docs add that provider sharing is enabled by default for most accounts, not all, and that you contact Snowflake Support if sharing fails.</p>
+<p>A share needs a consumer account in the same region, which a single learner rarely has, so the course makes you build none.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Sharing a plain view.</strong> Only secure views go into a share.</li>
+<li><strong>Thinking the consumer holds a copy.</strong> There is one copy, in the provider&rsquo;s account.</li>
+<li><strong>Forgetting that reader accounts bill the provider.</strong> Put a resource monitor on every warehouse in one.</li>
+<li><strong>Sharing across regions with a direct share.</strong> It works only within a region. Use a listing.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>About Secure Data Sharing: https://docs.snowflake.com/en/user-guide/data-sharing-intro</li>
+<li>Create and configure shares: https://docs.snowflake.com/en/user-guide/data-sharing-gs</li>
+<li>Manage reader accounts: https://docs.snowflake.com/en/user-guide/data-sharing-reader-create</li>
+<li>Trial accounts: https://docs.snowflake.com/en/user-guide/admin-trial-account</li>
+</ul>
+</body>
+</html>

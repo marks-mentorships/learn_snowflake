@@ -125,7 +125,7 @@ def test_catch_up_zero_runs_only_stage_zero(monkeypatch):
 
 def test_catch_up_missing_stage_lists_available(monkeypatch):
     _patch(monkeypatch, FakeConnection())
-    result = runner.invoke(cli_main.app, ["catch-up", "12"])
+    result = runner.invoke(cli_main.app, ["catch-up", "13"])
     assert result.exit_code != 0
     assert "0" in result.output and "1" in result.output
 
@@ -231,7 +231,7 @@ def test_catch_up_workspace_upload_has_live_version_and_commit():
 
 def test_catch_up_sql_is_idempotent():
     for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6", "stage7", "stage8", "stage9",
-                 "stage10", "stage11"):
+                 "stage10", "stage11", "stage12"):
         text = (ROOT / f"setup/catch_up/{name}.sql").read_text().upper()
         exempt = "VIEW|PROCEDURE" if name == "stage10" else "VIEW"
         without_views = re.sub(rf"CREATE\s+OR\s+REPLACE\s+({exempt})\b", "", text)
@@ -523,3 +523,17 @@ def test_stage11_creates_the_app_then_pushes_the_solved_dashboard_last():
     # the guard in the catch-up file is the one hint 3 teaches
     hint = (ROOT / "hints/stage11/orders_app.md").read_text().split("## Hint 3", 1)[1]
     assert " ".join(stmts[guard].split()) in " ".join(hint.split())
+
+
+def test_stage12_builds_the_iceberg_table_then_fills_it_only_while_empty():
+    stmts = _split("stage12")
+    flat = [" ".join(s.split()) for s in stmts]
+    assert flat[:2] == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"]
+    assert len(flat) == 4
+    assert flat[2] == ("CREATE ICEBERG TABLE IF NOT EXISTS LEARN_SNOWFLAKE.WORK.ORDERS_ICEBERG ( ID INTEGER, USER_ID INTEGER, "
+                       "ORDER_DATE DATE, STATUS VARCHAR ) CATALOG = 'SNOWFLAKE' EXTERNAL_VOLUME = 'SNOWFLAKE_MANAGED';")
+    assert flat[3] == ("INSERT INTO LEARN_SNOWFLAKE.WORK.ORDERS_ICEBERG SELECT ID, USER_ID, ORDER_DATE, STATUS "
+                       "FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS WHERE NOT EXISTS (SELECT 1 FROM LEARN_SNOWFLAKE.WORK.ORDERS_ICEBERG);")
+    header = (ROOT / "setup/catch_up/stage12.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage11.sql" in header
+    assert "OR REPLACE" not in "\n".join(flat).upper()

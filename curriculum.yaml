@@ -1567,3 +1567,51 @@ stages:
         title: "Dashboard, Streamlit app or BI tool"
         type: lesson
         file: lessons/stage11/choosing_a_dashboard.html
+
+  - id: stage_12_sharing
+    title: "Stage 12 — Sharing and open formats"
+    items:
+      - id: secure_sharing
+        title: "Secure data sharing"
+        type: lesson
+        file: lessons/stage12/secure_sharing.html
+
+      - id: marketplace
+        title: "Listings and the Snowflake Marketplace"
+        type: lesson
+        file: lessons/stage12/marketplace.html
+
+      - id: iceberg_tables
+        title: "Apache Iceberg tables"
+        type: lesson
+        file: lessons/stage12/iceberg_tables.html
+
+      - id: iceberg_orders
+        title: "Create a Snowflake-managed Iceberg table"
+        type: exercise
+        lesson:   lessons/stage12/iceberg_tables.html
+        exercise: exercises/stage12/iceberg_orders.sql
+        original: originals/stage12/iceberg_orders.sql
+        hints:    hints/stage12/iceberg_orders.md
+        quiz:     quiz/stage12.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: ICEBERG TABLES
+              name: ORDERS_ICEBERG
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: object_property
+              show: ICEBERG TABLES
+              name: ORDERS_ICEBERG
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: external_volume_name
+              expected: SNOWFLAKE_MANAGED
+            - type: query_value
+              name: ORDERS_ICEBERG holds the 99 orders
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_ICEBERG
+              expected: "99"

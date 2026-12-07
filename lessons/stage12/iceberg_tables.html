@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Apache Iceberg tables</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Apache Iceberg tables</h1>
+<p>Apache Iceberg is an open table format. A table in this format is files in object storage that any engine can read: <strong>Parquet data files</strong> that hold the rows, and <strong>metadata files</strong> that describe the schema, the snapshots and which data files belong to each snapshot. Because the format is public, Snowflake, Spark, Trino and DuckDB can read the same table without exporting it. Sharing, in this lesson, means that: the same files, many engines.</p>
+<p>An Iceberg table in Snowflake keeps the performance and query behavior of a Snowflake table while its files stay in open Parquet format.</p>
+<h2>The catalog</h2>
+<p>An Iceberg table needs a <strong>catalog</strong>: the service that knows where the table&rsquo;s current metadata file is. Two kinds matter here:</p>
+<ul>
+<li><strong>Snowflake as the catalog</strong> (<code>CATALOG = 'SNOWFLAKE'</code>). Snowflake manages the pointer to the current metadata file and gives full platform support: reads and writes, and lifecycle work such as compaction, which you can turn off. These are Snowflake-managed Iceberg tables, and the exercise builds one.</li>
+<li><strong>An external catalog</strong>, such as AWS Glue or Snowflake Open Catalog, through a catalog integration. Snowflake reads the table, platform support is limited, and Snowflake does not manage its lifecycle.</li>
+</ul>
+<h2>Where the files live</h2>
+<p>The files need storage. There are two options, and you pick one with <code>EXTERNAL_VOLUME</code>:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Snowflake storage</th>
+<th>External volume</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Clause</td>
+<td><code>EXTERNAL_VOLUME = 'SNOWFLAKE_MANAGED'</code></td>
+<td><code>EXTERNAL_VOLUME = '&lt;your volume&gt;'</code></td>
+</tr>
+<tr>
+<td>Where</td>
+<td>storage Snowflake provides</td>
+<td>your own S3, GCS or Azure storage</td>
+</tr>
+<tr>
+<td>Setup</td>
+<td>none</td>
+<td>create the volume, with a role and a bucket</td>
+</tr>
+<tr>
+<td>Fail-safe</td>
+<td>yes for permanent tables; transient tables are also supported</td>
+<td>not provided: you protect the files</td>
+</tr>
+</tbody>
+</table>
+<p><code>SNOWFLAKE_MANAGED</code> is a reserved value. The docs: it &ldquo;is not a user-created external volume object; you don&rsquo;t run <code>CREATE EXTERNAL VOLUME</code> for it.&rdquo; When the catalog is Snowflake, it is also the default external volume, unless a different default is set at the schema, database or account level. Transient Iceberg tables work only on Snowflake storage. The trial page&rsquo;s list of features not available on trial accounts does not name Iceberg tables or Snowflake storage, which is why this stage can create one.</p>
+<h2>Create one</h2>
+<p>The docs&rsquo; own example:</p>
+<pre><code class="language-sql">CREATE ICEBERG TABLE my_iceberg_table (col1 int)
+  CATALOG = 'SNOWFLAKE'
+  EXTERNAL_VOLUME = 'SNOWFLAKE_MANAGED';
+</code></pre>
+<p><code>CREATE ICEBERG TABLE ... AS SELECT</code> (CTAS) also works and fills the table from a query. The CTAS syntax in the docs does not list <code>IF NOT EXISTS</code>, and the plain syntax with a column list does. The exercise must run twice, keep 99 rows and use no <code>OR REPLACE</code>, so it uses the plain form plus a guarded insert:</p>
+<pre><code class="language-sql">CREATE ICEBERG TABLE IF NOT EXISTS LEARN_SNOWFLAKE.WORK.ORDERS_ICEBERG (
+  ID INTEGER, USER_ID INTEGER, ORDER_DATE DATE, STATUS VARCHAR
+)
+  CATALOG = 'SNOWFLAKE'
+  EXTERNAL_VOLUME = 'SNOWFLAKE_MANAGED';
+</code></pre>
+<p>Then it inserts from <code>RAW_ORDERS</code> only <code>WHERE NOT EXISTS</code> a row in <code>ORDERS_ICEBERG</code>. Do not use <code>OR REPLACE</code> with <code>IF NOT EXISTS</code>: the docs say the two are mutually exclusive.</p>
+<p>To see what you built:</p>
+<pre><code class="language-sql">SHOW ICEBERG TABLES LIKE 'ORDERS_ICEBERG' IN SCHEMA LEARN_SNOWFLAKE.WORK;
+</code></pre>
+<p>The output has the column <code>external_volume_name</code>, which names the volume that holds the table&rsquo;s data and metadata, and <code>catalog_name</code>, which is <code>SNOWFLAKE</code> for a table Snowflake manages. The check reads <code>external_volume_name</code>. <code>base_location</code> is the path, relative to the volume, of the table&rsquo;s files, and it cannot be changed after creation.</p>
+<h2>Reading it from another engine (lesson only)</h2>
+<p>Snowflake-managed Iceberg tables can be read by external engines through <strong>Horizon Catalog</strong>, which serves the Iceberg REST catalog API. The course runs no outside engine and grades none of this, but the shape is worth knowing:</p>
+<ul>
+<li>The endpoint is <code>https://&lt;account_identifier&gt;.snowflakecomputing.com/polaris/api/catalog</code>, with the account identifier in the form <code>&lt;organization_name&gt;-&lt;account_name&gt;</code>.</li>
+<li>The engine signs in as a Snowflake role, with external OAuth, a key pair, a programmatic access token (PAT) or workload identity. The role needs <code>SELECT</code> on the table and <code>USAGE</code> on its database and schema.</li>
+<li>With the header <code>X-Iceberg-Access-Delegation: vended-credentials</code>, Snowflake hands the engine short-lived credentials for the storage.</li>
+<li>In Spark, the catalog setting <code>warehouse</code> is your Snowflake database name, not a virtual warehouse.</li>
+</ul>
+<p>The docs list limits. Only Snowflake-managed Iceberg tables work. From an external engine you cannot run <code>CREATE TABLE AS SELECT</code>, use equality deletes, roll back to an earlier snapshot or register a table.</p>
+<h2>What it costs</h2>
+<p>The docs, by item:</p>
+<ul>
+<li><strong>Storage.</strong> With Snowflake storage, Snowflake bills you for the storage. With an external volume, your cloud provider bills it, and Snowflake does not bill for the storage or the active bytes.</li>
+<li><strong>Fail-safe.</strong> Permanent tables on Snowflake storage are protected. Customer-managed external volumes get none.</li>
+<li><strong>Cloud API requests.</strong> On Snowflake storage: &ldquo;No charges when you use the Snowflake engine. Billed when you use an external engine.&rdquo;</li>
+<li><strong>Compaction.</strong> On Snowflake storage: &ldquo;Handled automatically and free when Snowflake writes to the table.&rdquo;</li>
+<li><strong>Orphan files.</strong> On Snowflake storage: &ldquo;You don&rsquo;t pay for orphan files.&rdquo;</li>
+<li><strong>Compute.</strong> Snowflake bills virtual warehouse compute and cloud services, plus automated refresh and external engine access through Horizon.</li>
+<li><strong>Egress.</strong> With Snowflake storage, Snowflake bills all cross-cloud and cross-region egress, including reads by external engines.</li>
+<li><strong>Horizon API calls.</strong> The docs give a rate of 0.5 credit per million API calls, scheduled to start in the second half of 2026. Check the page for the current state.</li>
+</ul>
+<p><code>ORDERS_ICEBERG</code> holds 99 rows, so it costs almost nothing. The cost to watch is a large table read often by another engine.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Using <code>OR REPLACE</code> to rerun a file.</strong> It drops and rebuilds the table, and the course keeps its exercises free of it. Use <code>IF NOT EXISTS</code> and a guard.</li>
+<li><strong>Running the insert twice without a guard.</strong> The table then holds 198 rows, and a second <code>INSERT</code> is not an error.</li>
+<li><strong>Assuming a CTAS accepts <code>IF NOT EXISTS</code>.</strong> The docs list it for the plain syntax only.</li>
+<li><strong>Thinking Snowflake storage is not billed.</strong> It is: Snowflake bills it.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>CREATE ICEBERG TABLE (Snowflake as the catalog): https://docs.snowflake.com/en/sql-reference/sql/create-iceberg-table-snowflake</li>
+<li>SHOW ICEBERG TABLES: https://docs.snowflake.com/en/sql-reference/sql/show-iceberg-tables</li>
+<li>Apache Iceberg tables: https://docs.snowflake.com/en/user-guide/tables-iceberg</li>
+<li>Storage for Apache Iceberg tables: https://docs.snowflake.com/en/user-guide/tables-iceberg-storage</li>
+<li>Query Iceberg tables with an external engine through Horizon Catalog: https://docs.snowflake.com/en/user-guide/tables-iceberg-query-using-external-query-engine-snowflake-horizon</li>
+</ul>
+</body>
+</html>

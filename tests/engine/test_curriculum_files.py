@@ -119,10 +119,10 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 51
+    assert len(with_quiz) == 52
     topics = load_topics_for_items(with_quiz)
-    assert len(topics) == 12
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 6]
+    assert len(topics) == 13
+    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 6, 8]
 
 
 def _hint3_sql(item_id: str) -> str:
@@ -859,3 +859,71 @@ def test_stage11_sql_files_start_as_accountadmin_on_learn_wh():
     for name in ("push_dash.sql", "orders_app.sql"):
         lines = [ln for ln in (STAGE11 / name).read_text().splitlines() if not ln.startswith("--") and ln.strip()]
         assert lines[:2] == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"], name
+
+
+# ---------------------------------------------------------------------------
+# Stage 12: sharing and open formats
+# ---------------------------------------------------------------------------
+
+STAGE12 = ROOT / "exercises" / "stage12"
+ICEBERG = "LEARN_SNOWFLAKE.WORK.ORDERS_ICEBERG"
+
+
+def test_iceberg_orders_rules_check_the_table_its_volume_and_99_rows():
+    rules = _rules("iceberg_orders")
+    where = "SCHEMA LEARN_SNOWFLAKE.WORK"
+    assert rules[0] == {"type": "run_file"}
+    assert rules[1] == {"type": "object_exists", "show": "ICEBERG TABLES", "name": "ORDERS_ICEBERG", "in": where}
+    assert rules[2] == {"type": "object_property", "show": "ICEBERG TABLES", "name": "ORDERS_ICEBERG", "in": where,
+                        "column": "external_volume_name", "expected": "SNOWFLAKE_MANAGED"}
+    assert rules[3]["type"] == "query_value" and rules[3]["expected"] == "99" and ICEBERG in rules[3]["sql"]
+    assert len(rules) == 4
+
+
+def test_iceberg_rules_run_against_show_iceberg_tables_with_the_volume_column():
+    from fakes import FakeConnection
+    from verifier import snowflake as sf
+
+    show = "SHOW ICEBERG TABLES LIKE 'ORDERS_ICEBERG' IN SCHEMA LEARN_SNOWFLAKE.WORK"
+    conn = FakeConnection({show: (["name", "external_volume_name", "catalog_name"],
+                                  [("ORDERS_ICEBERG", "SNOWFLAKE_MANAGED", "SNOWFLAKE")])})
+    ctx = sf.CheckContext(conn=conn, root=ROOT)
+    tests = [t for r in _rules("iceberg_orders")[1:3] for t in sf.RULE_HANDLERS[r["type"]](ctx, r)]
+    assert [t.passed for t in tests] == [True, True], [(t.name, t.message) for t in tests]
+    assert conn.executed == [show, show]
+    wrong = FakeConnection({show: (["name", "external_volume_name"], [("ORDERS_ICEBERG", "MY_VOLUME")])})
+    rule = _rules("iceberg_orders")[2]
+    bad = sf.RULE_HANDLERS["object_property"](sf.CheckContext(conn=wrong, root=ROOT), rule)
+    assert not bad[0].passed and "MY_VOLUME" in bad[0].message
+
+
+def test_iceberg_orders_hint3_creates_with_columns_and_guards_the_insert():
+    sql = _hint3_sql("iceberg_orders")
+    create = sql.index(f"CREATE ICEBERG TABLE IF NOT EXISTS {ICEBERG} ( ID INTEGER, USER_ID INTEGER, ORDER_DATE DATE, STATUS VARCHAR )")
+    clauses = sql.index("CATALOG = 'SNOWFLAKE' EXTERNAL_VOLUME = 'SNOWFLAKE_MANAGED';")
+    insert = sql.index(f"INSERT INTO {ICEBERG} SELECT ID, USER_ID, ORDER_DATE, STATUS FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS "
+                       f"WHERE NOT EXISTS (SELECT 1 FROM {ICEBERG});")
+    count = sql.index(f"SELECT COUNT(*) AS N FROM {ICEBERG};")
+    assert create < clauses < insert < count
+    assert "OR REPLACE" not in sql and "AS SELECT" not in sql
+    assert sql.rstrip().endswith(f"SELECT COUNT(*) AS N FROM {ICEBERG};")
+
+
+def test_iceberg_orders_exercise_scaffold_and_catch_up_match_hint3():
+    text = (STAGE12 / "iceberg_orders.sql").read_text()
+    lines = [ln for ln in text.splitlines() if not ln.startswith("--") and ln.strip()]
+    assert lines == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"]
+    assert text.count("-- TODO:") == 3
+    catch_up = " ".join((ROOT / "setup/catch_up/stage12.sql").read_text().split())
+    hint = " ".join((ROOT / "hints/stage12/iceberg_orders.md").read_text().split("## Hint 3", 1)[1].split())
+    for stmt in catch_up.split("USE WAREHOUSE LEARN_WH;", 1)[1].split(";")[:2]:
+        assert stmt.strip() + ";" in hint
+
+
+def test_stage12_quiz_does_not_make_the_correct_option_the_longest_every_time():
+    data = yaml.safe_load((ROOT / "quiz/stage12.yaml").read_text())
+    qs = data["questions"]
+    longest = sum(max(q["options"], key=lambda k: len(q["options"][k])) == q["answer"] for q in qs)
+    shortest = sum(min(q["options"], key=lambda k: len(q["options"][k])) == q["answer"] for q in qs)
+    assert len(qs) == 8 and longest <= 2 and shortest <= 2
+    assert {q["answer"] for q in qs} == {"a", "b", "c", "d"}
