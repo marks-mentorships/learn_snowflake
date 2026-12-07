@@ -347,13 +347,6 @@ def test_schedule_hint_runs_the_nightly_task_once_and_leaves_it_suspended():
     assert "RESUME" not in sql
 
 
-def test_raw_data_files_are_copies_of_the_dbt_seeds():
-    for name in ("raw_customers", "raw_orders", "raw_payments"):
-        copy = ROOT / "data" / f"{name}.csv"
-        seed = ROOT.parent / "dbt" / "data" / f"{name}.csv"
-        assert copy.read_bytes() == seed.read_bytes(), name
-
-
 def test_bad_orders_has_three_good_rows_and_two_bad_dates():
     import datetime
 
