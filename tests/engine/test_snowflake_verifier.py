@@ -1,3 +1,4 @@
+import json
 import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -35,7 +36,7 @@ def test_rule_handler_keys():
         "query_value", "last_result", "workspace_file_exists",
         "grant_exists", "describe_property", "stage_file_exists",
         "task_history", "object_text", "dbt_command",
-        "policy_attached", "python_script",
+        "policy_attached", "python_script", "dash_valid", "streamlit_exists",
     }
 
 
@@ -878,3 +879,198 @@ def test_python_script_isolated_without_uv_says_so(tmp_path, monkeypatch):
     assert "uv is not installed" in result.tests[0].message
     assert "PATH" in result.tests[0].message
     assert runner.calls == []
+
+
+# ---------------------------------------------------------------------------
+# dash_valid, streamlit_exists
+# ---------------------------------------------------------------------------
+
+WS = "LEARN_SNOWFLAKE.WORK.COURSE_WS"
+DASH_RULE = {"type": "dash_valid", "workspace": WS, "path": "dashboards/orders.dash"}
+
+
+def good_dash(**changes) -> dict:
+    dash = {
+        "spec_version": 2,
+        "tabs": [{"tab_id": "default", "tiles": [
+            {"tile_id": "header", "type": "text"},
+            {"tile_id": "kpi", "datasources": ["ds-kpi"]},
+            {"tile_id": "by-month", "datasources": ["ds-month"]},
+        ]}],
+        "layout": {"default": {}},
+        "datasources": {
+            "ds-kpi": {"type": "sql", "sql": "SELECT COUNT(*) AS n FROM DBT_PROD.ORDERS"},
+            "ds-month": {"type": "sql", "sql": "SELECT 1 AS m"},
+        },
+    }
+    return {**dash, **changes}
+
+
+def serve_dash(monkeypatch, content, seen: list | None = None):
+    """Replace the workspace download: write `content` (None = file missing) into dest."""
+    def fake(conn, workspace, path, dest):
+        if seen is not None:
+            seen.append((workspace, path, dest))
+        if content is None:
+            return None
+        local = dest / Path(path).name
+        local.write_text(content if isinstance(content, str) else json.dumps(content))
+        return local
+    monkeypatch.setattr(sf, "_fetch_workspace_file", fake)
+
+
+ROW = (["N"], [(1,)])
+
+
+def test_dash_valid_passes_on_good_file(tmp_path, monkeypatch):
+    serve_dash(monkeypatch, good_dash())
+    conn = FakeConnection({"SELECT * FROM (": ROW})
+    result = run(tmp_path, [DASH_RULE], conn)
+    assert result.passed, [t.message for t in result.failed_tests]
+    assert conn.executed == [
+        "SELECT * FROM (SELECT COUNT(*) AS n FROM DBT_PROD.ORDERS) LIMIT 1",
+        "SELECT * FROM (SELECT 1 AS m) LIMIT 1",
+    ]
+
+
+def test_dash_valid_reports_bad_json_line(tmp_path, monkeypatch):
+    serve_dash(monkeypatch, '{\n  "spec_version": 2,\n}\n')
+    conn = FakeConnection()
+    result = run(tmp_path, [DASH_RULE], conn)
+    assert [t.passed for t in result.tests] == [True, False]
+    assert "not valid JSON: line 2 column" in result.tests[1].message
+    assert conn.executed == []
+
+
+def test_dash_valid_names_tile_with_missing_datasource(tmp_path, monkeypatch):
+    dash = good_dash()
+    dash["tabs"][0]["tiles"][2]["datasources"] = ["ds-mnoth"]
+    serve_dash(monkeypatch, dash)
+    conn = FakeConnection({"SELECT * FROM (": ROW})
+    result = run(tmp_path, [DASH_RULE], conn)
+    assert len(result.failed_tests) == 1
+    assert "by-month" in result.failed_tests[0].message
+    assert "ds-mnoth" in result.failed_tests[0].message
+    assert conn.executed == []
+
+
+def test_dash_valid_missing_top_level_key_and_version(tmp_path, monkeypatch):
+    dash = good_dash()
+    del dash["layout"]
+    serve_dash(monkeypatch, dash)
+    assert "layout" in run(tmp_path, [DASH_RULE], FakeConnection()).failed_tests[0].message
+    serve_dash(monkeypatch, good_dash(spec_version=1))
+    assert "spec_version" in run(tmp_path, [DASH_RULE], FakeConnection()).failed_tests[0].message
+
+
+def test_dash_valid_runs_every_datasource_after_one_fails(tmp_path, monkeypatch):
+    serve_dash(monkeypatch, good_dash())
+    conn = FakeConnection(
+        {"SELECT * FROM (": ROW},
+        errors={"COUNT(*)": RuntimeError("000904: invalid identifier 'ORDER_IDD'")},
+    )
+    result = run(tmp_path, [DASH_RULE], conn)
+    assert len(conn.executed) == 2
+    ds = [t for t in result.tests if "datasource" in t.name]
+    assert [t.passed for t in ds] == [False, True]
+    assert "ORDER_IDD" in ds[0].message
+    assert "ds-kpi" in ds[0].name
+
+
+def test_dash_valid_reports_datasource_with_no_rows(tmp_path, monkeypatch):
+    serve_dash(monkeypatch, good_dash())
+    conn = FakeConnection({"COUNT(*)": (["N"], []), "SELECT 1 AS m": ROW})
+    failed = run(tmp_path, [DASH_RULE], conn).failed_tests
+    assert len(failed) == 1 and "returned no rows" in failed[0].message
+
+
+def test_dash_valid_missing_file_message_and_cleanup(tmp_path, monkeypatch):
+    seen: list = []
+    serve_dash(monkeypatch, None, seen)
+    conn = FakeConnection()
+    result = run(tmp_path, [DASH_RULE], conn)
+    assert len(result.tests) == 1 and not result.tests[0].passed
+    assert result.tests[0].message == f"`dashboards/orders.dash` not found in workspace {WS}"
+    assert conn.executed == []
+    assert not seen[0][2].exists()
+
+    # the folder also goes when parsing fails
+    seen.clear()
+    serve_dash(monkeypatch, "{", seen)
+    run(tmp_path, [DASH_RULE], FakeConnection())
+    assert not seen[0][2].exists()
+
+
+def test_dash_valid_skips_templated_sql(tmp_path, monkeypatch):
+    dash = good_dash()
+    dash["datasources"]["ds-month"]["sql"] = "SELECT * FROM t WHERE m = {{month}}"
+    serve_dash(monkeypatch, dash)
+    conn = FakeConnection({"SELECT * FROM (": ROW})
+    result = run(tmp_path, [DASH_RULE], conn)
+    assert result.passed
+    assert len(conn.executed) == 1
+    assert any(t.name.endswith("(not run: uses filters)") for t in result.tests)
+
+
+def test_dash_valid_min_tiles(tmp_path, monkeypatch):
+    serve_dash(monkeypatch, good_dash())
+    conn = FakeConnection({"SELECT * FROM (": ROW})
+    assert run(tmp_path, [{**DASH_RULE, "min_tiles": 3}], conn).passed
+    result = run(tmp_path, [{**DASH_RULE, "min_tiles": 4}], conn)
+    assert not result.passed and "3" in result.failed_tests[0].message
+
+
+def test_fetch_workspace_file_gets_into_dest(tmp_path):
+    listing = ["name"], [(f"snow://workspace/{WS}/versions/head/dashboards/orders.dash",)]
+    conn = FakeConnection({"LIST": listing})
+    (tmp_path / "orders.dash").write_text("{}")
+    got = sf._fetch_workspace_file(conn, WS, "dashboards/orders.dash", tmp_path)
+    assert got == tmp_path / "orders.dash"
+    assert conn.executed[-1] == (
+        f"GET 'snow://workspace/{WS}/versions/head/dashboards/orders.dash' 'file://{tmp_path}/'"
+    )
+    conn = FakeConnection({"LIST": (["name"], [])})
+    assert sf._fetch_workspace_file(conn, WS, "dashboards/orders.dash", tmp_path) is None
+    assert len(conn.executed) == 1
+
+
+STREAMLIT = "LEARN_SNOWFLAKE.WORK.ORDERS_APP"
+SHOW_APP = (["name", "database_name", "schema_name"], [("ORDERS_APP", "LEARN_SNOWFLAKE", "WORK")])
+DESC_APP = (
+    ["name", "main_file", "query_warehouse", "runtime_name", "live_version_location_uri"],
+    [("ORDERS_APP", "streamlit_app.py", "LEARN_WH", "SYSTEM$WAREHOUSE_RUNTIME", "snow://streamlit/x/live")],
+)
+
+
+def test_streamlit_exists_matches_fields(tmp_path):
+    rule = {"type": "streamlit_exists", "name": STREAMLIT, "main_file": "STREAMLIT_APP.PY",
+            "runtime": "system$warehouse_runtime", "query_warehouse": "learn_wh", "live_version": True}
+    conn = FakeConnection({"SHOW STREAMLITS": SHOW_APP, "DESCRIBE STREAMLIT": DESC_APP})
+    result = run(tmp_path, [rule], conn)
+    assert result.passed, [t.message for t in result.failed_tests]
+    assert len(result.tests) == 4
+    assert conn.executed == [
+        "SHOW STREAMLITS LIKE 'ORDERS_APP' IN SCHEMA LEARN_SNOWFLAKE.WORK",
+        f"DESCRIBE STREAMLIT {STREAMLIT}",
+    ]
+    no_live = (DESC_APP[0], [DESC_APP[1][0][:-1] + (None,)])
+    conn = FakeConnection({"SHOW STREAMLITS": SHOW_APP, "DESCRIBE STREAMLIT": no_live})
+    assert not run(tmp_path, [{"type": "streamlit_exists", "name": STREAMLIT, "live_version": True}], conn).passed
+
+
+def test_streamlit_exists_missing_app(tmp_path):
+    conn = FakeConnection({"SHOW STREAMLITS": (SHOW_APP[0], [])})
+    result = run(tmp_path, [{"type": "streamlit_exists", "name": STREAMLIT, "runtime": "x"}], conn)
+    assert [t.passed for t in result.tests] == [False]
+    assert result.tests[0].message == f"{STREAMLIT} not found in LEARN_SNOWFLAKE.WORK"
+    assert len(conn.executed) == 1
+
+
+def test_streamlit_exists_wrong_runtime_names_both_values(tmp_path):
+    desc = (DESC_APP[0], [DESC_APP[1][0][:3] + ("SYSTEM$ST_CONTAINER_RUNTIME_PY3_11",) + DESC_APP[1][0][4:]])
+    conn = FakeConnection({"SHOW STREAMLITS": SHOW_APP, "DESCRIBE STREAMLIT": desc})
+    rule = {"type": "streamlit_exists", "name": STREAMLIT, "runtime": "SYSTEM$WAREHOUSE_RUNTIME"}
+    failed = run(tmp_path, [rule], conn).failed_tests
+    assert len(failed) == 1
+    assert "SYSTEM$WAREHOUSE_RUNTIME" in failed[0].message
+    assert "SYSTEM$ST_CONTAINER_RUNTIME_PY3_11" in failed[0].message
