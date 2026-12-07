@@ -17,15 +17,15 @@ questions:
   - id: stage12_02
     difficulty: medium
     type: multiple_choice
-    prompt: "A provider wants to share the result of a join between two tables with a consumer, so it creates a view over the join. Which statement matches the docs on what a share can hold?"
+    prompt: "A provider wants to share the result of a join between two tables with a consumer, so it creates a view over the join and adds it to a share created with the default settings. Which statement matches the docs?"
     options:
-      a: "An ordinary view works, as long as the consumer's role can read both base tables"
+      a: "An ordinary view works too, as long as the consumer's role can read both base tables"
       b: "A view cannot be shared; the join must be copied into a table in the consumer's account"
       c: "A view can be shared only after it is converted into an external table, the one form that carries joins"
-      d: "It must be a secure view: the docs list secure views among the shareable objects"
+      d: "The view must be secure, because a default share accepts only secure objects, not regular views"
     answer: d
     explanation: |
-      Views go into a share only when they are secure. A secure view hides its definition from the consumer and keeps the provider's underlying tables out of reach, so the consumer sees the rows the view returns and nothing else. The consumer needs no grant on the base tables, because it has no access to them at all.
+      The docs say that by default a share accepts only secure objects (`SECURE_OBJECTS_ONLY = TRUE`). A share created with `SECURE_OBJECTS_ONLY = FALSE` can also hold regular views, and the docs still advise secure views when possible. A secure view hides its definition from the consumer, who sees the rows the view returns and nothing else. The consumer's role has no access to the base tables, so a grant on them is not the condition in option a.
     related_item: secure_sharing
 
   - id: stage12_03
@@ -61,7 +61,7 @@ questions:
     type: multiple_choice
     prompt: "You want to publish a free listing on the Snowflake Marketplace from your trial account. What do the provider docs say?"
     options:
-      a: "It works once an ORGADMIN accepts the combined Provider and Consumer Terms for your organization"
+      a: "Not eligible until an ORGADMIN accepts the combined Provider and Consumer Terms for your organization"
       b: "Not eligible: trial accounts can share with specified consumers, but not on the Marketplace"
       c: "It works for free listings; only paid listings need a full Capacity or On Demand account"
       d: "It works after you add a credit card, which lifts the trial's limits on publishing listings"

@@ -11,9 +11,9 @@ Secure Data Sharing lets one Snowflake account give another account read access 
 
 ## What goes into a share
 
-For a direct grant, the docs list: tables, external tables, secure views, secure materialized views and secure UDFs. The docs' introduction also lists Snowflake-managed and externally managed Apache Iceberg tables, which the next lessons come back to.
+For a direct grant, the docs list: tables, external tables, secure views, secure materialized views and secure UDFs. The docs' introduction also lists Snowflake-managed Apache Iceberg tables, such as the one the exercise in this stage builds.
 
-A plain view is not on the list. To share a join, an aggregate or a filter of your tables, put it in a **secure view**. A secure view hides its definition from the consumer, and the consumer sees the rows the view returns and nothing else. Streams cannot be shared directly.
+A plain view is not on that list. By default, a share accepts only secure objects: the docs give `SECURE_OBJECTS_ONLY = TRUE` as the default. A share created with `SECURE_OBJECTS_ONLY = FALSE` can also hold regular views, and the docs still advise: "When possible, use secure views to enforce the security of your data." To share a join, an aggregate or a filter of your tables, put it in a **secure view**. A secure view hides its definition from the consumer, and the consumer sees the rows the view returns and nothing else. Streams cannot be shared directly.
 
 ## Nothing is copied
 
@@ -21,7 +21,7 @@ The docs say that "no actual data is copied or transferred between accounts." Sh
 
 ## A share in SQL (read-only example)
 
-On a provider account, with a role that holds the global `CREATE SHARE` privilege:
+On a provider account, with a role that holds the global `CREATE SHARE` privilege. Do not run this block in your trial: a share is an account-level object, so the database drop in `reset` would not remove it. If you do run it, finish with `DROP SHARE ORDERS_SHARE;`.
 
 ```sql
 CREATE SECURE VIEW LEARN_SNOWFLAKE.WORK.ORDERS_PUBLIC AS
@@ -64,7 +64,7 @@ A share needs a consumer account in the same region, which a single learner rare
 
 ## Common mistakes
 
-- **Sharing a plain view.** Only secure views go into a share.
+- **Adding a plain view to a default share.** The grant fails, because a share accepts only secure objects unless it was created with `SECURE_OBJECTS_ONLY = FALSE`. Make the view secure.
 - **Thinking the consumer holds a copy.** There is one copy, in the provider's account.
 - **Forgetting that reader accounts bill the provider.** Put a resource monitor on every warehouse in one.
 - **Sharing across regions with a direct share.** It works only within a region. Use a listing.

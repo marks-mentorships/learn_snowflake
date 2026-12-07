@@ -21,12 +21,12 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li><strong>Reader account</strong>: an account the provider creates, for a consumer that has no Snowflake account. The provider owns it.</li>
 </ul>
 <h2>What goes into a share</h2>
-<p>For a direct grant, the docs list: tables, external tables, secure views, secure materialized views and secure UDFs. The docs&rsquo; introduction also lists Snowflake-managed and externally managed Apache Iceberg tables, which the next lessons come back to.</p>
-<p>A plain view is not on the list. To share a join, an aggregate or a filter of your tables, put it in a <strong>secure view</strong>. A secure view hides its definition from the consumer, and the consumer sees the rows the view returns and nothing else. Streams cannot be shared directly.</p>
+<p>For a direct grant, the docs list: tables, external tables, secure views, secure materialized views and secure UDFs. The docs&rsquo; introduction also lists Snowflake-managed Apache Iceberg tables, such as the one the exercise in this stage builds.</p>
+<p>A plain view is not on that list. By default, a share accepts only secure objects: the docs give <code>SECURE_OBJECTS_ONLY = TRUE</code> as the default. A share created with <code>SECURE_OBJECTS_ONLY = FALSE</code> can also hold regular views, and the docs still advise: &ldquo;When possible, use secure views to enforce the security of your data.&rdquo; To share a join, an aggregate or a filter of your tables, put it in a <strong>secure view</strong>. A secure view hides its definition from the consumer, and the consumer sees the rows the view returns and nothing else. Streams cannot be shared directly.</p>
 <h2>Nothing is copied</h2>
 <p>The docs say that &ldquo;no actual data is copied or transferred between accounts.&rdquo; Shared data &ldquo;does not take up any storage in a consumer account&rdquo;, so the consumer pays no storage for it. The only charges to consumers are for the compute resources (virtual warehouses) used to query the imported data. When the provider updates a table, the consumer sees the new rows on the next query, because there is only one copy.</p>
 <h2>A share in SQL (read-only example)</h2>
-<p>On a provider account, with a role that holds the global <code>CREATE SHARE</code> privilege:</p>
+<p>On a provider account, with a role that holds the global <code>CREATE SHARE</code> privilege. Do not run this block in your trial: a share is an account-level object, so the database drop in <code>reset</code> would not remove it. If you do run it, finish with <code>DROP SHARE ORDERS_SHARE;</code>.</p>
 <pre><code class="language-sql">CREATE SECURE VIEW LEARN_SNOWFLAKE.WORK.ORDERS_PUBLIC AS
   SELECT ID, ORDER_DATE, STATUS FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS;
 
@@ -55,7 +55,7 @@ GRANT IMPORTED PRIVILEGES ON DATABASE ORDERS_FROM_PROVIDER TO ROLE LEARN_ROLE;
 <p>A share needs a consumer account in the same region, which a single learner rarely has, so the course makes you build none.</p>
 <h2>Common mistakes</h2>
 <ul>
-<li><strong>Sharing a plain view.</strong> Only secure views go into a share.</li>
+<li><strong>Adding a plain view to a default share.</strong> The grant fails, because a share accepts only secure objects unless it was created with <code>SECURE_OBJECTS_ONLY = FALSE</code>. Make the view secure.</li>
 <li><strong>Thinking the consumer holds a copy.</strong> There is one copy, in the provider&rsquo;s account.</li>
 <li><strong>Forgetting that reader accounts bill the provider.</strong> Put a resource monitor on every warehouse in one.</li>
 <li><strong>Sharing across regions with a direct share.</strong> It works only within a region. Use a listing.</li>
