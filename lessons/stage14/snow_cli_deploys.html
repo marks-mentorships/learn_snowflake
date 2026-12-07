@@ -17,7 +17,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <pre><code class="language-bash">snow sql -f setup/catch_up/stage12.sql
 snow sql -q &quot;SELECT 1&quot;
 </code></pre>
-<p><code>-f</code> runs the file at that path, and <code>-q</code> runs the query you give it. <code>snowflake-learn catch-up 12</code> does the same thing for you, in Python: it reads each stage file and sends it to Snowflake.</p>
+<p><code>-f</code> runs the file at that path, and <code>-q</code> runs the query you give it. <code>snowflake-learn catch-up 12</code> does the same job in Python, for a whole range: it sends <code>stage0.sql</code> to <code>stage12.sql</code> to Snowflake, one file after the other.</p>
 <p>A file can hold variables that the CLI fills in on your machine, before it sends the SQL. The default syntax is <code>&lt;% name %&gt;</code>, and <code>-D</code> sets the value:</p>
 <pre><code class="language-bash">snow sql -q &quot;GRANT USAGE ON DATABASE &lt;% database %&gt; TO ROLE &lt;% role %&gt;&quot; \
   -D &quot;database=dev&quot; -D &quot;role=eng_rl&quot;
@@ -31,6 +31,7 @@ entities:
     type: streamlit
     identifier: ORDERS_APP
     query_warehouse: LEARN_WH
+    runtime_name: SYSTEM$WAREHOUSE_RUNTIME
     main_file: streamlit_app.py
     artifacts:
       - streamlit_app.py
@@ -40,13 +41,13 @@ entities:
 <pre><code class="language-bash">snow streamlit deploy orders_app --replace
 </code></pre>
 <p>The command uploads the files and creates the app in the database and schema of your connection. <code>--replace</code> is how you update an app that already exists: the docs say to re-run with it. <code>--prune</code> also removes files from the stage that are gone locally.</p>
-<p>One course rule is not visible in the CLI docs. The Stage 11 exercise sets <code>RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'</code>, because an app without it can become a container-runtime app that needs a compute pool, which a trial lacks. The <code>snowflake.yml</code> reference lists no runtime property. After a CLI deploy, run <code>DESCRIBE STREAMLIT</code> and check the runtime before you rely on it.</p>
+<p>The <code>runtime_name</code> line matters. The course rule is that every <code>CREATE STREAMLIT</code> sets <code>RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'</code>, as the Stage 11 exercise does, because an app without it can land on the container runtime, which needs a compute pool that a trial lacks. The Snowflake CLI release notes say that since version 3.27.0, <code>snow streamlit deploy</code> copies <code>runtime_name</code> from <code>snowflake.yml</code> into the <code>CREATE STREAMLIT</code> it generates, and that the supported values are <code>SYSTEM$ST_CONTAINER_RUNTIME_PY3_11</code> and <code>SYSTEM$WAREHOUSE_RUNTIME</code>. Use CLI 3.27.0 or later. The <code>snowflake.yml</code> reference page does not list the key yet, so the release notes are the source. After a deploy, run <code>DESCRIBE STREAMLIT</code> to check the runtime.</p>
 <h2>Deploy a dbt project: <code>snow dbt deploy</code></h2>
 <p>Stage 7 made the dbt project object <code>LEARN_SNOWFLAKE.WORK.LEARN_DBT</code> with <code>PUT</code> and <code>CREATE DBT PROJECT</code>. The CLI does it in one command:</p>
 <pre><code class="language-bash">snow dbt deploy LEARN_DBT --source exercises/stage7/learn_dbt \
   --database LEARN_SNOWFLAKE --schema WORK
 </code></pre>
-<p>The docs: it &ldquo;uploads local files to a temporary stage and either creates a new object or replaces the existing object&rsquo;s live version in a single operation.&rdquo; The folder must hold <code>dbt_project.yml</code> and a profile file, <code>dbt_projects_profiles.yml</code> or <code>profiles.yml</code>. If both are there, Snowflake uses <code>dbt_projects_profiles.yml</code>. The course project has exactly that file, with a <code>prod</code> target.</p>
+<p>The docs: it &ldquo;uploads local files to a temporary stage and either creates a new object or replaces the existing object&rsquo;s live version in a single operation.&rdquo; The folder must hold <code>dbt_project.yml</code> and a profile file, <code>dbt_projects_profiles.yml</code> or <code>profiles.yml</code>. If both are there, Snowflake uses <code>dbt_projects_profiles.yml</code>. The course project has both files: <code>dbt_projects_profiles.yml</code>, with a <code>prod</code> target, which Snowflake uses, and <code>profiles.yml</code>, with a <code>dev</code> target, which it ignores.</p>
 <p>Be careful with <code>--force</code>. The docs warn: &ldquo;Don&rsquo;t use <code>--force</code> unless you intentionally want to recreate the dbt project object. In <code>snow dbt deploy</code>, <code>--force</code> runs <code>CREATE OR REPLACE DBT PROJECT</code>, which may remove run history.&rdquo; When the deploy runs in GitHub Actions the CLI records the commit and branch on its own. On other CI runners, pass <code>--git-commit</code> and <code>--git-branch</code>.</p>
 <h2>Why a CLI at all</h2>
 <table>
@@ -85,11 +86,12 @@ entities:
 <li><strong>Re-running <code>snow streamlit deploy</code> without <code>--replace</code>.</strong> The docs say an existing app is updated with <code>--replace</code>.</li>
 <li><strong>Using <code>--force</code> to &ldquo;fix&rdquo; a deploy.</strong> It recreates the dbt project object and may lose its run history.</li>
 <li><strong>Putting a secret in a <code>-D</code> value.</strong> It shows up in the shell history. The docs point to <code>snowflake.yml</code> for values you do not want on the command line.</li>
-<li><strong>Assuming the CLI sets a Streamlit runtime.</strong> Check <code>DESCRIBE STREAMLIT</code>.</li>
+<li><strong>Leaving <code>runtime_name</code> out of <code>snowflake.yml</code>.</strong> The app can then land on the container runtime. Check <code>DESCRIBE STREAMLIT</code>.</li>
 </ul>
 <h2>Further reading</h2>
 <ul>
 <li>Executing SQL statements: https://docs.snowflake.com/en/developer-guide/snowflake-cli/sql/execute-sql</li>
+<li>Snowflake CLI release notes (2026), for <code>runtime_name</code>: https://docs.snowflake.com/en/release-notes/clients-drivers/snowflake-cli-2026</li>
 <li>Creating a Streamlit app: https://docs.snowflake.com/en/developer-guide/snowflake-cli/streamlit-apps/manage-apps/initialize-app</li>
 <li>snow streamlit deploy: https://docs.snowflake.com/en/developer-guide/snowflake-cli/command-reference/streamlit-commands/deploy</li>
 <li>snow dbt deploy: https://docs.snowflake.com/en/developer-guide/snowflake-cli/command-reference/dbt-commands/deploy</li>

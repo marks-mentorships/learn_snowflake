@@ -73,8 +73,8 @@ LIMIT 5;
 </code></pre>
 <p>A word of caution about this example. The answer depends only on <code>number_of_orders</code>, a number you already have. A <code>CASE WHEN number_of_orders &gt;= 3 THEN 'loyal' ...</code> gives the same label for no tokens and no model, and it gives the same answer every time. Use an AI function when the input is text no rule can read, such as a support message or a review. The course tables hold no free text, so the example borrows a sentence it builds itself.</p>
 <h2>AI_EXTRACT</h2>
-<pre><code class="language-sql">AI_EXTRACT( text =&gt; &lt;text&gt;, responseFormat =&gt; &lt;responseFormat&gt; [, scores =&gt; TRUE | FALSE ] )
-AI_EXTRACT( file =&gt; &lt;file&gt;,  responseFormat =&gt; &lt;responseFormat&gt; [, scores =&gt; TRUE | FALSE ] )
+<pre><code class="language-sql">AI_EXTRACT( text =&gt; &lt;text&gt;, responseFormat =&gt; &lt;responseFormat&gt; [, scores =&gt; TRUE | FALSE ] [, citation =&gt; TRUE | FALSE ] )
+AI_EXTRACT( file =&gt; &lt;file&gt;,  responseFormat =&gt; &lt;responseFormat&gt; [, scores =&gt; TRUE | FALSE ] [, citation =&gt; TRUE | FALSE ] )
 </code></pre>
 <p><code>responseFormat</code> says what to extract. The simplest form maps a label to a question:</p>
 <pre><code class="language-sql">SELECT AI_EXTRACT(

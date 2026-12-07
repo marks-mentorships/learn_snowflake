@@ -35,14 +35,14 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li>Pick how to sign in: <strong>OAuth2</strong>, a <strong>personal access token</strong> stored in a secret, or <strong>Public repository</strong>. A public repository needs no sign-in, and you cannot push to it from the workspace.</li>
 <li>Select <strong>Create</strong>.</li>
 </ol>
-<p>The repository needs at least one branch, because an empty repository is not supported, and it must be under 2 GB. By default commits carry your Snowflake name and email, which you can change under Changes.</p>
+<p>The repository needs at least one branch, because an empty repository is not supported, and it must be under 2 GB. By default commits carry your Snowflake name and email, which you can change under Changes with <strong>Edit credentials</strong>.</p>
 <h2>The course folder as the Git version</h2>
 <p>Your course folder on your machine is already a Git repository if you cloned it. The catch-up files and the exercise files are plain text, so they work in Git as they are. A workable pattern:</p>
 <ol>
 <li>Fork the course repository, or make your own repository for your answers.</li>
 <li>Create a Git workspace from it.</li>
 <li>Edit the SQL in Snowsight, and commit and push.</li>
-<li>Pull on your machine, or pull in the workspace after you commit locally.</li>
+<li>Pull on your machine, or pull in the workspace after you commit and push locally.</li>
 </ol>
 <p>What does not move are the Snowflake objects. A pull changes files, not tables. The files describe objects; something must still run them. The next two lessons are about that.</p>
 <h2>Common mistakes</h2>

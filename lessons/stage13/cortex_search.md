@@ -2,7 +2,7 @@
 
 > **Read along. Do not run this on a trial without a card.** The trial docs say AI features are disabled by default on self-service trial accounts until you add a credit card. Stage 13 has no exercises and no checks.
 
-A **Cortex Search service** is a search engine over a column of text in a table or view. It mixes keyword matching with matching by meaning, so a search for "late delivery" can find "arrived two days after the date we were promised". The docs name three main uses: retrieval for a chatbot that answers from your documents (RAG), a search bar in an app, and a source of text for Cortex Agents.
+A **Cortex Search service** is a search engine over a column of text in a table or view. It mixes keyword matching with matching by meaning, so a search for "late delivery" can find "arrived two days after the date we were promised". The docs say "the two primary use cases for Cortex Search are retrieval augmented generation (RAG) and enterprise search": a chatbot that answers from your documents, and a search bar over your data. Cortex Agents can also use a service as a source of text.
 
 The service builds and refreshes its own index. You do not write the index code.
 
@@ -57,13 +57,14 @@ The docs list four parts. None of them is billed per search. Refreshes and embed
 - **Serving compute**, billed "per GB per month of uncompressed indexed data", while the service is available, queries or not.
 - **Storage** for the table and the index structures, at a flat rate per terabyte.
 
-To create a service, your role needs the `CREATE CORTEX SEARCH SERVICE` privilege on the schema, `SELECT` on the source, `USAGE` on the warehouse and the `CORTEX_USER` or `CORTEX_EMBED_USER` database role. To query it, a role needs `USAGE` on the service, its database and its schema. To stop paying, drop the service, or suspend it with `ALTER CORTEX SEARCH SERVICE ... SUSPEND SERVING` (the `OPERATE` privilege covers that).
+To create a service, your role needs the `CREATE CORTEX SEARCH SERVICE` privilege on the schema, `SELECT` on the source, `USAGE` on the warehouse and the `CORTEX_USER` or `CORTEX_EMBED_USER` database role. To query it, a role needs `USAGE` on the service, its database and its schema. To stop serving compute, suspend serving with `ALTER CORTEX SEARCH SERVICE ... SUSPEND SERVING` (the `OPERATE` privilege covers that), or set `AUTO_SUSPEND`, which the docs give as the way to reduce serving cost when a service isn't in use. To stop every charge, drop the service.
 
 ## Common mistakes
 
 - **Putting `SEARCH_PREVIEW` behind an app.** Use the REST or Python API.
 - **Forgetting the service bills at rest.** Serving compute runs while the service is available.
 - **Listing a column in `ATTRIBUTES` that the source query does not select.** The create fails.
+- **Building a service on a table that something rebuilds.** The docs say a service needs the tables it reads not to be modified or dropped, and that a recreated base object needs change tracking turned on again. `DBT_PROD.CUSTOMER_ORDERS` is rebuilt by every prod dbt run, so the example is for reading only. Stop the service before you rebuild its source.
 - **A `TARGET_LAG` longer than the table's retention.** The service may lose track of changes and need recreating.
 
 ## Further reading

@@ -9,7 +9,7 @@ snow sql -f setup/catch_up/stage12.sql
 snow sql -q "SELECT 1"
 ```
 
-`-f` runs the file at that path, and `-q` runs the query you give it. `snowflake-learn catch-up 12` does the same thing for you, in Python: it reads each stage file and sends it to Snowflake.
+`-f` runs the file at that path, and `-q` runs the query you give it. `snowflake-learn catch-up 12` does the same job in Python, for a whole range: it sends `stage0.sql` to `stage12.sql` to Snowflake, one file after the other.
 
 A file can hold variables that the CLI fills in on your machine, before it sends the SQL. The default syntax is `<% name %>`, and `-D` sets the value:
 
@@ -31,6 +31,7 @@ entities:
     type: streamlit
     identifier: ORDERS_APP
     query_warehouse: LEARN_WH
+    runtime_name: SYSTEM$WAREHOUSE_RUNTIME
     main_file: streamlit_app.py
     artifacts:
       - streamlit_app.py
@@ -45,7 +46,7 @@ snow streamlit deploy orders_app --replace
 
 The command uploads the files and creates the app in the database and schema of your connection. `--replace` is how you update an app that already exists: the docs say to re-run with it. `--prune` also removes files from the stage that are gone locally.
 
-One course rule is not visible in the CLI docs. The Stage 11 exercise sets `RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'`, because an app without it can become a container-runtime app that needs a compute pool, which a trial lacks. The `snowflake.yml` reference lists no runtime property. After a CLI deploy, run `DESCRIBE STREAMLIT` and check the runtime before you rely on it.
+The `runtime_name` line matters. The course rule is that every `CREATE STREAMLIT` sets `RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'`, as the Stage 11 exercise does, because an app without it can land on the container runtime, which needs a compute pool that a trial lacks. The Snowflake CLI release notes say that since version 3.27.0, `snow streamlit deploy` copies `runtime_name` from `snowflake.yml` into the `CREATE STREAMLIT` it generates, and that the supported values are `SYSTEM$ST_CONTAINER_RUNTIME_PY3_11` and `SYSTEM$WAREHOUSE_RUNTIME`. Use CLI 3.27.0 or later. The `snowflake.yml` reference page does not list the key yet, so the release notes are the source. After a deploy, run `DESCRIBE STREAMLIT` to check the runtime.
 
 ## Deploy a dbt project: `snow dbt deploy`
 
@@ -56,7 +57,7 @@ snow dbt deploy LEARN_DBT --source exercises/stage7/learn_dbt \
   --database LEARN_SNOWFLAKE --schema WORK
 ```
 
-The docs: it "uploads local files to a temporary stage and either creates a new object or replaces the existing object's live version in a single operation." The folder must hold `dbt_project.yml` and a profile file, `dbt_projects_profiles.yml` or `profiles.yml`. If both are there, Snowflake uses `dbt_projects_profiles.yml`. The course project has exactly that file, with a `prod` target.
+The docs: it "uploads local files to a temporary stage and either creates a new object or replaces the existing object's live version in a single operation." The folder must hold `dbt_project.yml` and a profile file, `dbt_projects_profiles.yml` or `profiles.yml`. If both are there, Snowflake uses `dbt_projects_profiles.yml`. The course project has both files: `dbt_projects_profiles.yml`, with a `prod` target, which Snowflake uses, and `profiles.yml`, with a `dev` target, which it ignores.
 
 Be careful with `--force`. The docs warn: "Don't use `--force` unless you intentionally want to recreate the dbt project object. In `snow dbt deploy`, `--force` runs `CREATE OR REPLACE DBT PROJECT`, which may remove run history." When the deploy runs in GitHub Actions the CLI records the commit and branch on its own. On other CI runners, pass `--git-commit` and `--git-branch`.
 
@@ -75,11 +76,12 @@ A CI job that runs on every merge calls `snow dbt deploy` and `snow streamlit de
 - **Re-running `snow streamlit deploy` without `--replace`.** The docs say an existing app is updated with `--replace`.
 - **Using `--force` to "fix" a deploy.** It recreates the dbt project object and may lose its run history.
 - **Putting a secret in a `-D` value.** It shows up in the shell history. The docs point to `snowflake.yml` for values you do not want on the command line.
-- **Assuming the CLI sets a Streamlit runtime.** Check `DESCRIBE STREAMLIT`.
+- **Leaving `runtime_name` out of `snowflake.yml`.** The app can then land on the container runtime. Check `DESCRIBE STREAMLIT`.
 
 ## Further reading
 
 - Executing SQL statements: https://docs.snowflake.com/en/developer-guide/snowflake-cli/sql/execute-sql
+- Snowflake CLI release notes (2026), for `runtime_name`: https://docs.snowflake.com/en/release-notes/clients-drivers/snowflake-cli-2026
 - Creating a Streamlit app: https://docs.snowflake.com/en/developer-guide/snowflake-cli/streamlit-apps/manage-apps/initialize-app
 - snow streamlit deploy: https://docs.snowflake.com/en/developer-guide/snowflake-cli/command-reference/streamlit-commands/deploy
 - snow dbt deploy: https://docs.snowflake.com/en/developer-guide/snowflake-cli/command-reference/dbt-commands/deploy

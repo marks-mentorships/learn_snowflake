@@ -30,7 +30,7 @@ To create one in Snowsight:
 4. Pick how to sign in: **OAuth2**, a **personal access token** stored in a secret, or **Public repository**. A public repository needs no sign-in, and you cannot push to it from the workspace.
 5. Select **Create**.
 
-The repository needs at least one branch, because an empty repository is not supported, and it must be under 2 GB. By default commits carry your Snowflake name and email, which you can change under Changes.
+The repository needs at least one branch, because an empty repository is not supported, and it must be under 2 GB. By default commits carry your Snowflake name and email, which you can change under Changes with **Edit credentials**.
 
 ## The course folder as the Git version
 
@@ -39,7 +39,7 @@ Your course folder on your machine is already a Git repository if you cloned it.
 1. Fork the course repository, or make your own repository for your answers.
 2. Create a Git workspace from it.
 3. Edit the SQL in Snowsight, and commit and push.
-4. Pull on your machine, or pull in the workspace after you commit locally.
+4. Pull on your machine, or pull in the workspace after you commit and push locally.
 
 What does not move are the Snowflake objects. A pull changes files, not tables. The files describe objects; something must still run them. The next two lessons are about that.
 

@@ -60,8 +60,8 @@ A word of caution about this example. The answer depends only on `number_of_orde
 ## AI_EXTRACT
 
 ```sql
-AI_EXTRACT( text => <text>, responseFormat => <responseFormat> [, scores => TRUE | FALSE ] )
-AI_EXTRACT( file => <file>,  responseFormat => <responseFormat> [, scores => TRUE | FALSE ] )
+AI_EXTRACT( text => <text>, responseFormat => <responseFormat> [, scores => TRUE | FALSE ] [, citation => TRUE | FALSE ] )
+AI_EXTRACT( file => <file>,  responseFormat => <responseFormat> [, scores => TRUE | FALSE ] [, citation => TRUE | FALSE ] )
 ```
 
 `responseFormat` says what to extract. The simplest form maps a label to a question:

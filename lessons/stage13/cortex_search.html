@@ -15,7 +15,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <blockquote>
 <p><strong>Read along. Do not run this on a trial without a card.</strong> The trial docs say AI features are disabled by default on self-service trial accounts until you add a credit card. Stage 13 has no exercises and no checks.</p>
 </blockquote>
-<p>A <strong>Cortex Search service</strong> is a search engine over a column of text in a table or view. It mixes keyword matching with matching by meaning, so a search for &ldquo;late delivery&rdquo; can find &ldquo;arrived two days after the date we were promised&rdquo;. The docs name three main uses: retrieval for a chatbot that answers from your documents (RAG), a search bar in an app, and a source of text for Cortex Agents.</p>
+<p>A <strong>Cortex Search service</strong> is a search engine over a column of text in a table or view. It mixes keyword matching with matching by meaning, so a search for &ldquo;late delivery&rdquo; can find &ldquo;arrived two days after the date we were promised&rdquo;. The docs say &ldquo;the two primary use cases for Cortex Search are retrieval augmented generation (RAG) and enterprise search&rdquo;: a chatbot that answers from your documents, and a search bar over your data. Cortex Agents can also use a service as a source of text.</p>
 <p>The service builds and refreshes its own index. You do not write the index code.</p>
 <h2>Create one</h2>
 <p>The course tables hold no free text, so this example searches customer names, which is the fuzzy lookup a name search needs (&ldquo;Micheal&rdquo; should still find &ldquo;Michael&rdquo;):</p>
@@ -57,12 +57,13 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li><strong>Serving compute</strong>, billed &ldquo;per GB per month of uncompressed indexed data&rdquo;, while the service is available, queries or not.</li>
 <li><strong>Storage</strong> for the table and the index structures, at a flat rate per terabyte.</li>
 </ul>
-<p>To create a service, your role needs the <code>CREATE CORTEX SEARCH SERVICE</code> privilege on the schema, <code>SELECT</code> on the source, <code>USAGE</code> on the warehouse and the <code>CORTEX_USER</code> or <code>CORTEX_EMBED_USER</code> database role. To query it, a role needs <code>USAGE</code> on the service, its database and its schema. To stop paying, drop the service, or suspend it with <code>ALTER CORTEX SEARCH SERVICE ... SUSPEND SERVING</code> (the <code>OPERATE</code> privilege covers that).</p>
+<p>To create a service, your role needs the <code>CREATE CORTEX SEARCH SERVICE</code> privilege on the schema, <code>SELECT</code> on the source, <code>USAGE</code> on the warehouse and the <code>CORTEX_USER</code> or <code>CORTEX_EMBED_USER</code> database role. To query it, a role needs <code>USAGE</code> on the service, its database and its schema. To stop serving compute, suspend serving with <code>ALTER CORTEX SEARCH SERVICE ... SUSPEND SERVING</code> (the <code>OPERATE</code> privilege covers that), or set <code>AUTO_SUSPEND</code>, which the docs give as the way to reduce serving cost when a service isn&rsquo;t in use. To stop every charge, drop the service.</p>
 <h2>Common mistakes</h2>
 <ul>
 <li><strong>Putting <code>SEARCH_PREVIEW</code> behind an app.</strong> Use the REST or Python API.</li>
 <li><strong>Forgetting the service bills at rest.</strong> Serving compute runs while the service is available.</li>
 <li><strong>Listing a column in <code>ATTRIBUTES</code> that the source query does not select.</strong> The create fails.</li>
+<li><strong>Building a service on a table that something rebuilds.</strong> The docs say a service needs the tables it reads not to be modified or dropped, and that a recreated base object needs change tracking turned on again. <code>DBT_PROD.CUSTOMER_ORDERS</code> is rebuilt by every prod dbt run, so the example is for reading only. Stop the service before you rebuild its source.</li>
 <li><strong>A <code>TARGET_LAG</code> longer than the table&rsquo;s retention.</strong> The service may lose track of changes and need recreating.</li>
 </ul>
 <h2>Further reading</h2>

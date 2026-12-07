@@ -18,7 +18,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <p>That work is hand-made, and its limits are visible:</p>
 <ul>
 <li><strong>The author writes the order.</strong> A step that needs another object must come after it.</li>
-<li><strong>The author writes the guard.</strong> <code>CREATE ICEBERG TABLE</code> has <code>IF NOT EXISTS</code> and a CTAS does not, so the Stage 12 file needs an insert with a guard.</li>
+<li><strong>The author writes the guard.</strong> <code>CREATE ICEBERG TABLE</code> with a column list has <code>IF NOT EXISTS</code> and the Iceberg CTAS form does not, so the Stage 12 file needs an insert with a guard.</li>
 <li><strong>Nothing shows you what will change.</strong> You run the file and see.</li>
 <li><strong>Nothing removes an object you took out of the file.</strong> The file only adds.</li>
 </ul>
@@ -41,7 +41,7 @@ targets:
     project_name: LEARN_SNOWFLAKE.WORK.COURSE_DCM
     project_owner: ACCOUNTADMIN
 </code></pre>
-<p><strong>Definition files</strong> use <code>DEFINE</code>. The docs say &ldquo;the order and location of DEFINE statements within a project don&rsquo;t affect the results&rdquo;: Snowflake collects and sorts them, so you need not order them by hand.</p>
+<p><strong>Definition files</strong> use <code>DEFINE</code>. The order and location of <code>DEFINE</code> statements do not matter: Snowflake collects and sorts all statements before it applies changes, so you need not order them by hand.</p>
 <pre><code class="language-sql">DEFINE WAREHOUSE LEARN_WH_DEMO WITH
   warehouse_size = 'X-SMALL'
   auto_suspend = 60;

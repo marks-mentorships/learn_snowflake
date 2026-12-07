@@ -9,7 +9,7 @@ Look at `setup/catch_up/stage1.sql`. Each file is a list of steps, in an order t
 That work is hand-made, and its limits are visible:
 
 - **The author writes the order.** A step that needs another object must come after it.
-- **The author writes the guard.** `CREATE ICEBERG TABLE` has `IF NOT EXISTS` and a CTAS does not, so the Stage 12 file needs an insert with a guard.
+- **The author writes the guard.** `CREATE ICEBERG TABLE` with a column list has `IF NOT EXISTS` and the Iceberg CTAS form does not, so the Stage 12 file needs an insert with a guard.
 - **Nothing shows you what will change.** You run the file and see.
 - **Nothing removes an object you took out of the file.** The file only adds.
 
@@ -40,7 +40,7 @@ targets:
     project_owner: ACCOUNTADMIN
 ```
 
-**Definition files** use `DEFINE`. The docs say "the order and location of DEFINE statements within a project don't affect the results": Snowflake collects and sorts them, so you need not order them by hand.
+**Definition files** use `DEFINE`. The order and location of `DEFINE` statements do not matter: Snowflake collects and sorts all statements before it applies changes, so you need not order them by hand.
 
 ```sql
 DEFINE WAREHOUSE LEARN_WH_DEMO WITH

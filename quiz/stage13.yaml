@@ -45,7 +45,7 @@ questions:
   - id: stage13_04
     difficulty: hard
     type: multiple_choice
-    prompt: "AI_EXTRACT reads a 3-page PDF with a responseFormat of five questions. Which tokens does the cost docs count?"
+    prompt: "AI_EXTRACT reads a 3-page PDF with a responseFormat of five questions. Which tokens do the cost docs count?"
     options:
       a: "Output tokens, since extraction returns a small JSON object and the pages are stored on a stage"
       b: "The pages, at 970 tokens each, but not the text of the five questions in the responseFormat"
@@ -59,15 +59,15 @@ questions:
   - id: stage13_05
     difficulty: medium
     type: multiple_choice
-    prompt: "You create a Cortex Search service over customer names and then nobody queries it for a month. Which charges does the docs describe?"
+    prompt: "You create a Cortex Search service over customer names and then nobody queries it for a month. Which charges do the docs describe?"
     options:
       a: "None until the first query, because the index is built only when a search request arrives"
       b: "Only the storage of the source table, because the service is just a view over that table and all of its rows"
-      c: "Serving compute per GB of indexed data each month, plus embedding and refresh costs when data changes"
+      c: "Serving compute per GB indexed each month, storage, and embedding and refresh costs when data changes"
       d: "Only the embedding tokens, charged once when you create it, with refreshes and serving always free"
     answer: c
     explanation: |
-      The docs list four parts: warehouse credits for refreshes (none when a refresh finds no changes), embedding credits per token for rows that are added or changed, serving compute billed per GB per month of uncompressed indexed data while the service is available, and storage at a flat rate per terabyte. Serving compute and storage continue with no queries. To stop them, drop the service or suspend it.
+      The docs list four parts: warehouse credits for refreshes (none when a refresh finds no changes), embedding credits per token for rows that are added or changed, serving compute billed per GB per month of uncompressed indexed data while the service is available, and storage at a flat rate per terabyte. Serving compute and storage continue with no queries. Suspending serving, or setting AUTO_SUSPEND, stops serving compute; dropping the service stops every charge.
     related_item: cortex_search
 
   - id: stage13_06
@@ -90,9 +90,9 @@ questions:
     prompt: "You create the semantic view ORDERS_SV over DBT_PROD.ORDERS and DBT_PROD.CUSTOMER_ORDERS. What does the view hold?"
     options:
       a: "A copy of the mart rows that a task refreshes, so Cortex Analyst never reads the marts themselves"
-      b: "A prompt template that Cortex Analyst pastes in front of every question it receives"
-      c: "A trained model that keeps the stored answers to the questions that people ask most often"
-      d: "A set of definitions for logical tables, relationships, facts, dimensions and metrics"
+      b: "A prompt template that Cortex Analyst pastes in front of every question, so the model knows your tables"
+      c: "A trained model that keeps the stored answers to the questions people ask most often, to reuse them"
+      d: "A set of definitions for tables, relationships and metrics, stored as metadata with no rows of its own"
     answer: d
     explanation: |
       The docs call semantic views metadata. A semantic view defines logical tables, the relationships between them, facts, dimensions and metrics, and holds no rows. The data stays in the marts, and Cortex Analyst turns a question into SQL that reads them, by way of the definitions.

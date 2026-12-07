@@ -125,7 +125,7 @@ def test_catch_up_zero_runs_only_stage_zero(monkeypatch):
 
 def test_catch_up_missing_stage_lists_available(monkeypatch):
     _patch(monkeypatch, FakeConnection())
-    result = runner.invoke(cli_main.app, ["catch-up", "15"])
+    result = runner.invoke(cli_main.app, ["catch-up", "99"])
     assert result.exit_code != 0
     assert "0" in result.output and "1" in result.output
 
