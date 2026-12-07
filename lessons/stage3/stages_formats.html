@@ -118,7 +118,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li><code>OVERWRITE = TRUE</code> replaces a staged file of the same name. The default, <code>FALSE</code>, leaves the staged file as it is.</li>
 <li><code>PUT</code> runs from a client: the Python connector that <code>snowflake-learn</code> uses, <code>snow sql</code>, or a driver. It does not run in a Snowsight worksheet. Snowsight has its own upload screen for small files.</li>
 </ul>
-<p>The Snowflake docs write the path as an absolute one, like <code>file:///Users/you/learn-data/snowflake/data/raw_orders.csv</code>. The course writes <code>file://data/raw_orders.csv</code> instead. That path is relative, so it is read from the folder the client runs in. <code>snowflake-learn</code> runs every exercise from the course folder, where <code>data/</code> is. Run it from the same folder if you use <code>snow sql -f</code>.</p>
+<p>The Snowflake docs write the path as an absolute one, like <code>file:///Users/you/learn_snowflake/data/raw_orders.csv</code>. The course writes <code>file://data/raw_orders.csv</code> instead. That path is relative, so it is read from the folder the client runs in. <code>snowflake-learn</code> runs every exercise from the course folder, where <code>data/</code> is. Run it from the same folder if you use <code>snow sql -f</code>.</p>
 <p><img alt="PUT copies raw_customers.csv, raw_orders.csv and raw_payments.csv into LEARN_SNOWFLAKE.RAW.LANDING as gzip files, and COPY INTO then loads them into the RAW tables as 100, 99 and 113 rows." src="../../images/stage3/put_files/local_to_table.png" /></p>
 <h2>Common pitfalls</h2>
 <ul>
