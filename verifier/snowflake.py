@@ -63,8 +63,8 @@ Rule types:
     the first failure of the first three: the file is there, it is valid JSON,
     and its shape is right (`spec_version` 2, `tabs`, `layout` and `datasources`,
     at least `min_tiles` tiles (default 1), and every datasource id a tile lists
-    exists). Then each `type: sql` datasource runs as `SELECT * FROM ({sql})
-    LIMIT 1` and must return a row; a failure does not stop the others. SQL with
+    exists). Then each `type: sql` datasource runs as `SELECT * FROM (\n{sql}\n)
+    LIMIT 1` (newlines so a trailing `--` comment cannot swallow the `)`; a trailing `;` is dropped) and must return a row; a failure does not stop the others. SQL with
     `{{` (a filter placeholder) is not run and counts as passed.
   - streamlit_exists: `SHOW STREAMLITS LIKE` finds `name` (`db.schema.name`), then
     `DESCRIBE STREAMLIT` is compared, case-insensitively, with each field given:
@@ -402,9 +402,12 @@ def _fetch_workspace_file(conn, workspace: str, path: str, dest: Path) -> Path |
     if not _workspace_has_file(conn, workspace, path):
         return None
     _run(conn, f"GET 'snow://workspace/{workspace}/versions/head/{path}' 'file://{dest}/'")
-    # unverified in the docs: GET keeps the file's own name in `dest`
+    # the docs do not say what GET names the file: try the workspace name, then accept a lone download
     local = dest / Path(path).name
-    return local if local.exists() else None
+    if local.exists():
+        return local
+    downloaded = [f for f in dest.rglob("*") if f.is_file()]
+    return downloaded[0] if len(downloaded) == 1 else None
 
 
 def _dash_shape_problem(dash: Any, min_tiles: int) -> str | None:
@@ -453,12 +456,12 @@ def _check_dash_valid(ctx: CheckContext, rule: dict) -> list[TestResult]:
         if not isinstance(ds, dict) or ds.get("type") != "sql":
             continue
         name = f"datasource {ds_id} returns a row"
-        sql = str(ds.get("sql", "")).strip().rstrip(";")
+        sql = str(ds.get("sql", "")).strip().rstrip(";").strip()
         if "{{" in sql:
             tests.append(TestResult(name=f"{name} (not run: uses filters)", passed=True))
             continue
         try:
-            _, rows = _run(ctx.conn, f"SELECT * FROM ({sql}) LIMIT 1")
+            _, rows = _run(ctx.conn, f"SELECT * FROM (\n{sql}\n) LIMIT 1")
         except Exception as e:
             tests.append(TestResult(name=name, passed=False, message=str(e)))
             continue

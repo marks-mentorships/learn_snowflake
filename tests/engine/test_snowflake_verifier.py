@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -928,8 +929,8 @@ def test_dash_valid_passes_on_good_file(tmp_path, monkeypatch):
     result = run(tmp_path, [DASH_RULE], conn)
     assert result.passed, [t.message for t in result.failed_tests]
     assert conn.executed == [
-        "SELECT * FROM (SELECT COUNT(*) AS n FROM DBT_PROD.ORDERS) LIMIT 1",
-        "SELECT * FROM (SELECT 1 AS m) LIMIT 1",
+        "SELECT * FROM (\nSELECT COUNT(*) AS n FROM DBT_PROD.ORDERS\n) LIMIT 1",
+        "SELECT * FROM (\nSELECT 1 AS m\n) LIMIT 1",
     ]
 
 
@@ -938,7 +939,8 @@ def test_dash_valid_reports_bad_json_line(tmp_path, monkeypatch):
     conn = FakeConnection()
     result = run(tmp_path, [DASH_RULE], conn)
     assert [t.passed for t in result.tests] == [True, False]
-    assert "not valid JSON: line 2 column" in result.tests[1].message
+    # the line number differs between Python versions, so only check the pattern
+    assert re.fullmatch(r"not valid JSON: line \d+ column \d+: .+", result.tests[1].message)
     assert conn.executed == []
 
 
@@ -1001,6 +1003,19 @@ def test_dash_valid_missing_file_message_and_cleanup(tmp_path, monkeypatch):
     assert not seen[0][2].exists()
 
 
+def test_dash_valid_probe_survives_trailing_comment_and_semicolon(tmp_path, monkeypatch):
+    dash = good_dash()
+    dash["datasources"]["ds-kpi"]["sql"] = "SELECT 1 AS n -- the count\n"
+    dash["datasources"]["ds-month"]["sql"] = "SELECT 1 AS m;  \n"
+    serve_dash(monkeypatch, dash)
+    conn = FakeConnection({"SELECT * FROM (": ROW})
+    assert run(tmp_path, [DASH_RULE], conn).passed
+    assert conn.executed == [
+        "SELECT * FROM (\nSELECT 1 AS n -- the count\n) LIMIT 1",
+        "SELECT * FROM (\nSELECT 1 AS m\n) LIMIT 1",
+    ]
+
+
 def test_dash_valid_skips_templated_sql(tmp_path, monkeypatch):
     dash = good_dash()
     dash["datasources"]["ds-month"]["sql"] = "SELECT * FROM t WHERE m = {{month}}"
@@ -1032,6 +1047,33 @@ def test_fetch_workspace_file_gets_into_dest(tmp_path):
     conn = FakeConnection({"LIST": (["name"], [])})
     assert sf._fetch_workspace_file(conn, WS, "dashboards/orders.dash", tmp_path) is None
     assert len(conn.executed) == 1
+
+
+class GetWrites(FakeConnection):
+    """A fake whose GET drops `files` (relative names) into the target folder."""
+
+    def __init__(self, files: list[str], **kwargs):
+        super().__init__(**kwargs)
+        self.files = files
+
+    def execute_string(self, sql_text, remove_comments=False):
+        if sql_text.startswith("GET "):
+            dest = Path(sql_text.rsplit("file://", 1)[1].rstrip("'/"))
+            for name in self.files:
+                (dest / name).parent.mkdir(parents=True, exist_ok=True)
+                (dest / name).write_text("{}")
+        return super().execute_string(sql_text, remove_comments)
+
+
+def test_fetch_workspace_file_falls_back_to_the_only_downloaded_file(tmp_path):
+    listing = {"LIST": (["name"], [(f"snow://workspace/{WS}/versions/head/dashboards/orders.dash",)])}
+    path = "dashboards/orders.dash"
+    one = GetWrites(["nested/renamed.dash"], responses=listing)
+    assert sf._fetch_workspace_file(one, WS, path, tmp_path) == tmp_path / "nested" / "renamed.dash"
+    for sub, files in (("two", ["a.dash", "b.dash"]), ("none", [])):
+        dest = tmp_path / sub
+        dest.mkdir()
+        assert sf._fetch_workspace_file(GetWrites(files, responses=listing), WS, path, dest) is None
 
 
 STREAMLIT = "LEARN_SNOWFLAKE.WORK.ORDERS_APP"
