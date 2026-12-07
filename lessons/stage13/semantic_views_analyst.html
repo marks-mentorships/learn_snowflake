@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Semantic views and Cortex Analyst</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Semantic views and Cortex Analyst</h1>
+<blockquote>
+<p><strong>Read along. Do not run this on a trial without a card.</strong> The trial docs say AI features are disabled by default on self-service trial accounts until you add a credit card. The Cortex Analyst docs do not mention trials, so this stage treats it as card-gated like the rest. Stage 13 has no exercises and no checks.</p>
+</blockquote>
+<p>Ask a person &ldquo;how many orders were completed last month?&rdquo; and they know that &ldquo;completed&rdquo; is a <code>status</code> value, that &ldquo;last month&rdquo; means <code>order_date</code>, and that an order is one row of <code>ORDERS</code>. An LLM that sees only table names has to guess all three. A <strong>semantic view</strong> writes those facts down once, in the database, so people and tools get the same answer.</p>
+<p>A semantic view is a schema-level object. The docs call it metadata: it holds no rows. It defines:</p>
+<ul>
+<li><strong>Logical tables</strong>, usually one per business entity such as customers or orders, joined through <strong>relationships</strong> on shared keys.</li>
+<li><strong>Facts</strong>, row-level values that act as building blocks.</li>
+<li><strong>Dimensions</strong>, categories you group and filter by: who, what, where, when.</li>
+<li><strong>Metrics</strong>, aggregated measures such as an order count or total revenue.</li>
+</ul>
+<h2>Over the Stage 7 marts</h2>
+<p>This statement follows the shape of the example in the <code>CREATE SEMANTIC VIEW</code> reference, over the two marts the dashboards also read:</p>
+<pre><code class="language-sql">CREATE SEMANTIC VIEW IF NOT EXISTS LEARN_SNOWFLAKE.WORK.ORDERS_SV
+  TABLES (
+    orders AS LEARN_SNOWFLAKE.DBT_PROD.ORDERS
+      PRIMARY KEY (order_id)
+      COMMENT = 'One row per order',
+    customers AS LEARN_SNOWFLAKE.DBT_PROD.CUSTOMER_ORDERS
+      PRIMARY KEY (customer_id)
+      COMMENT = 'One row per customer, with order counts'
+  )
+  RELATIONSHIPS (
+    orders_to_customers AS
+      orders (customer_id) REFERENCES customers
+  )
+  DIMENSIONS (
+    orders.order_date AS order_date
+      COMMENT = 'Date the order was placed',
+    orders.order_status AS status
+      WITH SYNONYMS = ('state', 'stage')
+      COMMENT = 'placed, shipped, completed, return_pending or returned',
+    customers.last_name AS last_name
+  )
+  METRICS (
+    orders.order_count AS COUNT(order_id)
+      COMMENT = 'Number of orders'
+  )
+  COMMENT = 'Orders and customers for natural-language questions';
+</code></pre>
+<p>The clauses go in a fixed order: <code>TABLES</code>, <code>RELATIONSHIPS</code>, <code>FACTS</code>, <code>DIMENSIONS</code>, <code>METRICS</code>. A semantic view needs at least a <code>DIMENSIONS</code> or a <code>METRICS</code> clause. You need the <code>CREATE SEMANTIC VIEW</code> privilege on the schema and <code>SELECT</code> on every table the definition uses. Synonyms are information for the model, and you cannot use them to refer to an object. Snowsight also has a wizard, Semantic View Autopilot, that drafts a view for you.</p>
+<h2>Cortex Analyst</h2>
+<p><strong>Cortex Analyst</strong> turns a question in plain English into a SQL statement over a semantic view. The docs call semantic views &ldquo;the recommended approach&rdquo;; older YAML model files on a stage still work. You reach it through a REST API:</p>
+<pre><code class="language-text">POST /api/v2/cortex/analyst/message
+</code></pre>
+<p>The body holds the question and the view name:</p>
+<pre><code class="language-json">{
+  &quot;messages&quot;: [
+    { &quot;role&quot;: &quot;user&quot;, &quot;content&quot;: [ { &quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;How many orders were completed in 2018?&quot; } ] }
+  ],
+  &quot;semantic_view&quot;: &quot;LEARN_SNOWFLAKE.WORK.ORDERS_SV&quot;
+}
+</code></pre>
+<p>The response has content blocks of type <code>text</code>, <code>suggestions</code> or <code>sql</code>. The <code>sql</code> block holds the generated statement. The API returns it, and running it is a separate step on a warehouse of yours. Your role needs the <code>SNOWFLAKE.CORTEX_USER</code> or <code>SNOWFLAKE.CORTEX_ANALYST_USER</code> database role and <code>SELECT</code> on the tables.</p>
+<p>The docs now recommend moving to Cortex Agents, which support everything Analyst does with better answers, and an agent can take a semantic view as a tool. <strong>Snowflake CoWork</strong>, the conversational application that business users open in Snowsight, is built on that: it uses Cortex Analyst for questions over structured data, Cortex Search for documents, and an agent to pick between them. You may still see it under its earlier name, Snowflake Intelligence. The docs for CoWork state no separate price: billing &ldquo;uses the same consumption model as other Snowflake CoWork and CoCo surfaces.&rdquo;</p>
+<h2>What it costs</h2>
+<p>Cortex Analyst does not bill by token. The docs: &ldquo;The credit rate usage for Cortex Analyst is based on the number of messages processed&rdquo;, and &ldquo;only successful responses (HTTP 200) are counted.&rdquo; Tokens affect the cost only when Analyst runs through Cortex Agents. A separate cost is the warehouse that executes the SQL Analyst wrote: &ldquo;Additional warehouse costs apply.&rdquo;</p>
+<h2>Why bother</h2>
+<p>Compare two ways to answer the same question. In the first, someone writes SQL against <code>ORDERS</code> and has to decide which statuses count as completed. In the second, the metric is defined once in <code>ORDERS_SV</code>, and every question that uses it gets the same definition. That is the point of a semantic layer. It is also why the marts from dbt are the right base: they are already clean, named and tested.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Expecting the semantic view to hold data.</strong> It is metadata. The rows stay in the marts.</li>
+<li><strong>Skipping comments and synonyms.</strong> The model reads them. A column called <code>status</code> with no comment is a guess.</li>
+<li><strong>Expecting the API to return rows.</strong> It returns SQL, and the caller runs it.</li>
+<li><strong>Wrong clause order.</strong> <code>DIMENSIONS</code> before <code>FACTS</code> fails.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>Semantic views overview: https://docs.snowflake.com/en/user-guide/views-semantic/overview</li>
+<li>CREATE SEMANTIC VIEW: https://docs.snowflake.com/en/sql-reference/sql/create-semantic-view</li>
+<li>Cortex Analyst: https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-analyst</li>
+<li>Cortex Analyst REST API: https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-analyst/rest-api</li>
+<li>Snowflake CoWork: https://docs.snowflake.com/en/user-guide/snowflake-cortex/snowflake-cowork</li>
+</ul>
+</body>
+</html>

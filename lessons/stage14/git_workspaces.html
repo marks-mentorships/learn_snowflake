@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Git-synced workspaces</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Git-synced workspaces</h1>
+<p>Stage 0 put your SQL files in <code>COURSE_WS</code>, a workspace inside <code>LEARN_SNOWFLAKE</code>. A workspace edits files in Snowsight, and <code>COURSE_WS</code> keeps them in Snowflake only: no branches, and no copy outside the account. A <strong>Git workspace</strong> is a workspace that syncs with a branch of a Git repository, so the files you edit in Snowsight live in Git. Stage 14 has no exercises and no checks. It is read-along, and it covers the Snowsight side of the same idea the other two lessons cover from the command line.</p>
+<h2>What you can do in one</h2>
+<p>The docs list these actions in a Git workspace:</p>
+<ul>
+<li>create a new branch, switch branches, or fetch a remote branch;</li>
+<li>pull the latest changes from the repository;</li>
+<li>see which files you added, changed or deleted (marked <code>A</code>, <code>M</code>, <code>D</code> in the Changes tab);</li>
+<li>commit and push your changes from Snowsight, with a diff view;</li>
+<li>resolve conflicts in the workspace.</li>
+</ul>
+<p>The docs say a Git workspace can hold the files for Streamlit apps, notebooks and dbt projects. Those are Stages 11, 10 and 7 of this course.</p>
+<h2>Connect a repository</h2>
+<p>Two points trip people up before the first click.</p>
+<p><strong>You cannot connect <code>COURSE_WS</code> to a Git repository.</strong> The docs: &ldquo;An existing private or shared workspace can&rsquo;t be connected to a Git repository.&rdquo; The page says nothing about workspaces made with <code>CREATE WORKSPACE</code>, which is how the course made <code>COURSE_WS</code>, so plan as if it cannot be done. The path that works is the reverse: create a <strong>new</strong> workspace from a repository, then copy the files you want to keep into it and commit.</p>
+<p><strong>A Git workspace belongs to you, not to a role.</strong> The docs: it &ldquo;is always owned by the user who creates it&rdquo; and &ldquo;you can&rsquo;t share a Git workspace with other users or roles, so each user who wants to work with the repository creates their own Git workspace.&rdquo; If a task or stored procedure must read files from a repository, use a <strong>Git repository clone</strong> instead, which is a read-only object owned by a role.</p>
+<p>To create one in Snowsight:</p>
+<ol>
+<li>Open <strong>Projects &gt; Workspaces</strong>, and in the Workspaces menu select <strong>From Git repository</strong>.</li>
+<li>Paste the repository URL, for example <code>https://github.com/my-user/my-repo-name</code>.</li>
+<li>Pick an <strong>API integration</strong> that allows that URL. Creating one needs the <code>CREATE API INTEGRATION</code> privilege, which many accounts keep for admins. If someone else made it, your current role needs <code>USAGE</code> on it.</li>
+<li>Pick how to sign in: <strong>OAuth2</strong>, a <strong>personal access token</strong> stored in a secret, or <strong>Public repository</strong>. A public repository needs no sign-in, and you cannot push to it from the workspace.</li>
+<li>Select <strong>Create</strong>.</li>
+</ol>
+<p>The repository needs at least one branch, because an empty repository is not supported, and it must be under 2 GB. By default commits carry your Snowflake name and email, which you can change under Changes.</p>
+<h2>The course folder as the Git version</h2>
+<p>Your course folder on your machine is already a Git repository if you cloned it. The catch-up files and the exercise files are plain text, so they work in Git as they are. A workable pattern:</p>
+<ol>
+<li>Fork the course repository, or make your own repository for your answers.</li>
+<li>Create a Git workspace from it.</li>
+<li>Edit the SQL in Snowsight, and commit and push.</li>
+<li>Pull on your machine, or pull in the workspace after you commit locally.</li>
+</ol>
+<p>What does not move are the Snowflake objects. A pull changes files, not tables. The files describe objects; something must still run them. The next two lessons are about that.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Trying to connect <code>COURSE_WS</code>.</strong> Create a new Git workspace and copy files in.</li>
+<li><strong>Planning to share one Git workspace.</strong> Each person creates their own.</li>
+<li><strong>Pushing to a public repository from a workspace.</strong> The docs say that is not possible.</li>
+<li><strong>Believing a pull updates your tables.</strong> It updates files only.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>Integrate workspaces with a Git repository: https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-git</li>
+</ul>
+</body>
+</html>

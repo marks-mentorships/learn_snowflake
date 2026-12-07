@@ -125,7 +125,7 @@ def test_catch_up_zero_runs_only_stage_zero(monkeypatch):
 
 def test_catch_up_missing_stage_lists_available(monkeypatch):
     _patch(monkeypatch, FakeConnection())
-    result = runner.invoke(cli_main.app, ["catch-up", "13"])
+    result = runner.invoke(cli_main.app, ["catch-up", "15"])
     assert result.exit_code != 0
     assert "0" in result.output and "1" in result.output
 
@@ -231,7 +231,7 @@ def test_catch_up_workspace_upload_has_live_version_and_commit():
 
 def test_catch_up_sql_is_idempotent():
     for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6", "stage7", "stage8", "stage9",
-                 "stage10", "stage11", "stage12"):
+                 "stage10", "stage11", "stage12", "stage13", "stage14"):
         text = (ROOT / f"setup/catch_up/{name}.sql").read_text().upper()
         exempt = "VIEW|PROCEDURE" if name == "stage10" else "VIEW"
         without_views = re.sub(rf"CREATE\s+OR\s+REPLACE\s+({exempt})\b", "", text)
@@ -537,3 +537,11 @@ def test_stage12_builds_the_iceberg_table_then_fills_it_only_while_empty():
     header = (ROOT / "setup/catch_up/stage12.sql").read_text().splitlines()[0]
     assert header.startswith("--") and "stage11.sql" in header
     assert "OR REPLACE" not in "\n".join(flat).upper()
+
+
+def test_lesson_only_stages_13_and_14_create_nothing():
+    for name, prev in (("stage13", "stage12"), ("stage14", "stage13")):
+        text = (ROOT / f"setup/catch_up/{name}.sql").read_text()
+        assert text.splitlines()[0].startswith("--") and f"{prev}.sql" in text.splitlines()[0], name
+        assert "creates nothing" in text, name
+        assert [" ".join(s.split()) for s in _split(name)] == ["SELECT 1;"], name

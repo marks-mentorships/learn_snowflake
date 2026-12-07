@@ -1615,3 +1615,45 @@ stages:
                 USE WAREHOUSE LEARN_WH;
                 SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_ICEBERG
               expected: "99"
+
+  - id: stage_13_cortex_ai
+    title: "Stage 13 — Cortex AI"
+    items:
+      - id: ai_sql_functions
+        title: "AI SQL functions: AI_COMPLETE, AI_CLASSIFY, AI_EXTRACT"
+        type: lesson
+        file: lessons/stage13/ai_sql_functions.html
+        quiz: quiz/stage13.yaml
+
+      - id: cortex_search
+        title: "Cortex Search services"
+        type: lesson
+        file: lessons/stage13/cortex_search.html
+        quiz: quiz/stage13.yaml
+
+      - id: semantic_views_analyst
+        title: "Semantic views and Cortex Analyst"
+        type: lesson
+        file: lessons/stage13/semantic_views_analyst.html
+        quiz: quiz/stage13.yaml
+
+  - id: stage_14_as_code
+    title: "Stage 14 — Snowflake as code"
+    items:
+      - id: git_workspaces
+        title: "Git-synced workspaces"
+        type: lesson
+        file: lessons/stage14/git_workspaces.html
+        quiz: quiz/stage14.yaml
+
+      - id: snow_cli_deploys
+        title: "Deploys with the snow CLI"
+        type: lesson
+        file: lessons/stage14/snow_cli_deploys.html
+        quiz: quiz/stage14.yaml
+
+      - id: dcm_projects
+        title: "DCM Projects"
+        type: lesson
+        file: lessons/stage14/dcm_projects.html
+        quiz: quiz/stage14.yaml

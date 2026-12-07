@@ -119,10 +119,10 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 52
+    assert len(with_quiz) == 58
     topics = load_topics_for_items(with_quiz)
-    assert len(topics) == 13
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 6, 8]
+    assert len(topics) == 15
+    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 6, 8, 8, 6]
 
 
 def _hint3_sql(item_id: str) -> str:
@@ -927,3 +927,22 @@ def test_stage12_quiz_does_not_make_the_correct_option_the_longest_every_time():
     shortest = sum(min(q["options"], key=lambda k: len(q["options"][k])) == q["answer"] for q in qs)
     assert len(qs) == 8 and longest <= 2 and shortest <= 2
     assert {q["answer"] for q in qs} == {"a", "b", "c", "d"}
+
+
+def test_lesson_only_stages_13_and_14_have_no_exercises_and_a_balanced_quiz():
+    stages = {s["id"]: s for s in yaml.safe_load((ROOT / "curriculum.yaml").read_text())["stages"]}
+    for stage_id, quiz, count in (("stage_13_cortex_ai", "quiz/stage13.yaml", 8), ("stage_14_as_code", "quiz/stage14.yaml", 6)):
+        items = stages[stage_id]["items"]
+        assert [it["type"] for it in items] == ["lesson"] * 3, stage_id
+        assert {it["quiz"] for it in items} == {quiz}, stage_id
+        qs = yaml.safe_load((ROOT / quiz).read_text())["questions"]
+        assert len(qs) == count, quiz
+        assert {q["answer"] for q in qs} == {"a", "b", "c", "d"}, quiz
+        for q in qs:
+            sizes = {k: len(v) for k, v in q["options"].items()}
+            assert sorted(q["options"]) == ["a", "b", "c", "d"], q["id"]
+            assert min(sizes.values()) < sizes[q["answer"]] < max(sizes.values()), q["id"]
+            assert q["related_item"] in {it["id"] for it in items}, q["id"]
+    for it in stages["stage_13_cortex_ai"]["items"]:
+        text = (ROOT / it["file"].replace(".html", ".md")).read_text()
+        assert "Do not run this on a trial without a card" in text, it["id"]

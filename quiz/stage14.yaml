@@ -1,0 +1,85 @@
+topic: stage14
+questions:
+  - id: stage14_01
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You want the files in COURSE_WS to live in a Git repository. What do the Git workspace docs say?"
+    options:
+      a: "Open COURSE_WS, choose to connect it to a repository, and pick one; the files then sync in place"
+      b: "Create a new workspace from the repository, since an existing one can't be connected, then copy files in"
+      c: "Create a Git repository clone and use it as the workspace, since clones are read-write and push back to Git"
+      d: "Grant a role that owns a Git repository clone access to COURSE_WS, which then syncs with that clone"
+    answer: b
+    explanation: |
+      The docs state that "an existing private or shared workspace can't be connected to a Git repository", so you create a new workspace using From Git repository and bring your files over. A Git repository clone is read-only and owned by a role, which makes it right for tasks and procedures that read files, and wrong for editing.
+    related_item: git_workspaces
+
+  - id: stage14_02
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You create a Git workspace and a teammate wants to work in the same one. What do the docs say?"
+    options:
+      a: "Grant USAGE on it to their role, since Git workspaces are owned by roles like other objects in Snowflake"
+      b: "Make it a shared workspace, and the commits then carry the name of the shared role instead"
+      c: "Transfer ownership to their role with GRANT OWNERSHIP, which keeps the branch and its history"
+      d: "Have them create their own Git workspace, since it belongs to one user and cannot be shared"
+    answer: d
+    explanation: |
+      The docs say a Git workspace "is always owned by the user who creates it" and that you can't share it with other users or roles, so each person who works with the repository creates their own. By default commits carry the user's own Snowflake name and email.
+    related_item: git_workspaces
+
+  - id: stage14_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "One SQL file must run against dev and then prod. Which way does snow sql -f handle a variable such as the database name?"
+    options:
+      a: "Write <% database %> in the file and pass -D \"database=dev\"; the CLI fills it in on your machine"
+      b: "Write $database in the file; snow sql reads your shell environment and Snowflake does the substitution"
+      c: "Write {{ database }} in the file; Jinja is on by default, and Snowflake renders it before the query runs"
+      d: "Write SET database = 'dev' in the file; snow sql does no client-side substitution at all"
+    answer: a
+    explanation: |
+      The CLI resolves variables locally, before it submits the SQL. The standard syntax is `<% name %>` with `-D` to set it, and the older SnowSQL `&name` form also works by default. The Jinja form `{{ name }}` is off unless you enable it with `--enable-templating JINJA`.
+    related_item: snow_cli_deploys
+
+  - id: stage14_04
+    difficulty: hard
+    type: multiple_choice
+    prompt: "A teammate adds --force to snow dbt deploy LEARN_DBT to fix a failed deploy. Why do the docs warn against it?"
+    options:
+      a: "It skips the compile step, so a model with a syntax error deploys and fails at run time"
+      b: "It ignores dbt_projects_profiles.yml, so the project deploys with default connection settings"
+      c: "It runs CREATE OR REPLACE DBT PROJECT, which may remove the object's earlier run history"
+      d: "It also runs EXECUTE DBT PROJECT, so a full build starts the moment the deploy ends"
+    answer: c
+    explanation: |
+      The docs say not to use --force unless you intend to recreate the dbt project object, because in snow dbt deploy it runs CREATE OR REPLACE DBT PROJECT, which may remove run history. Skipping the compile step is what --no-auto-compile does, and a deploy never starts a run on its own.
+    related_item: snow_cli_deploys
+
+  - id: stage14_05
+    difficulty: easy
+    type: multiple_choice
+    prompt: "What is the difference between snow dcm plan and snow dcm deploy?"
+    options:
+      a: "Plan is a dry run that lists the CREATE, ALTER and DROP it would do and changes nothing; deploy applies them"
+      b: "Plan applies the changes in a temporary schema, and deploy copies them to the real objects"
+      c: "Plan only checks the SQL syntax of the files, and deploy compares them to the account and applies the difference"
+      d: "Plan runs the changes inside a transaction that you commit later with deploy"
+    answer: a
+    explanation: |
+      A plan is a dry run: Snowflake compares the definition files to the existing objects and lists what would be created, altered or dropped, and makes no change. A deploy applies those changes. Both compare the files to the account, so a plan is more than a syntax check.
+    related_item: dcm_projects
+
+  - id: stage14_06
+    difficulty: medium
+    type: multiple_choice
+    prompt: "How does a course catch-up file differ from a DCM Project that builds the same objects?"
+    options:
+      a: "The catch-up file declares an end state, while a DCM Project is a script of steps that runs from top to bottom"
+      b: "The catch-up file drops objects you remove from it, and a DCM Project never drops what it created"
+      c: "The catch-up file and a DCM Project differ only in speed, as DCM runs the same ordered steps in parallel"
+      d: "The catch-up file is ordered steps with guards; a DCM Project declares an end state and Snowflake plans it"
+    answer: d
+    explanation: |
+      A catch-up file is a script: the author orders the steps and writes the IF NOT EXISTS guards, and the file only adds. A DCM Project holds DEFINE statements for the end state, Snowflake sorts them and decides what to create, alter or drop, and a plan previews the result. A deploy drops objects the project manages that are no longer defined.
+    related_item: dcm_projects

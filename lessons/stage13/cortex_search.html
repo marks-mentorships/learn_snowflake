@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Cortex Search services</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Cortex Search services</h1>
+<blockquote>
+<p><strong>Read along. Do not run this on a trial without a card.</strong> The trial docs say AI features are disabled by default on self-service trial accounts until you add a credit card. Stage 13 has no exercises and no checks.</p>
+</blockquote>
+<p>A <strong>Cortex Search service</strong> is a search engine over a column of text in a table or view. It mixes keyword matching with matching by meaning, so a search for &ldquo;late delivery&rdquo; can find &ldquo;arrived two days after the date we were promised&rdquo;. The docs name three main uses: retrieval for a chatbot that answers from your documents (RAG), a search bar in an app, and a source of text for Cortex Agents.</p>
+<p>The service builds and refreshes its own index. You do not write the index code.</p>
+<h2>Create one</h2>
+<p>The course tables hold no free text, so this example searches customer names, which is the fuzzy lookup a name search needs (&ldquo;Micheal&rdquo; should still find &ldquo;Michael&rdquo;):</p>
+<pre><code class="language-sql">CREATE CORTEX SEARCH SERVICE IF NOT EXISTS LEARN_SNOWFLAKE.WORK.CUSTOMER_SEARCH
+  ON full_name
+  ATTRIBUTES customer_id
+  WAREHOUSE = LEARN_WH
+  TARGET_LAG = '1 day'
+  AS (
+    SELECT customer_id, first_name || ' ' || last_name AS full_name
+    FROM LEARN_SNOWFLAKE.DBT_PROD.CUSTOMER_ORDERS
+  );
+</code></pre>
+<p>Each clause, from the <code>CREATE CORTEX SEARCH SERVICE</code> reference:</p>
+<ul>
+<li><code>ON</code> names the text column that gets searched.</li>
+<li><code>ATTRIBUTES</code> lists the columns you can filter on and return with results. They must appear in the source query.</li>
+<li><code>WAREHOUSE</code> runs the source query, builds the index and does the refreshes. The docs recommend a size no larger than <code>MEDIUM</code> and a warehouse of its own.</li>
+<li><code>TARGET_LAG</code> is how far the service may trail the source table. The docs say to keep it shorter than the source table&rsquo;s data retention period.</li>
+<li><code>AS</code> is the source query.</li>
+<li><code>EMBEDDING_MODEL</code> is optional. It has a default, and it cannot be changed after you create the service.</li>
+</ul>
+<p><code>OR REPLACE</code> and <code>IF NOT EXISTS</code> cannot be used together. The service keeps itself current by tracking changes in the source tables, so change tracking must be on, and Snowflake tries to turn it on for you.</p>
+<h2>Query it</h2>
+<p>For a test from SQL, call <code>SNOWFLAKE.CORTEX.SEARCH_PREVIEW</code> with a JSON request:</p>
+<pre><code class="language-sql">SELECT PARSE_JSON(
+  SNOWFLAKE.CORTEX.SEARCH_PREVIEW(
+    'LEARN_SNOWFLAKE.WORK.CUSTOMER_SEARCH',
+    '{ &quot;query&quot;: &quot;Micheal&quot;, &quot;columns&quot;: [&quot;customer_id&quot;, &quot;full_name&quot;], &quot;limit&quot;: 5 }'
+  )
+)['results'] AS results;
+</code></pre>
+<p>The request takes a <code>query</code>, the <code>columns</code> to return, an optional <code>filter</code> on the attribute columns, and a <code>limit</code> (default 10, maximum 1000). The docs say <code>SEARCH_PREVIEW</code> is for testing, not for serving an app: it takes only string literals, has higher latency than the other two routes, and limits the response to 300 KB. An app uses the REST API or the Python API (<code>snowflake.core</code>).</p>
+<h2>What it costs</h2>
+<p>The docs list four parts. None of them is billed per search. Refreshes and embedding follow changes to the source table, and serving and storage continue while nobody searches:</p>
+<ul>
+<li><strong>Warehouse credits</strong> for each refresh. A refresh that finds no changes uses none.</li>
+<li><strong>Embedding credits</strong>, &ldquo;a credit cost per token embedded&rdquo;, for rows that are added or changed.</li>
+<li><strong>Serving compute</strong>, billed &ldquo;per GB per month of uncompressed indexed data&rdquo;, while the service is available, queries or not.</li>
+<li><strong>Storage</strong> for the table and the index structures, at a flat rate per terabyte.</li>
+</ul>
+<p>To create a service, your role needs the <code>CREATE CORTEX SEARCH SERVICE</code> privilege on the schema, <code>SELECT</code> on the source, <code>USAGE</code> on the warehouse and the <code>CORTEX_USER</code> or <code>CORTEX_EMBED_USER</code> database role. To query it, a role needs <code>USAGE</code> on the service, its database and its schema. To stop paying, drop the service, or suspend it with <code>ALTER CORTEX SEARCH SERVICE ... SUSPEND SERVING</code> (the <code>OPERATE</code> privilege covers that).</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Putting <code>SEARCH_PREVIEW</code> behind an app.</strong> Use the REST or Python API.</li>
+<li><strong>Forgetting the service bills at rest.</strong> Serving compute runs while the service is available.</li>
+<li><strong>Listing a column in <code>ATTRIBUTES</code> that the source query does not select.</strong> The create fails.</li>
+<li><strong>A <code>TARGET_LAG</code> longer than the table&rsquo;s retention.</strong> The service may lose track of changes and need recreating.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>ALTER CORTEX SEARCH SERVICE: https://docs.snowflake.com/en/sql-reference/sql/alter-cortex-search</li>
+<li>Cortex Search overview: https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-search/cortex-search-overview</li>
+<li>CREATE CORTEX SEARCH SERVICE: https://docs.snowflake.com/en/sql-reference/sql/create-cortex-search</li>
+<li>Querying a service: https://docs.snowflake.com/en/user-guide/snowflake-cortex/cortex-search/query-cortex-search-service</li>
+</ul>
+</body>
+</html>
