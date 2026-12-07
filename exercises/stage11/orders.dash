@@ -1,0 +1,230 @@
+{
+  "_todo": "TODO: fill in datasources with three entries: ds-kpi-orders, ds-orders-by-month and ds-orders-by-status. Each is {type: sql, columns: [{name, type}], sql}. Delete this _todo line when you are done.",
+  "spec_version": 2,
+  "spec_revision": 5,
+  "version": 2,
+  "title": "Orders",
+  "scopes": {
+    "main": {}
+  },
+  "tabs": [
+    {
+      "order": 0,
+      "tab_id": "default",
+      "title": "Overview",
+      "tiles": [
+        {
+          "tile_id": "header",
+          "type": "text",
+          "text": "# Orders\nOrders from the Stage 7 dbt marts `DBT_PROD.ORDERS` and `DBT_PROD.CUSTOMER_ORDERS`, one row per order."
+        },
+        {
+          "tile_id": "kpi-orders",
+          "title": "Orders",
+          "type": "chart",
+          "spec": {
+            "$schema": "https://vega.github.io/schema/vega-lite/v5.json",
+            "width": 400,
+            "height": 200,
+            "padding": 0,
+            "data": {
+              "name": "values"
+            },
+            "transform": [
+              {
+                "calculate": "format(datum['ORDERS'], ',.0f')",
+                "as": "bigNumberText"
+              }
+            ],
+            "layer": [
+              {
+                "mark": {
+                  "type": "text",
+                  "align": "center",
+                  "baseline": "middle",
+                  "fontWeight": "bold",
+                  "fontSize": {
+                    "expr": "width >= 140 ? 40 : (width >= 90 ? 24 : 14)"
+                  },
+                  "color": "#1e252f"
+                },
+                "encoding": {
+                  "x": {
+                    "value": {
+                      "expr": "width / 2"
+                    }
+                  },
+                  "y": {
+                    "value": {
+                      "expr": "height / 2 - 10"
+                    }
+                  },
+                  "text": {
+                    "field": "bigNumberText"
+                  }
+                }
+              },
+              {
+                "mark": {
+                  "type": "text",
+                  "align": "center",
+                  "baseline": "middle",
+                  "fontSize": 12,
+                  "color": "#5d6a85"
+                },
+                "encoding": {
+                  "x": {
+                    "value": {
+                      "expr": "width / 2"
+                    }
+                  },
+                  "y": {
+                    "value": {
+                      "expr": "height / 2 + 28"
+                    }
+                  },
+                  "text": {
+                    "value": "orders in DBT_PROD.ORDERS"
+                  }
+                }
+              }
+            ],
+            "config": {
+              "view": {
+                "stroke": null
+              },
+              "mark": {
+                "tooltip": false
+              }
+            },
+            "usermeta": {
+              "snowflake": {
+                "chartType": "scorecard",
+                "scorecardConfig": {
+                  "currentColumn": "ORDERS",
+                  "format": "decimal",
+                  "decimals": 0,
+                  "abbreviate": false,
+                  "comparisonEnabled": false,
+                  "sparklineEnabled": false,
+                  "labelEnabled": true,
+                  "labelText": "orders in DBT_PROD.ORDERS"
+                }
+              }
+            },
+            "title": ""
+          },
+          "datasources": [
+            "ds-kpi-orders"
+          ],
+          "scope": "main"
+        },
+        {
+          "tile_id": "orders-by-month",
+          "title": "Orders per month",
+          "type": "chart",
+          "spec": {
+            "mark": {
+              "type": "line",
+              "interpolate": "monotone",
+              "clip": true,
+              "point": true,
+              "strokeWidth": 2.5
+            },
+            "encoding": {
+              "x": {
+                "field": "ORDER_MONTH",
+                "type": "temporal",
+                "title": "Month"
+              },
+              "y": {
+                "field": "ORDERS",
+                "type": "quantitative",
+                "title": "Orders",
+                "scale": {
+                  "zero": true
+                }
+              },
+              "tooltip": [
+                {
+                  "field": "ORDER_MONTH",
+                  "type": "temporal",
+                  "format": "%b %Y",
+                  "title": "Month"
+                },
+                {
+                  "field": "ORDERS",
+                  "type": "quantitative",
+                  "title": "Orders"
+                }
+              ]
+            }
+          },
+          "datasources": [
+            "ds-orders-by-month"
+          ],
+          "scope": "main"
+        },
+        {
+          "tile_id": "orders-by-status",
+          "title": "Orders and customers per status",
+          "type": "table",
+          "spec": {
+            "columns": [
+              {
+                "field": "STATUS",
+                "label": "Status"
+              },
+              {
+                "field": "ORDERS",
+                "label": "Orders"
+              },
+              {
+                "field": "CUSTOMERS",
+                "label": "Customers"
+              }
+            ]
+          },
+          "datasources": [
+            "ds-orders-by-status"
+          ],
+          "scope": "main"
+        }
+      ]
+    }
+  ],
+  "layout": {
+    "default": {
+      "meta": {
+        "default": true
+      },
+      "positions": {
+        "header": {
+          "x": 0,
+          "y": 0,
+          "w": 12,
+          "h": 2
+        },
+        "kpi-orders": {
+          "x": 0,
+          "y": 2,
+          "w": 4,
+          "h": 4
+        },
+        "orders-by-month": {
+          "x": 4,
+          "y": 2,
+          "w": 8,
+          "h": 4
+        },
+        "orders-by-status": {
+          "x": 0,
+          "y": 6,
+          "w": 12,
+          "h": 5
+        }
+      }
+    }
+  },
+  "datasources": {}
+}

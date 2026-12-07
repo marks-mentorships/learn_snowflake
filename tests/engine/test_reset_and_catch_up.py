@@ -125,7 +125,7 @@ def test_catch_up_zero_runs_only_stage_zero(monkeypatch):
 
 def test_catch_up_missing_stage_lists_available(monkeypatch):
     _patch(monkeypatch, FakeConnection())
-    result = runner.invoke(cli_main.app, ["catch-up", "11"])
+    result = runner.invoke(cli_main.app, ["catch-up", "12"])
     assert result.exit_code != 0
     assert "0" in result.output and "1" in result.output
 
@@ -231,7 +231,7 @@ def test_catch_up_workspace_upload_has_live_version_and_commit():
 
 def test_catch_up_sql_is_idempotent():
     for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6", "stage7", "stage8", "stage9",
-                 "stage10"):
+                 "stage10", "stage11"):
         text = (ROOT / f"setup/catch_up/{name}.sql").read_text().upper()
         exempt = "VIEW|PROCEDURE" if name == "stage10" else "VIEW"
         without_views = re.sub(rf"CREATE\s+OR\s+REPLACE\s+({exempt})\b", "", text)
@@ -487,3 +487,36 @@ def test_stage10_builds_the_python_objects_then_pushes_the_notebook_last():
     assert targets and all(t.startswith("LEARN_SNOWFLAKE.WORK.") for t in targets), targets
     assert "CREATE WORKSPACE" not in body
     assert len(re.findall(r"OR\s+REPLACE", body)) == 1
+
+
+def test_stage11_creates_the_app_then_pushes_the_solved_dashboard_last():
+    stmts = _split("stage11")
+    flat = [" ".join(s.split()) for s in stmts]
+    assert flat[:2] == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"]
+    header = (ROOT / "setup/catch_up/stage11.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage10.sql" in header
+    assert "DBT_PROD" in "\n".join((ROOT / "setup/catch_up/stage11.sql").read_text().splitlines()[:6])
+
+    def at(prefix):
+        return next(i for i, s in enumerate(flat) if s.upper().startswith(prefix))
+
+    stage = at("CREATE STAGE IF NOT EXISTS LEARN_SNOWFLAKE.WORK.APPS")
+    puts = [i for i, s in enumerate(flat) if s.startswith("PUT file://exercises/stage11/orders_app/")]
+    create = at("CREATE STREAMLIT IF NOT EXISTS LEARN_SNOWFLAKE.WORK.ORDERS_APP")
+    guard = at("EXECUTE IMMEDIATE $$")
+    assert stage < min(puts) and len(puts) == 2 and max(puts) < create < guard
+    assert flat[create].endswith("RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME';")
+    assert "ADD LIVE VERSION FROM LAST" in flat[guard] and "IF (live = 0) THEN" in flat[guard]
+    assert stmts[guard].rstrip().endswith("$$;")
+
+    ws = "ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS"
+    assert flat[-3] == f"{ws} ADD LIVE VERSION FROM LAST;"
+    assert flat[-2].startswith("PUT file://setup/catch_up/files/orders.dash "
+                               "'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/dashboards/'")
+    assert flat[-1] == f"{ws} COMMIT;"
+    assert "exercises/stage11/orders.dash" not in "\n".join(flat)
+    body = "\n".join(flat).upper()
+    assert "OR REPLACE" not in body and "CREATE WORKSPACE" not in body and "RAW_" not in body
+    # the guard in the catch-up file is the one hint 3 teaches
+    hint = (ROOT / "hints/stage11/orders_app.md").read_text().split("## Hint 3", 1)[1]
+    assert " ".join(stmts[guard].split()) in " ".join(hint.split())

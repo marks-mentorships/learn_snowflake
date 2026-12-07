@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Dashboard, Streamlit app or BI tool</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Dashboard, Streamlit app or BI tool</h1>
+<p>You now have the same orders data in two forms: a <code>.dash</code> file and a Streamlit app. A third option is a BI tool outside Snowflake: Tableau, Power BI, Looker, Metabase, Sigma. This lesson is about which to pick. There is no winner. The questions below decide.</p>
+<h2>Side by side</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Snowflake Dashboard</th>
+<th>Streamlit in Snowflake</th>
+<th>BI tool outside Snowflake</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>What you write</td>
+<td>JSON, with SQL in each datasource; or tiles in Snowsight; or a sentence to Cortex Code</td>
+<td>Python</td>
+<td>clicks and drag, in the tool</td>
+</tr>
+<tr>
+<td>Runs as</td>
+<td>the viewer&rsquo;s role (caller&rsquo;s rights)</td>
+<td>the owner&rsquo;s role (owner&rsquo;s rights)</td>
+<td>the tool&rsquo;s connection user, or each viewer if the tool passes identity through</td>
+</tr>
+<tr>
+<td>Interactivity</td>
+<td>filters, tabs, hierarchies, drill-down, chart actions</td>
+<td>anything Python can do: forms, buttons, writing back to a table</td>
+<td>what the tool offers</td>
+</tr>
+<tr>
+<td>Compute</td>
+<td>the viewer&rsquo;s warehouse, per viewer</td>
+<td>the app&rsquo;s query warehouse (or a compute pool)</td>
+<td>a warehouse the tool connects to, plus the tool&rsquo;s own license</td>
+</tr>
+<tr>
+<td>Where it lives</td>
+<td>a file in a workspace, published as an artifact</td>
+<td>a <code>STREAMLIT</code> object in a schema</td>
+<td>the tool&rsquo;s server or cloud</td>
+</tr>
+<tr>
+<td>On a trial</td>
+<td>yes, all accounts</td>
+<td>yes, on the warehouse runtime</td>
+<td>yes, if the tool can connect</td>
+</tr>
+</tbody>
+</table>
+<h2>Pick a dashboard when</h2>
+<ul>
+<li>The question is &ldquo;how are we doing&rdquo;: a few numbers, a trend, a table.</li>
+<li>Each viewer should see only what their role may read. Caller&rsquo;s rights enforce that without extra code, and the masking and row access policies from Stage 8 apply.</li>
+<li>Anyone who writes SQL should be able to change it, and a file in a workspace, or in git, is the right place for it.</li>
+</ul>
+<h2>Pick a Streamlit app when</h2>
+<ul>
+<li>The page needs logic: a form that writes a row, a model score, a chart type no dashboard offers, or a multi-step flow.</li>
+<li>The same code should also run in tests or locally, since it is Python.</li>
+<li>You accept owner&rsquo;s rights: the app shows data through the owner&rsquo;s role, so what viewers see is what you code, not what their own role allows. Build it with a dedicated role.</li>
+</ul>
+<h2>Pick an outside BI tool when</h2>
+<ul>
+<li>Your company already runs one, with its own governance, scheduling, email delivery and a catalog of reports.</li>
+<li>Viewers are outside your Snowflake account. A dashboard artifact needs the viewer to sign in to the same account with a grant.</li>
+<li>The tool&rsquo;s modeling layer already holds the metric definitions.</li>
+</ul>
+<p>A BI tool works well on top of the dbt marts. Whatever you pick, keep the logic that defines a number in one place. The three queries in <code>orders.dash</code> and the one in <code>streamlit_app.py</code> all count orders from <code>DBT_PROD.ORDERS</code>, so they agree. A fourth tool that counts raw rows from <code>RAW_ORDERS</code> would also say 99 today and drift tomorrow. Define it once in dbt, and read the mart everywhere.</p>
+<h2>Cost</h2>
+<p>Each choice costs credits in a different place. A dashboard runs its queries on every viewer&rsquo;s warehouse each time it opens. A Streamlit app keeps its query warehouse running while a viewer has it open and queries again on every widget change. A BI tool queries from its own connection, often with a cache that cuts repeat queries and with its own license on top. For the same orders question, all three read 99 rows from one table in milliseconds; the difference shows up with many viewers or large tables. Put a resource monitor on the warehouse any of them uses, as <code>LEARN_MONITOR</code> does for <code>LEARN_WH</code>.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Building a Streamlit app for a static report.</strong> A dashboard needs no Python and respects each viewer&rsquo;s privileges.</li>
+<li><strong>Treating owner&rsquo;s rights as a detail.</strong> An app owned by <code>ACCOUNTADMIN</code> can show anything <code>ACCOUNTADMIN</code> can read to anyone with <code>USAGE</code>.</li>
+<li><strong>Defining a metric in three places.</strong> Count it once, in a dbt model.</li>
+<li><strong>Leaving an app open.</strong> The warehouse behind it keeps resuming.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>Snowflake Dashboards: https://docs.snowflake.com/en/user-guide/snowflake-dashboards</li>
+<li>Owner&rsquo;s rights in Streamlit in Snowflake: https://docs.snowflake.com/en/developer-guide/streamlit/owners-rights</li>
+<li>Create and share a dashboard or HTML report: https://docs.snowflake.com/en/user-guide/snowflake-artifacts-create-share</li>
+</ul>
+</body>
+</html>

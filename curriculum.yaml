@@ -1503,3 +1503,67 @@ stages:
             - type: workspace_file_exists
               workspace: LEARN_SNOWFLAKE.WORK.COURSE_WS
               path: notebooks/explore_orders.ipynb
+
+  - id: stage_11_dashboards
+    title: "Stage 11 — Dashboards"
+    items:
+      - id: snowflake_dashboards
+        title: "Snowflake Dashboards"
+        type: lesson
+        file: lessons/stage11/snowflake_dashboards.html
+
+      - id: orders_dash
+        title: "Write the datasources of a dashboard"
+        type: exercise
+        lesson:   lessons/stage11/snowflake_dashboards.html
+        exercise: exercises/stage11/orders.dash
+        original: originals/stage11/orders.dash
+        hints:    hints/stage11/orders_dash.md
+        quiz:     quiz/stage11.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+              path: exercises/stage11/push_dash.sql
+            - type: workspace_file_exists
+              workspace: LEARN_SNOWFLAKE.WORK.COURSE_WS
+              path: dashboards/orders.dash
+            - type: dash_valid
+              workspace: LEARN_SNOWFLAKE.WORK.COURSE_WS
+              path: dashboards/orders.dash
+              min_tiles: 4
+
+      - id: streamlit_in_snowflake
+        title: "Streamlit in Snowflake"
+        type: lesson
+        file: lessons/stage11/streamlit_in_snowflake.html
+
+      - id: orders_app
+        title: "Deploy a Streamlit app"
+        type: exercise
+        lesson:   lessons/stage11/streamlit_in_snowflake.html
+        exercise: exercises/stage11/orders_app.sql
+        original: originals/stage11/orders_app.sql
+        hints:    hints/stage11/orders_app.md
+        quiz:     quiz/stage11.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: stage_file_exists
+              stage: "@LEARN_SNOWFLAKE.WORK.APPS"
+              path: orders_app/streamlit_app.py
+            - type: stage_file_exists
+              stage: "@LEARN_SNOWFLAKE.WORK.APPS"
+              path: orders_app/environment.yml
+            - type: streamlit_exists
+              name: LEARN_SNOWFLAKE.WORK.ORDERS_APP
+              main_file: streamlit_app.py
+              runtime: SYSTEM$WAREHOUSE_RUNTIME
+              query_warehouse: LEARN_WH
+              live_version: true
+
+      - id: choosing_a_dashboard
+        title: "Dashboard, Streamlit app or BI tool"
+        type: lesson
+        file: lessons/stage11/choosing_a_dashboard.html
