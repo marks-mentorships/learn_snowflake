@@ -682,7 +682,6 @@ def _hint3_json(item_id: str) -> dict:
 def _dash_with(datasources: dict) -> str:
     """The shipped scaffold with its datasources replaced, as a learner would leave the file."""
     dash = json.loads((STAGE11 / "orders.dash").read_text())
-    dash.pop("_todo", None)
     dash["datasources"] = datasources
     return json.dumps(dash)
 
@@ -703,7 +702,8 @@ def _run_dash_valid(tmp_path, monkeypatch, content: str, conn):
 def test_orders_dash_scaffold_follows_revenue_pulse_and_ships_no_datasources():
     dash = json.loads((STAGE11 / "orders.dash").read_text())
     assert (dash["spec_version"], dash["spec_revision"], dash["version"]) == (2, 5, 2)
-    assert dash["datasources"] == {}
+    assert dash["datasources"] == {} and "_todo" not in dash
+    assert set(dash) == set(json.loads((ROOT / "setup/catch_up/files/orders.dash").read_text()))
     tiles = {t["tile_id"]: t for tab in dash["tabs"] for t in tab["tiles"]}
     assert {k: v["type"] for k, v in tiles.items()} == {
         "header": "text", "kpi-orders": "chart", "orders-by-month": "chart", "orders-by-status": "table"}
@@ -724,7 +724,7 @@ def test_orders_dash_scaffold_fails_dash_valid_until_datasources_are_written(tmp
     tests = _run_dash_valid(tmp_path, monkeypatch, (STAGE11 / "orders.dash").read_text(), conn)
     failed = [t for t in tests if not t.passed]
     assert len(failed) == 1 and failed[0].name.endswith("has the right shape")
-    assert "kpi-orders" in failed[0].message and "ds-kpi-orders" in failed[0].message
+    assert failed[0].message == "tile `kpi-orders` lists datasource `ds-kpi-orders`, which is not in datasources"
     assert conn.executed == []
 
 

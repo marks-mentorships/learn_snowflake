@@ -28,7 +28,7 @@ Tabs, filters and hierarchies are in the format and in `revenue_pulse.dash`. Thi
 | `orders-by-month` | chart, a line | `ds-orders-by-month` |
 | `orders-by-status` | table | `ds-orders-by-status` |
 
-The tabs, tiles, layout and chart specs are finished. The `datasources` object is empty, and you write its three entries. A datasource has this shape:
+The tabs, tiles, layout and chart specs are finished. The `datasources` object is empty (`"datasources": {}`), and you write its three entries: `ds-kpi-orders`, `ds-orders-by-month` and `ds-orders-by-status`, the ids the tiles list. Until you do, the check fails at the shape step and names the first tile and the datasource id it is missing. A datasource has this shape:
 
 ```json
 "ds-kpi-orders": {
@@ -86,7 +86,7 @@ Deleting, renaming or moving the source `.dash` file can break the artifact's li
 
 ## Walkthrough
 
-1. Open `exercises/stage11/orders.dash`. Write the three entries of `datasources` and delete the `_todo` line.
+1. Open `exercises/stage11/orders.dash`. Write the three entries of `datasources`: the file has none, and the tiles already name the ids they read.
 2. Press `v`. The check runs `push_dash.sql`, finds `dashboards/orders.dash` in the workspace and runs the three queries.
 3. Optional, ungraded: open the file in Snowsight, publish it and open the artifact.
 

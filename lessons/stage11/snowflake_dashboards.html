@@ -58,7 +58,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 </tr>
 </tbody>
 </table>
-<p>The tabs, tiles, layout and chart specs are finished. The <code>datasources</code> object is empty, and you write its three entries. A datasource has this shape:</p>
+<p>The tabs, tiles, layout and chart specs are finished. The <code>datasources</code> object is empty (<code>"datasources": {}</code>), and you write its three entries: <code>ds-kpi-orders</code>, <code>ds-orders-by-month</code> and <code>ds-orders-by-status</code>, the ids the tiles list. Until you do, the check fails at the shape step and names the first tile and the datasource id it is missing. A datasource has this shape:</p>
 <pre><code class="language-json">&quot;ds-kpi-orders&quot;: {
   &quot;type&quot;: &quot;sql&quot;,
   &quot;columns&quot;: [{ &quot;name&quot;: &quot;ORDERS&quot;, &quot;type&quot;: &quot;NUMBER&quot; }],
@@ -102,7 +102,7 @@ ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;
 </ul>
 <h2>Walkthrough</h2>
 <ol>
-<li>Open <code>exercises/stage11/orders.dash</code>. Write the three entries of <code>datasources</code> and delete the <code>_todo</code> line.</li>
+<li>Open <code>exercises/stage11/orders.dash</code>. Write the three entries of <code>datasources</code>: the file has none, and the tiles already name the ids they read.</li>
 <li>Press <code>v</code>. The check runs <code>push_dash.sql</code>, finds <code>dashboards/orders.dash</code> in the workspace and runs the three queries.</li>
 <li>Optional, ungraded: open the file in Snowsight, publish it and open the artifact.</li>
 </ol>

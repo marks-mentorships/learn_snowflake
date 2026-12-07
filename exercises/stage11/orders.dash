@@ -1,5 +1,4 @@
 {
-  "_todo": "TODO: fill in datasources with three entries: ds-kpi-orders, ds-orders-by-month and ds-orders-by-status. Each is {type: sql, columns: [{name, type}], sql}. Delete this _todo line when you are done.",
   "spec_version": 2,
   "spec_revision": 5,
   "version": 2,

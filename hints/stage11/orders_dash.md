@@ -1,6 +1,6 @@
 ## Hint 1
 
-Only the `datasources` object at the bottom of `orders.dash` is empty. The tiles above it already name the three datasources they read:
+Only the `datasources` object at the bottom of `orders.dash` is empty (`"datasources": {}`), and nothing else needs to change. Until you fill it, the check fails and names the first tile, `kpi-orders`, and its missing datasource `ds-kpi-orders`. The tiles above already name the three datasources they read:
 
 - `kpi-orders` reads `ds-kpi-orders`.
 - `orders-by-month` reads `ds-orders-by-month`.
@@ -34,7 +34,7 @@ A JSON file has no comments and no trailing commas. A comma after the last entry
 
 ## Hint 3
 
-Replace the empty `"datasources": {}` at the bottom of `orders.dash` with this, and delete the `_todo` line at the top:
+Replace the empty `"datasources": {}` at the bottom of `orders.dash` with this:
 
 ```json
 {
