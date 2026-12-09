@@ -24,6 +24,8 @@ The files need storage. There are two options, and you pick one with `EXTERNAL_V
 
 `SNOWFLAKE_MANAGED` is a reserved value. The docs: it "is not a user-created external volume object; you don't run `CREATE EXTERNAL VOLUME` for it." When the catalog is Snowflake, it is also the default external volume, unless a different default is set at the schema, database or account level. Transient Iceberg tables work only on Snowflake storage. The trial page's list of features not available on trial accounts does not name Iceberg tables or Snowflake storage, which is why this stage can create one.
 
+![EXTERNAL_VOLUME = 'SNOWFLAKE_MANAGED' keeps the Iceberg files in storage Snowflake provides, with no volume to create, fail-safe for permanent tables and the storage billed by Snowflake, while your own volume on S3, GCS or Azure needs setup, has no fail-safe and is billed by your cloud.](../../images/stage12/iceberg_tables/files_live.png)
+
 ## Create one
 
 The docs' own example:
@@ -62,6 +64,8 @@ Snowflake-managed Iceberg tables can be read by external engines through **Horiz
 - The engine signs in as a Snowflake role, with external OAuth, a key pair, a programmatic access token (PAT) or workload identity. The role needs `SELECT` on the table and `USAGE` on its database and schema.
 - With the header `X-Iceberg-Access-Delegation: vended-credentials`, Snowflake hands the engine short-lived credentials for the storage.
 - In Spark, the catalog setting `warehouse` is your Snowflake database name, not a virtual warehouse.
+
+![ORDERS_ICEBERG uses Snowflake as its catalog, which points to a metadata file, which lists the Parquet data files holding the 99 copied orders in Snowflake storage, and another engine such as Spark, Trino or DuckDB reads the same files by signing in through Horizon Catalog.](../../images/stage12/iceberg_tables/iceberg_orders.png)
 
 The docs list limits. Only Snowflake-managed Iceberg tables work. From an external engine you cannot run `CREATE TABLE AS SELECT`, use equality deletes, roll back to an earlier snapshot or register a table.
 

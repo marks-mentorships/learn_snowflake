@@ -13,6 +13,8 @@ You now have the same orders data in two forms: a `.dash` file and a Streamlit a
 | Where it lives | a file in a workspace, published as an artifact | a `STREAMLIT` object in a schema | the tool's server or cloud |
 | On a trial | yes, all accounts | yes, on the warehouse runtime | yes, if the tool can connect |
 
+![a dashboard runs as the viewer's role, a Streamlit app as its owner's role, and a BI tool as its connection user, yet all three should read the same 99 orders from DBT_PROD.ORDERS, with the number defined once in dbt.](../../images/stage11/choosing_a_dashboard/three_options.png)
+
 ## Pick a dashboard when
 
 - The question is "how are we doing": a few numbers, a trend, a table.

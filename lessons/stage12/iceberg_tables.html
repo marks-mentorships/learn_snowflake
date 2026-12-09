@@ -54,6 +54,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 </tbody>
 </table>
 <p><code>SNOWFLAKE_MANAGED</code> is a reserved value. The docs: it &ldquo;is not a user-created external volume object; you don&rsquo;t run <code>CREATE EXTERNAL VOLUME</code> for it.&rdquo; When the catalog is Snowflake, it is also the default external volume, unless a different default is set at the schema, database or account level. Transient Iceberg tables work only on Snowflake storage. The trial page&rsquo;s list of features not available on trial accounts does not name Iceberg tables or Snowflake storage, which is why this stage can create one.</p>
+<p><img alt="EXTERNAL_VOLUME = 'SNOWFLAKE_MANAGED' keeps the Iceberg files in storage Snowflake provides, with no volume to create, fail-safe for permanent tables and the storage billed by Snowflake, while your own volume on S3, GCS or Azure needs setup, has no fail-safe and is billed by your cloud." src="../../images/stage12/iceberg_tables/files_live.png" /></p>
 <h2>Create one</h2>
 <p>The docs&rsquo; own example:</p>
 <pre><code class="language-sql">CREATE ICEBERG TABLE my_iceberg_table (col1 int)
@@ -80,6 +81,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li>With the header <code>X-Iceberg-Access-Delegation: vended-credentials</code>, Snowflake hands the engine short-lived credentials for the storage.</li>
 <li>In Spark, the catalog setting <code>warehouse</code> is your Snowflake database name, not a virtual warehouse.</li>
 </ul>
+<p><img alt="ORDERS_ICEBERG uses Snowflake as its catalog, which points to a metadata file, which lists the Parquet data files holding the 99 copied orders in Snowflake storage, and another engine such as Spark, Trino or DuckDB reads the same files by signing in through Horizon Catalog." src="../../images/stage12/iceberg_tables/iceberg_orders.png" /></p>
 <p>The docs list limits. Only Snowflake-managed Iceberg tables work. From an external engine you cannot run <code>CREATE TABLE AS SELECT</code>, use equality deletes, roll back to an earlier snapshot or register a table.</p>
 <h2>What it costs</h2>
 <p>The docs, by item:</p>

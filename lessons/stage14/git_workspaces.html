@@ -27,6 +27,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <p>Two points trip people up before the first click.</p>
 <p><strong>You cannot connect <code>COURSE_WS</code> to a Git repository.</strong> The docs: &ldquo;An existing private or shared workspace can&rsquo;t be connected to a Git repository.&rdquo; The page says nothing about workspaces made with <code>CREATE WORKSPACE</code>, which is how the course made <code>COURSE_WS</code>, so plan as if it cannot be done. The path that works is the reverse: create a <strong>new</strong> workspace from a repository, then copy the files you want to keep into it and commit.</p>
 <p><strong>A Git workspace belongs to you, not to a role.</strong> The docs: it &ldquo;is always owned by the user who creates it&rdquo; and &ldquo;you can&rsquo;t share a Git workspace with other users or roles, so each user who wants to work with the repository creates their own Git workspace.&rdquo; If a task or stored procedure must read files from a repository, use a <strong>Git repository clone</strong> instead, which is a read-only object owned by a role.</p>
+<p><img alt="a Git workspace is a new workspace created from a repository, owned by you and not shared, while COURSE_WS cannot be connected so you copy its files in; pushing and pulling moves files, never tables." src="../../images/stage14/git_workspaces/git_workspace.png" /></p>
 <p>To create one in Snowsight:</p>
 <ol>
 <li>Open <strong>Projects &gt; Workspaces</strong>, and in the Workspaces menu select <strong>From Git repository</strong>.</li>

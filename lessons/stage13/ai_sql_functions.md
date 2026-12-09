@@ -37,6 +37,8 @@ The model name comes from the docs' own example. Which models you can use depend
 
 The `LIMIT 5` is the most important line. The function runs for every row the query returns, and every call costs money.
 
+![an AI function runs once per row the query returns and bills the tokens it reads and writes, so LIMIT 5 on CUSTOMER_ORDERS makes 5 model calls where no LIMIT would make 100; on a trial the AI features need a card on file.](../../images/stage13/ai_sql_functions/ai_per_row.png)
+
 ## AI_CLASSIFY
 
 ```sql

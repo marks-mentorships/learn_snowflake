@@ -43,6 +43,8 @@ GRANT IMPORTED PRIVILEGES ON DATABASE ORDERS_FROM_PROVIDER TO ROLE LEARN_ROLE;
 
 `IMPORTED PRIVILEGES` is how a consumer opens the shared database to its own roles. The view hides `USER_ID`, which the provider chose not to share. The course does not run this block, and `RAW` stays as it is.
 
+![a provider puts a secure view of RAW_ORDERS into the share ORDERS_SHARE and the consumer account builds a read-only database from it, with no copy of the data; a plain view is refused by a default share, and this is a read-only example the course never runs.](../../images/stage12/secure_sharing/share_flow.png)
+
 ## Same region only
 
 A direct share works only with accounts in the same region. To share across regions or clouds, the docs point to **listings**, the next lesson.

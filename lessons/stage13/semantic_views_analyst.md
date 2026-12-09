@@ -67,6 +67,8 @@ The body holds the question and the view name:
 
 The response has content blocks of type `text`, `suggestions` or `sql`. The `sql` block holds the generated statement. The API returns it, and running it is a separate step on a warehouse of yours. Your role needs the `SNOWFLAKE.CORTEX_USER` or `SNOWFLAKE.CORTEX_ANALYST_USER` database role and `SELECT` on the tables.
 
+![ORDERS_SV holds only definitions over the DBT_PROD marts, Cortex Analyst turns a plain-English question into a SQL statement using them and returns that SQL, and you run it on a warehouse, so the rows never come from the API.](../../images/stage13/semantic_views_analyst/semantic_view.png)
+
 The docs now recommend moving to Cortex Agents, which support everything Analyst does with better answers, and an agent can take a semantic view as a tool. **Snowflake CoWork**, the conversational application that business users open in Snowsight, is built on that: it uses Cortex Analyst for questions over structured data, Cortex Search for documents, and an agent to pick between them. You may still see it under its earlier name, Snowflake Intelligence. The CoWork page states no price of its own.
 
 ## What it costs

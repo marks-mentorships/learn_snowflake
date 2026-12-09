@@ -170,7 +170,7 @@ uv run snowflake-learn catch-up N      # run every stage file from 0 to N to reb
                                        # the course objects up to the end of stage N
 ```
 
-`catch-up` is for a new account. If your trial ends, sign up again with a different email, update `connections.toml`, and run `catch-up` with the last stage you finished. `catch-up N` runs `setup/catch_up/stage0.sql` up to `stageN.sql`, in order, from the course folder so the `PUT` paths in Stages 3, 4 and 10 resolve. If one file fails, it prints the error and keeps going with the next file, then exits with an error at the end. It is safe to run twice. Your progress file stays on your machine, so you continue where you were.
+`catch-up` is for a new account. If your trial ends, sign up again with a different email, update `connections.toml`, and run `catch-up` with the last stage you finished. `catch-up N` runs `setup/catch_up/stage0.sql` up to `stageN.sql`, in order, from the course folder so the `PUT` paths in Stages 3, 4, 10 and 11 resolve. If one file fails, it prints the error and keeps going with the next file, then exits with an error at the end. It is safe to run twice. Your progress file stays on your machine, so you continue where you were.
 
 On a new account, `catch-up 2` creates `LEARN_SVC` without a public key. Set the key with the `ALTER USER` from the lesson "Service users and key pairs" before you use `[learn_svc]`.
 
@@ -185,11 +185,13 @@ That rebuilds `DBT_DEV`. Run "Run dbt against a cloned CI schema" again for `DBT
 
 `catch-up 8` rebuilds the Stage 8 tables, policies and tag, and runs `SYSTEM$CLASSIFY`. `catch-up 9` reads `SNOWFLAKE_SAMPLE_DATA`, so create that database first if your account lacks it (the lesson "Reading a query profile" shows how). It copies `ORDERS_SAMPLE`, sets the clustering key with Automatic Clustering suspended, and adds search optimization, whose first build bills serverless credits once. `catch-up 10` creates `ORDER_SIZE` and `BUILD_PAYMENT_TOTALS`, calls the procedure, and builds `CUSTOMER_LTV` (62 rows) with plain SQL, so it needs neither uv nor Snowpark. It then pushes `explore_orders.ipynb` to `COURSE_WS`, last, so a workspace error cannot block the rest. If it stops between `ADD LIVE VERSION` and `COMMIT`, run `ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;` once, then run `catch-up 10` again. Nothing in the catch-up files runs the notebook.
 
+`catch-up 11` creates the stage `APPS`, uploads the Streamlit files and creates `ORDERS_APP` on the warehouse runtime, adds its live version only if it has none, and pushes the solved dashboard from `setup/catch_up/files/orders.dash` (not your exercise file) to `COURSE_WS` as `dashboards/orders.dash`, last. It builds no dbt schemas, so the app and the dashboard show errors until `DBT_PROD` exists: after `catch-up 7`, run the two dbt Projects on Snowflake exercises again first, as above. If it stops between `ADD LIVE VERSION` and `COMMIT`, run `ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;` and run it again. `catch-up 12` creates the Iceberg table `ORDERS_ICEBERG` on Snowflake storage and copies `RAW_ORDERS` into it only while it is empty, so a second run keeps 99 rows; it only reads `RAW`. Stages 13 and 14 create nothing, so `catch-up 13` and `catch-up 14` add only a `SELECT 1` after `catch-up 12`.
+
 ## How exercises work
 
 Each item is a lesson or an exercise. For a lesson, press `l` to read it, then `n` to move on. For an exercise, read the lesson, then edit the SQL file the CLI points you at, such as `exercises/stage0/course_setup.sql`. Press `v`. The checker runs your file against your account, then reads the objects it made and compares each setting. Fix any failure and press `v` again. Press `n` once every check passes.
 
-The course keeps what it creates in a few named objects: database `LEARN_SNOWFLAKE` with schema `WORK`, warehouses `LEARN_WH` and `LEARN_WH_LOAD`, role `LEARN_ROLE`, resource monitor `LEARN_MONITOR`, and the shared workspace `LEARN_SNOWFLAKE.WORK.COURSE_WS`. Stage 2 adds the read-only role `LEARN_READER`, the service user `LEARN_SVC` and the schema `LEARN_SNOWFLAKE.RAW`. Stage 3 adds the file format `CSV_FMT`, the stage `LANDING` and the tables `RAW_CUSTOMERS` (100 rows), `RAW_ORDERS` (99) and `RAW_PAYMENTS` (113) in `RAW`. Stage 4 adds `RAW.ORDER_EVENTS` (117 events in one `VARIANT` column) and the view `WORK.LATEST_ORDER_STATUS`. Stage 5 adds `WORK.ORDERS_TT` (95 rows), `WORK.ORDERS_RESTORED` (99, retention 7 days), the transient table `WORK.SCRATCH` and the schema `RAW_DEV`, a clone of `RAW` with 89 orders. Stage 6 adds `ORDERS_SRC`, the stream `ORDERS_STREAM`, `ORDERS_CURRENT`, the tasks `APPLY_ORDERS`, `GRAPH_ROOT` and `GRAPH_CHILD`, and the dynamic tables `CUSTOMER_ORDER_COUNTS` (62 rows) and `CUSTOMER_SCD2` (8 rows, 5 current) in `WORK`. Stage 7 adds the role `LEARN_TRANSFORMER`, the service user `LEARN_DBT`, the dbt schemas `DBT_DEV`, `DBT_CI` and `DBT_PROD`, the dbt project object `WORK.LEARN_DBT` and the task `WORK.DBT_NIGHTLY`. Stage 8 adds `CUSTOMERS_PII` (100 rows), `ORDERS_GOV` (99) and the mapping table `STATUS_ACCESS` in `WORK`, the masking policies `EMAIL_MASK` and `PII_TAG_MASK`, the row access policy `ORDERS_BY_STATUS` and the tag `PII`, and gives `LEARN_READER` `USAGE` on `WORK` and `SELECT` on those two tables. Stage 9 copies the TPC-H orders from `SNOWFLAKE_SAMPLE_DATA` into `WORK.ORDERS_SAMPLE` (1,500,000 rows), clusters it by `O_ORDERDATE` with Automatic Clustering suspended, and adds search optimization on `O_CUSTKEY`; query acceleration is only estimated. Stage 10 adds the Python function `WORK.ORDER_SIZE`, the Python procedure `WORK.BUILD_PAYMENT_TOTALS` and the tables `WORK.PAYMENT_TOTALS` (4 rows) and `WORK.CUSTOMER_LTV` (62 rows), and puts `notebooks/explore_orders.ipynb` in `COURSE_WS`. Its Snowpark script runs in its own environment with `uv run --script exercises/stage10/customer_ltv.py`, because Snowpark needs connector 4 and the course uses connector 5.
+The course keeps what it creates in a few named objects: database `LEARN_SNOWFLAKE` with schema `WORK`, warehouses `LEARN_WH` and `LEARN_WH_LOAD`, role `LEARN_ROLE`, resource monitor `LEARN_MONITOR`, and the shared workspace `LEARN_SNOWFLAKE.WORK.COURSE_WS`. Stage 2 adds the read-only role `LEARN_READER`, the service user `LEARN_SVC` and the schema `LEARN_SNOWFLAKE.RAW`. Stage 3 adds the file format `CSV_FMT`, the stage `LANDING` and the tables `RAW_CUSTOMERS` (100 rows), `RAW_ORDERS` (99) and `RAW_PAYMENTS` (113) in `RAW`. Stage 4 adds `RAW.ORDER_EVENTS` (117 events in one `VARIANT` column) and the view `WORK.LATEST_ORDER_STATUS`. Stage 5 adds `WORK.ORDERS_TT` (95 rows), `WORK.ORDERS_RESTORED` (99, retention 7 days), the transient table `WORK.SCRATCH` and the schema `RAW_DEV`, a clone of `RAW` with 89 orders. Stage 6 adds `ORDERS_SRC`, the stream `ORDERS_STREAM`, `ORDERS_CURRENT`, the tasks `APPLY_ORDERS`, `GRAPH_ROOT` and `GRAPH_CHILD`, and the dynamic tables `CUSTOMER_ORDER_COUNTS` (62 rows) and `CUSTOMER_SCD2` (8 rows, 5 current) in `WORK`. Stage 7 adds the role `LEARN_TRANSFORMER`, the service user `LEARN_DBT`, the dbt schemas `DBT_DEV`, `DBT_CI` and `DBT_PROD`, the dbt project object `WORK.LEARN_DBT` and the task `WORK.DBT_NIGHTLY`. Stage 8 adds `CUSTOMERS_PII` (100 rows), `ORDERS_GOV` (99) and the mapping table `STATUS_ACCESS` in `WORK`, the masking policies `EMAIL_MASK` and `PII_TAG_MASK`, the row access policy `ORDERS_BY_STATUS` and the tag `PII`, and gives `LEARN_READER` `USAGE` on `WORK` and `SELECT` on those two tables. Stage 9 copies the TPC-H orders from `SNOWFLAKE_SAMPLE_DATA` into `WORK.ORDERS_SAMPLE` (1,500,000 rows), clusters it by `O_ORDERDATE` with Automatic Clustering suspended, and adds search optimization on `O_CUSTKEY`; query acceleration is only estimated. Stage 10 adds the Python function `WORK.ORDER_SIZE`, the Python procedure `WORK.BUILD_PAYMENT_TOTALS` and the tables `WORK.PAYMENT_TOTALS` (4 rows) and `WORK.CUSTOMER_LTV` (62 rows), and puts `notebooks/explore_orders.ipynb` in `COURSE_WS`. Its Snowpark script runs in its own environment with `uv run --script exercises/stage10/customer_ltv.py`, because Snowpark needs connector 4 and the course uses connector 5. Stage 11 adds the internal stage `WORK.APPS`, the Streamlit app `WORK.ORDERS_APP` and `dashboards/orders.dash` in `COURSE_WS`. Stage 12 adds the Iceberg table `WORK.ORDERS_ICEBERG` (99 rows). Stages 13 and 14 add nothing. The database drop in `reset` removes all of these, and no stage after 7 adds a user, a role or a grant to `LEARN_READER`.
 
 ### Checks that run dbt
 
@@ -204,7 +206,25 @@ One check runs Python on your machine: "Run Snowpark from your laptop" runs `uv 
 
 The other Stage 10 checks run SQL. `ORDER_SIZE` and `BUILD_PAYMENT_TOTALS` run their Python inside your warehouse, and "Push a notebook to the course workspace" only checks that `notebooks/explore_orders.ipynb` is in `COURSE_WS`. Running the notebook is optional: it needs a notebook service on Snowflake's container runtime, which may not be available on a trial account.
 
-Every other check runs plain SQL and takes a few seconds. "Run a small task graph" in Stage 6 waits up to 2 minutes for the child task.
+Every other check runs plain SQL and takes a few seconds, except the Stage 11 dashboard check, which downloads `dashboards/orders.dash` from `COURSE_WS` and runs each datasource's SQL with `LIMIT 1`, reporting each one on its own. "Run a small task graph" in Stage 6 waits up to 2 minutes for the child task.
+
+### Stages 11 to 14
+
+**Stage 11 needs `DBT_PROD`.** The dashboard and the Streamlit app read only the Stage 7 marts `LEARN_SNOWFLAKE.DBT_PROD.ORDERS` (99 rows) and `LEARN_SNOWFLAKE.DBT_PROD.CUSTOMER_ORDERS` (100 rows). Finish Stage 7 first. If `DBT_PROD` is empty, run `EXECUTE DBT PROJECT LEARN_SNOWFLAKE.WORK.LEARN_DBT ARGS = 'build --target prod';` as Stage 7 did. `DBT_DEV` is not the same schema.
+
+**The Streamlit app uses the warehouse runtime.** Every `CREATE STREAMLIT` in the course sets `RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'`, and the app folder ships an `environment.yml` (the `snowflake` channel) and never a `pyproject.toml`. Why: the release 2026_06 behavior change bundle (BCR-2342) made the container runtime the default for a `CREATE STREAMLIT` without `RUNTIME_NAME`, and a container-runtime app needs a compute pool, which a trial account does not have. The warehouse runtime needs only a warehouse, so the app stays on `LEARN_WH`. Billing: the app's code warehouse is billed while it is active, and Snowflake keeps it active until the connection expires, about 15 minutes after the last activity, so close the tab when you finish. The SQL the app runs uses `LEARN_WH`, which suspends after 60 seconds as usual. `LEARN_MONITOR` caps `LEARN_WH`.
+
+**Two manual steps are not graded.**
+
+- *Publish the dashboard.* In **Projects > Workspaces**, open `COURSE_WS` and `dashboards/orders.dash`, check each tile shows a number or a chart, then choose **Publish artifact** and **Create**. To let someone else see it, choose **Share** and add a role or user as **Can view**; that needs the privilege `MANAGE ACCESS ON DASHBOARD ARTIFACTS`. A dashboard runs with the viewer's own privileges, so a role that cannot read `DBT_PROD` sees an error in the tile. The course adds no grants to `LEARN_READER`.
+- *Open the app.* In **Projects > Streamlit**, open `ORDERS_APP`. The first load starts the warehouse.
+
+**Stages 13 and 14 are lessons only.** They have no exercises and no checks, and a quiz at the end.
+
+- *Stage 13 (Cortex AI)*: the docs say AI features are disabled by default on self-service trial accounts. They turn on when you add a credit card, which does not charge it or end the trial by itself. Add a card before Stage 13 if you want to try the SQL, which every lesson shows as a read-along example on the course tables. Nothing is graded, because the functions bill per token and a Cortex Search service bills while it stands.
+- *Stage 14 (Snowflake as code)*: Git workspaces, the `snow` CLI and DCM Projects need things the course does not set up: a Git repository with an API integration, the CLI, and a DCM project object. The lessons show each command as a read-only example, and the course never calls `snow`. If you deploy `ORDERS_APP` with the CLI, use Snowflake CLI 3.27.0 or later and put `runtime_name: SYSTEM$WAREHOUSE_RUNTIME` in `snowflake.yml`.
+
+Stage 12 has one exercise, the Iceberg table, because a share needs a second account in the same region and a trial account cannot publish on the Marketplace. Those two lessons are read-along. `catch-up 12` rebuilds the course up to the end of Stage 12.
 
 ## Stages
 
@@ -221,6 +241,10 @@ Every other check runs plain SQL and takes a few seconds. "Run a small task grap
 | 8 | Governance | `CUSTOMERS_PII` with `EMAIL_MASK`, `ORDERS_GOV` filtered by `ORDERS_BY_STATUS`, the tag `PII` with `PII_TAG_MASK`, classification with `SYSTEM$CLASSIFY` |
 | 9 | Performance | Query profiles and the result cache on TPC-H data, `ORDERS_SAMPLE` clustered by `O_ORDERDATE` with reclustering suspended, search optimization, a query acceleration estimate |
 | 10 | Python in Snowflake | The Python UDF `ORDER_SIZE`, the procedure `BUILD_PAYMENT_TOTALS`, `CUSTOMER_LTV` built with Snowpark from your laptop, a notebook in `COURSE_WS` |
+| 11 | Dashboards | `dashboards/orders.dash` in `COURSE_WS` with its datasources written over `DBT_PROD`, the stage `APPS` and the Streamlit app `ORDERS_APP` on the warehouse runtime |
+| 12 | Sharing and open formats | Lessons on secure sharing and the Marketplace, and the Snowflake-managed Iceberg table `ORDERS_ICEBERG` (99 rows) |
+| 13 | Cortex AI | Lessons only: AI SQL functions, Cortex Search and semantic views, read along (a card is needed on a trial) |
+| 14 | Snowflake as code | Lessons only: Git workspaces, the `snow` CLI and DCM Projects, read along |
 
 ## Cost
 
@@ -251,6 +275,13 @@ Automatic Clustering, search optimization and query acceleration run on serverle
 - **Query acceleration.** The exercise only calls `SYSTEM$ESTIMATE_QUERY_ACCELERATION`. It never sets `ENABLE_QUERY_ACCELERATION` on a warehouse, so there is nothing to switch off.
 
 Stage 10's notebook, if you run it, starts a notebook service that bills compute pool credits until you suspend it or it reaches its idle timeout. Suspend it when you finish, as the lesson "Notebooks in Workspaces" shows.
+
+### Stages 11 to 13
+
+- **Dashboards** run each tile's SQL live on the viewer's warehouse, so every viewer uses warehouse credits.
+- **The Streamlit app** bills its code warehouse while it is active, about 15 minutes past the last activity. Close the tab.
+- **`ORDERS_ICEBERG`** holds 99 rows on Snowflake storage, which Snowflake bills, and costs almost nothing.
+- **Stage 13** creates nothing. Cortex AI functions bill per token and a Cortex Search service bills for serving and storage while it exists, so run none of it without a reason.
 
 ## Next course
 

@@ -22,6 +22,8 @@ Two points trip people up before the first click.
 
 **A Git workspace belongs to you, not to a role.** The docs: it "is always owned by the user who creates it" and "you can't share a Git workspace with other users or roles, so each user who wants to work with the repository creates their own Git workspace." If a task or stored procedure must read files from a repository, use a **Git repository clone** instead, which is a read-only object owned by a role.
 
+![a Git workspace is a new workspace created from a repository, owned by you and not shared, while COURSE_WS cannot be connected so you copy its files in; pushing and pulling moves files, never tables.](../../images/stage14/git_workspaces/git_workspace.png)
+
 To create one in Snowsight:
 
 1. Open **Projects > Workspaces**, and in the Workspaces menu select **From Git repository**.

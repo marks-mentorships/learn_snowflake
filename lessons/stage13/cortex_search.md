@@ -48,6 +48,8 @@ SELECT PARSE_JSON(
 
 The request takes a `query`, the `columns` to return, an optional `filter` on the attribute columns, and a `limit` (default 10, maximum 1000). The docs say `SEARCH_PREVIEW` is for testing, not for serving an app: it takes only string literals, has higher latency than the other two routes, and limits the response to 300 KB. An app uses the REST API or the Python API (`snowflake.core`).
 
+![a Cortex Search service builds and refreshes its own index over full_name from DBT_PROD.CUSTOMER_ORDERS on LEARN_WH, a SEARCH_PREVIEW call for "Micheal" returns matching rows, and the service bills for serving and storage even when nobody searches.](../../images/stage13/cortex_search/search_service.png)
+
 ## What it costs
 
 The docs list four parts. None of them is billed per search. Refreshes and embedding follow changes to the source table, and serving and storage continue while nobody searches:

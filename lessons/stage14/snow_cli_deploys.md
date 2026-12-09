@@ -48,6 +48,8 @@ The command uploads the files and creates the app in the database and schema of 
 
 The `runtime_name` line matters. The course rule is that every `CREATE STREAMLIT` sets `RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'`, as the Stage 11 exercise does, because an app without it can land on the container runtime, which needs a compute pool that a trial lacks. The Snowflake CLI release notes say that since version 3.27.0, `snow streamlit deploy` copies `runtime_name` from `snowflake.yml` into the `CREATE STREAMLIT` it generates, and that the supported values are `SYSTEM$ST_CONTAINER_RUNTIME_PY3_11` and `SYSTEM$WAREHOUSE_RUNTIME`. Use CLI 3.27.0 or later. The `snowflake.yml` reference page does not list the key yet, so the release notes are the source. After a deploy, run `DESCRIBE STREAMLIT` to check the runtime.
 
+![the snow CLI runs a SQL file, deploys the Streamlit app ORDERS_APP and deploys the dbt project LEARN_DBT in one command each, and snowflake.yml must carry runtime_name SYSTEM$WAREHOUSE_RUNTIME, which needs CLI 3.27.0 or later.](../../images/stage14/snow_cli_deploys/snow_deploys.png)
+
 ## Deploy a dbt project: `snow dbt deploy`
 
 Stage 7 made the dbt project object `LEARN_SNOWFLAKE.WORK.LEARN_DBT` with `PUT` and `CREATE DBT PROJECT`. The CLI does it in one command:

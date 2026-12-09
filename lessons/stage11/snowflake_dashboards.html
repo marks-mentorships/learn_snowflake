@@ -71,6 +71,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li><code>ds-orders-by-month</code>: <code>ORDER_MONTH</code>, from <code>DATE_TRUNC('month', ORDER_DATE)</code>, and <code>ORDERS</code>, the count. The four months of 2018 hold 29, 27, 35 and 8 orders.</li>
 <li><code>ds-orders-by-status</code>: <code>STATUS</code>, <code>ORDERS</code> and <code>CUSTOMERS</code>, the number of distinct customers from <code>DBT_PROD.CUSTOMER_ORDERS</code>, joined to <code>ORDERS</code> on <code>CUSTOMER_ID</code>. <code>completed</code> has 67 orders from 48 customers, <code>shipped</code> and <code>placed</code> have 13 from 13 each, <code>returned</code> 4 from 4 and <code>return_pending</code> 2 from 2.</li>
 </ul>
+<p><img alt="the three chart and table tiles of orders.dash name datasources by id, the &quot;datasources&quot; object is empty in the exercise file and you write its three SQL entries, which read DBT_PROD.ORDERS (99 rows) and DBT_PROD.CUSTOMER_ORDERS (100 rows)." src="../../images/stage11/snowflake_dashboards/orders_dash.png" /></p>
 <p>A trailing comma after the last entry makes the file invalid JSON. The check then names the line and column where it stopped reading.</p>
 <h2>Building one: by hand or with Cortex Code</h2>
 <p>You can write the JSON in the workspace editor, as this exercise does. Snowsight&rsquo;s tile editor does the same without typing JSON: add a tile, write its SQL, pick a chart type. Cortex Code builds a dashboard from a sentence: in <strong>Workspaces</strong>, choose <strong>Create &gt; Dashboard</strong>, or use the <code>/dashboard</code> skill, describe what you want, and it writes the <code>.dash</code> file and each tile&rsquo;s SQL. Read what it writes, as you read any SQL. Chart actions, which let a click on one tile filter another, can be added only with Cortex Code today. The course file needs neither tool.</p>
@@ -92,6 +93,7 @@ ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;
 </ol>
 <p>Dashboards run with <strong>caller&rsquo;s rights</strong>: each viewer&rsquo;s tile queries run with that viewer&rsquo;s own privileges. A role that cannot read <code>DBT_PROD</code> sees an error in the tile, not the owner&rsquo;s data. The link grants nothing: a viewer signs in to the same account and needs a grant. Each tile runs live on the viewer&rsquo;s warehouse, with no shared cache between viewers, so a busy dashboard uses warehouse credits for every viewer. The course role <code>LEARN_READER</code> has no grants on <code>DBT_PROD</code>, and this stage adds none.</p>
 <p>Deleting, renaming or moving the source <code>.dash</code> file can break the artifact&rsquo;s link.</p>
+<p><img alt="orders.dash is the source file in COURSE_WS; Publish artifact makes a read-only copy, and each viewer's tiles run with the viewer's own privileges, so a role with no grant on DBT_PROD sees an error in the tile." src="../../images/stage11/snowflake_dashboards/dashboard_artifact.png" /></p>
 <h2>Common mistakes</h2>
 <ul>
 <li><strong>A trailing comma.</strong> <code>]</code> or <code>}</code> right after a comma is not JSON. The check names the line.</li>

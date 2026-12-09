@@ -18,6 +18,8 @@ The release 2026_06 behavior change bundle changed the default. Before it, a `CR
 
 Why the warehouse runtime: a trial account has no compute pool to give a container-runtime app. Snowflake's Snowpark Container Services tutorials list trial accounts as not supported, and the Stage 10 notebook has the same limit. The warehouse runtime needs only a warehouse, and `LEARN_WH` exists.
 
+![a Streamlit app runs on the warehouse runtime (LEARN_WH, environment.yml) or the container runtime (a compute pool a trial lacks), and since the 2026_06 bundle a CREATE STREAMLIT without RUNTIME_NAME makes the container one, so the course always sets SYSTEM$WAREHOUSE_RUNTIME.](../../images/stage11/streamlit_in_snowflake/two_runtimes.png)
+
 ## The app folder
 
 `exercises/stage11/orders_app/` holds two finished files.

@@ -39,6 +39,8 @@ The provider docs are direct: "Trial and Partner Access accounts are not eligibl
 | Audience | accounts you name | named accounts, or the Marketplace |
 | Page for consumers | none | a description, examples and terms |
 
+![a direct share reaches named accounts in the same region, a listing adds a description, examples and terms and reaches other regions, other clouds and the Marketplace, and a trial account can share but cannot publish on the Marketplace.](../../images/stage12/marketplace/share_vs_listing.png)
+
 Pick a direct share for a few accounts in your own region. Pick a listing when the consumer is elsewhere, when you want to describe and document the data, or when you want to sell it.
 
 ## Common mistakes

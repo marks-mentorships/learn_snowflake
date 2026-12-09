@@ -49,6 +49,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 )['results'] AS results;
 </code></pre>
 <p>The request takes a <code>query</code>, the <code>columns</code> to return, an optional <code>filter</code> on the attribute columns, and a <code>limit</code> (default 10, maximum 1000). The docs say <code>SEARCH_PREVIEW</code> is for testing, not for serving an app: it takes only string literals, has higher latency than the other two routes, and limits the response to 300 KB. An app uses the REST API or the Python API (<code>snowflake.core</code>).</p>
+<p><img alt="a Cortex Search service builds and refreshes its own index over full_name from DBT_PROD.CUSTOMER_ORDERS on LEARN_WH, a SEARCH_PREVIEW call for &quot;Micheal&quot; returns matching rows, and the service bills for serving and storage even when nobody searches." src="../../images/stage13/cortex_search/search_service.png" /></p>
 <h2>What it costs</h2>
 <p>The docs list four parts. None of them is billed per search. Refreshes and embedding follow changes to the source table, and serving and storage continue while nobody searches:</p>
 <ul>

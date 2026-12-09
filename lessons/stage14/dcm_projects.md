@@ -87,6 +87,8 @@ The `snow dcm` commands need Snowflake CLI 3.24.0 or later. `PLAN DELTA` is a fa
 
 Run a plan against an account that someone changed by hand and it shows **drift**: the difference between your files and what is there. Deploy again and the account matches the files. Every deployment is stored in the project as an immutable record, so you can see who deployed what, and `EXECUTE DCM PROJECT ... DEPLOY FROM DEPLOYMENT` can restore an earlier state, though not the data.
 
+![a DCM Project takes files that say what should exist, a PLAN lists the CREATE, ALTER and DROP it would run without changing anything, and a DEPLOY applies them and is stored in the project object LEARN_SNOWFLAKE.WORK.COURSE_DCM.](../../images/stage14/dcm_projects/dcm_plan_deploy.png)
+
 `EXECUTE DCM PROJECT ... PURGE` drops everything a project manages. The docs: "PURGE is destructive by design. Use it with caution and only for non-production projects." The course database drop in `reset` is the same idea, with less ceremony.
 
 ## What it costs, and what it covers

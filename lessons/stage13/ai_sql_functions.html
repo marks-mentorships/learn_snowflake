@@ -59,6 +59,7 @@ LIMIT 5;
 </code></pre>
 <p>The model name comes from the docs&rsquo; own example. Which models you can use depends on your region, and the docs note that &ldquo;Supported models might have different costs&rdquo;, so check the supported-model list for your account. <code>model_parameters</code> can set <code>temperature</code> (default 0), <code>top_p</code>, <code>max_tokens</code> (default 4096, and &ldquo;small values can result in truncated responses&rdquo;) and <code>guardrails</code>. With <code>show_details =&gt; TRUE</code> the result is a JSON object that includes a <code>usage</code> field with the token counts. <code>AI_COMPLETE</code> is the newer version of the older <code>COMPLETE</code> function.</p>
 <p>The <code>LIMIT 5</code> is the most important line. The function runs for every row the query returns, and every call costs money.</p>
+<p><img alt="an AI function runs once per row the query returns and bills the tokens it reads and writes, so LIMIT 5 on CUSTOMER_ORDERS makes 5 model calls where no LIMIT would make 100; on a trial the AI features need a card on file." src="../../images/stage13/ai_sql_functions/ai_per_row.png" /></p>
 <h2>AI_CLASSIFY</h2>
 <pre><code class="language-sql">AI_CLASSIFY( &lt;input&gt;, &lt;list_of_categories&gt; [, &lt;config_object&gt; ] [, &lt;return_error_details&gt; ] )
 </code></pre>

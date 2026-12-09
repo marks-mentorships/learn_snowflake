@@ -44,6 +44,8 @@ The SQL is one JSON string, so a line break is `\n` and a double quote inside it
 - `ds-orders-by-month`: `ORDER_MONTH`, from `DATE_TRUNC('month', ORDER_DATE)`, and `ORDERS`, the count. The four months of 2018 hold 29, 27, 35 and 8 orders.
 - `ds-orders-by-status`: `STATUS`, `ORDERS` and `CUSTOMERS`, the number of distinct customers from `DBT_PROD.CUSTOMER_ORDERS`, joined to `ORDERS` on `CUSTOMER_ID`. `completed` has 67 orders from 48 customers, `shipped` and `placed` have 13 from 13 each, `returned` 4 from 4 and `return_pending` 2 from 2.
 
+![the three chart and table tiles of orders.dash name datasources by id, the "datasources" object is empty in the exercise file and you write its three SQL entries, which read DBT_PROD.ORDERS (99 rows) and DBT_PROD.CUSTOMER_ORDERS (100 rows).](../../images/stage11/snowflake_dashboards/orders_dash.png)
+
 A trailing comma after the last entry makes the file invalid JSON. The check then names the line and column where it stopped reading.
 
 ## Building one: by hand or with Cortex Code
@@ -75,6 +77,8 @@ A `.dash` file is a source file. Viewers open an **artifact**, a read-only publi
 Dashboards run with **caller's rights**: each viewer's tile queries run with that viewer's own privileges. A role that cannot read `DBT_PROD` sees an error in the tile, not the owner's data. The link grants nothing: a viewer signs in to the same account and needs a grant. Each tile runs live on the viewer's warehouse, with no shared cache between viewers, so a busy dashboard uses warehouse credits for every viewer. The course role `LEARN_READER` has no grants on `DBT_PROD`, and this stage adds none.
 
 Deleting, renaming or moving the source `.dash` file can break the artifact's link.
+
+![orders.dash is the source file in COURSE_WS; Publish artifact makes a read-only copy, and each viewer's tiles run with the viewer's own privileges, so a role with no grant on DBT_PROD sees an error in the tile.](../../images/stage11/snowflake_dashboards/dashboard_artifact.png)
 
 ## Common mistakes
 
