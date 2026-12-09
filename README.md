@@ -28,8 +28,8 @@ Sign-up choices that matter:
 **1. Clone the repo and open the course folder:**
 
 ```bash
-git clone https://github.com/marks-mentorships/learn-data.git
-cd learn-data/snowflake
+git clone https://github.com/marks-mentorships/learn_snowflake.git
+cd learn_snowflake
 code .
 ```
 
@@ -251,3 +251,16 @@ Automatic Clustering, search optimization and query acceleration run on serverle
 - **Query acceleration.** The exercise only calls `SYSTEM$ESTIMATE_QUERY_ACCELERATION`. It never sets `ENABLE_QUERY_ACCELERATION` on a warehouse, so there is nothing to switch off.
 
 Stage 10's notebook, if you run it, starts a notebook service that bills compute pool credits until you suspend it or it reaches its idle timeout. Suspend it when you finish, as the lesson "Notebooks in Workspaces" shows.
+
+## Next course
+
+Working with AI Agents: https://github.com/marks-mentorships/learn_ai_agents. It reuses this course's Snowflake account and `learn` connection.
+
+## License
+
+- Code (CLIs, verifiers, exercises, tests): [MIT](LICENSE)
+- Lessons, hints, quizzes and drawings: [CC BY 4.0](docs/CONTENT-LICENSE.md)
+
+## Credits
+
+Written by [Mark Pham](https://github.com/MarkPhamm). The shared course engine (the CLI and verifiers every course runs on) was co-written with Vu Trinh. The course moved here from the learn-data repo.

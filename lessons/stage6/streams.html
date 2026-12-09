@@ -130,7 +130,5 @@ UPDATE LEARN_SNOWFLAKE.WORK.ORDERS_SRC SET STATUS = 'completed' WHERE ID = 1;
 <li>Run <code>SELECT ID, STATUS, METADATA$ACTION, METADATA$ISUPDATE FROM LEARN_SNOWFLAKE.WORK.ORDERS_STREAM ORDER BY ID;</code> twice. The rows are still there: a <code>SELECT</code> does not consume them.</li>
 <li>Run <code>SHOW STREAMS IN SCHEMA LEARN_SNOWFLAKE.WORK;</code> and find <code>stale_after</code>.</li>
 </ol>
-<link rel="stylesheet" href="../../../assets/ask.css">
-<script src="../../../assets/ask.js"></script>
 </body>
 </html>

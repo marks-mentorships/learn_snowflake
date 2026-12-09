@@ -65,7 +65,7 @@ PUT file://data/raw_orders.csv @LEARN_SNOWFLAKE.RAW.LANDING AUTO_COMPRESS = TRUE
 - `OVERWRITE = TRUE` replaces a staged file of the same name. The default, `FALSE`, leaves the staged file as it is.
 - `PUT` runs from a client: the Python connector that `snowflake-learn` uses, `snow sql`, or a driver. It does not run in a Snowsight worksheet. Snowsight has its own upload screen for small files.
 
-The Snowflake docs write the path as an absolute one, like `file:///Users/you/learn-data/snowflake/data/raw_orders.csv`. The course writes `file://data/raw_orders.csv` instead. That path is relative, so it is read from the folder the client runs in. `snowflake-learn` runs every exercise from the course folder, where `data/` is. Run it from the same folder if you use `snow sql -f`.
+The Snowflake docs write the path as an absolute one, like `file:///Users/you/learn_snowflake/data/raw_orders.csv`. The course writes `file://data/raw_orders.csv` instead. That path is relative, so it is read from the folder the client runs in. `snowflake-learn` runs every exercise from the course folder, where `data/` is. Run it from the same folder if you use `snow sql -f`.
 
 ![PUT copies raw_customers.csv, raw_orders.csv and raw_payments.csv into LEARN_SNOWFLAKE.RAW.LANDING as gzip files, and COPY INTO then loads them into the RAW tables as 100, 99 and 113 rows.](../../images/stage3/put_files/local_to_table.png)
 

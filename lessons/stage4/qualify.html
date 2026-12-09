@@ -74,7 +74,5 @@ QUALIFY ROW_NUMBER() OVER (PARTITION BY ORDER_ID ORDER BY AT DESC) = 1;
 <li>Open <code>exercises/stage4/latest_status.sql</code>. Create the view with <code>QUALIFY</code>. Press <code>v</code>: 40 rows, 17 completed.</li>
 <li>Run <code>SELECT EVENT, COUNT(*) FROM LEARN_SNOWFLAKE.WORK.LATEST_ORDER_STATUS GROUP BY EVENT;</code> to see all three statuses.</li>
 </ol>
-<link rel="stylesheet" href="../../../assets/ask.css">
-<script src="../../../assets/ask.js"></script>
 </body>
 </html>

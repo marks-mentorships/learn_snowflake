@@ -89,13 +89,13 @@ def test_stage_quiz_questions_point_at_real_items():
             assert q["answer"] in q["options"], q["id"]
 
 
-def test_every_lesson_page_has_a_title_and_the_chat_include():
+def test_every_lesson_page_has_a_title_and_no_chat_include():
     lessons = {item["file"] for item in _items() if item["type"] == "lesson"}
     lessons |= {item["lesson"] for item in _exercises()}
     for rel in sorted(lessons):
         html = (ROOT / rel).read_text()
         assert "<title>" in html, f"{rel} has no <title>"
-        assert "assets/ask.js" in html, f"{rel} has no chat include"
+        assert "assets/ask" not in html, f"{rel} has a chat include"
 
 
 def test_every_lesson_markdown_source_is_built():
@@ -345,13 +345,6 @@ def test_schedule_hint_runs_the_nightly_task_once_and_leaves_it_suspended():
                        "EXECUTE DBT PROJECT LEARN_SNOWFLAKE.WORK.LEARN_DBT ARGS = 'BUILD --TARGET PROD'")
     assert create < sql.index(f"EXECUTE TASK {task}")
     assert "RESUME" not in sql
-
-
-def test_raw_data_files_are_copies_of_the_dbt_seeds():
-    for name in ("raw_customers", "raw_orders", "raw_payments"):
-        copy = ROOT / "data" / f"{name}.csv"
-        seed = ROOT.parent / "dbt" / "data" / f"{name}.csv"
-        assert copy.read_bytes() == seed.read_bytes(), name
 
 
 def test_bad_orders_has_three_good_rows_and_two_bad_dates():
