@@ -59,7 +59,7 @@ snow dbt deploy LEARN_DBT --source exercises/stage7/learn_dbt \
   --database LEARN_SNOWFLAKE --schema WORK
 ```
 
-The docs: it "uploads local files to a temporary stage and either creates a new object or replaces the existing object's live version in a single operation." The folder must hold `dbt_project.yml` and a profile file, `dbt_projects_profiles.yml` or `profiles.yml`. If both are there, Snowflake uses `dbt_projects_profiles.yml`. The course project has both files: `dbt_projects_profiles.yml`, with a `prod` target, which Snowflake uses, and `profiles.yml`, with a `dev` target, which it ignores.
+The docs: it "uploads local files to a temporary stage and either creates a new object or replaces the existing object's live version in a single operation." The folder must hold `dbt_project.yml` and a profile file, `dbt_projects_profiles.yml` or `profiles.yml`. If both are there, Snowflake uses `dbt_projects_profiles.yml`. The course project has both files: `dbt_projects_profiles.yml`, with a `prod` target, which Snowflake uses, and `profiles.yml`, with `dev` as its default target, which it ignores.
 
 Be careful with `--force`. The docs warn: "Don't use `--force` unless you intentionally want to recreate the dbt project object. In `snow dbt deploy`, `--force` runs `CREATE OR REPLACE DBT PROJECT`, which may remove run history." When the deploy runs in GitHub Actions the CLI records the commit and branch on its own. On other CI runners, pass `--git-commit` and `--git-branch`.
 

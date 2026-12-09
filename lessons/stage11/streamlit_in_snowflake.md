@@ -16,7 +16,7 @@ An app runs on one of two runtimes, chosen when it is created with `RUNTIME_NAME
 
 The release 2026_06 behavior change bundle changed the default. Before it, a `CREATE STREAMLIT` without `RUNTIME_NAME` made a warehouse-runtime app. With the bundle enabled, the same statement makes a container-runtime app, which needs a compute pool. Both runtimes stay supported, existing apps are not touched, and Snowflake's own advice for keeping the old behavior is to set `RUNTIME_NAME` yourself. The `CREATE STREAMLIT` reference page still says the runtime defaults to the warehouse runtime, so read the bundle page for what your account does. The course never relies on the default: every `CREATE STREAMLIT` in it sets `RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'`.
 
-Why the warehouse runtime: a trial account has no compute pool to give a container-runtime app. Snowflake's Snowpark Container Services tutorials list trial accounts as not supported, and the Stage 10 notebook has the same limit. The warehouse runtime needs only a warehouse, and `LEARN_WH` exists.
+Why the warehouse runtime: a container-runtime app needs a compute pool, and Snowpark Container Services, which runs compute pools, does not support trial accounts. The Stage 10 notebook has the same limit. The warehouse runtime needs only a warehouse, and `LEARN_WH` exists.
 
 ![a Streamlit app runs on the warehouse runtime (LEARN_WH, environment.yml) or the container runtime (a compute pool a trial lacks), and since the 2026_06 bundle a CREATE STREAMLIT without RUNTIME_NAME makes the container one, so the course always sets SYSTEM$WAREHOUSE_RUNTIME.](../../images/stage11/streamlit_in_snowflake/two_runtimes.png)
 
@@ -114,9 +114,9 @@ By default a Streamlit app runs with **owner's rights**: every session runs with
 
 ## Credits
 
-A warehouse-runtime app bills for its **code warehouse**, the warehouse that runs the app's Python. Snowflake resumes it when someone visits the app, and a WebSocket connection keeps it active. The connection expires approximately 15 minutes after the viewer's last activity, which browser settings can change; mouse movement over the app counts as activity. The code warehouse is billed for the time it is active, so a tab left open and untouched keeps billing for about 15 minutes. Close the tab when you finish.
+A warehouse-runtime app bills for its **code warehouse**, the warehouse that runs the app's Python. For this runtime it is the app's `QUERY_WAREHOUSE`, so for `ORDERS_APP` the code warehouse is `LEARN_WH`. Snowflake resumes it when someone visits the app, and a WebSocket connection keeps it active. The connection expires approximately 15 minutes after the viewer's last activity, which browser settings can change; mouse movement over the app counts as activity. The code warehouse is billed for the time it is active, so a tab left open and untouched keeps billing for about 15 minutes. Close the tab when you finish.
 
-The SQL the app's code runs, such as the count of `DBT_PROD.ORDERS`, uses the app's query warehouse, `LEARN_WH`. That warehouse resumes and suspends by its own settings (`AUTO_SUSPEND = 60`), so its 60 seconds do not end the code warehouse's billing. The resource monitor `LEARN_MONITOR` from Stage 0 caps `LEARN_WH`. A container-runtime app is billed for the compute pool it runs on instead.
+The SQL the app's code runs, such as the count of `LEARN_SNOWFLAKE.DBT_PROD.ORDERS`, runs on the same warehouse unless the app code activates a different one. The open connection keeps `LEARN_WH` running, so its `AUTO_SUSPEND = 60` does not apply until the connection expires, about 15 minutes after the last activity. The resource monitor `LEARN_MONITOR` from Stage 0 caps `LEARN_WH`, so it caps the app too. A container-runtime app is billed for the compute pool it runs on instead.
 
 ## Common mistakes
 

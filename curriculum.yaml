@@ -1606,8 +1606,8 @@ stages:
               show: ICEBERG TABLES
               name: ORDERS_ICEBERG
               in: SCHEMA LEARN_SNOWFLAKE.WORK
-              column: external_volume_name
-              expected: SNOWFLAKE_MANAGED
+              column: catalog_name
+              expected: SNOWFLAKE
             - type: query_value
               name: ORDERS_ICEBERG holds the 99 orders
               sql: >-

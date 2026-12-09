@@ -212,7 +212,7 @@ Every other check runs plain SQL and takes a few seconds, except the Stage 11 da
 
 **Stage 11 needs `DBT_PROD`.** The dashboard and the Streamlit app read only the Stage 7 marts `LEARN_SNOWFLAKE.DBT_PROD.ORDERS` (99 rows) and `LEARN_SNOWFLAKE.DBT_PROD.CUSTOMER_ORDERS` (100 rows). Finish Stage 7 first. If `DBT_PROD` is empty, run `EXECUTE DBT PROJECT LEARN_SNOWFLAKE.WORK.LEARN_DBT ARGS = 'build --target prod';` as Stage 7 did. `DBT_DEV` is not the same schema.
 
-**The Streamlit app uses the warehouse runtime.** Every `CREATE STREAMLIT` in the course sets `RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'`, and the app folder ships an `environment.yml` (the `snowflake` channel) and never a `pyproject.toml`. Why: the release 2026_06 behavior change bundle (BCR-2342) made the container runtime the default for a `CREATE STREAMLIT` without `RUNTIME_NAME`, and a container-runtime app needs a compute pool, which a trial account does not have. The warehouse runtime needs only a warehouse, so the app stays on `LEARN_WH`. Billing: the app's code warehouse is billed while it is active, and Snowflake keeps it active until the connection expires, about 15 minutes after the last activity, so close the tab when you finish. The SQL the app runs uses `LEARN_WH`, which suspends after 60 seconds as usual. `LEARN_MONITOR` caps `LEARN_WH`.
+**The Streamlit app uses the warehouse runtime.** Every `CREATE STREAMLIT` in the course sets `RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'`, and the app folder ships an `environment.yml` (the `snowflake` channel) and never a `pyproject.toml`. Why: the release 2026_06 behavior change bundle (BCR-2342) made the container runtime the default for a `CREATE STREAMLIT` without `RUNTIME_NAME`, and a container-runtime app needs a compute pool, and Snowpark Container Services, which runs compute pools, does not support trial accounts. The warehouse runtime needs only a warehouse, so the app stays on `LEARN_WH`. Billing: the app's code warehouse is billed while it is active, and Snowflake keeps it active until the connection expires, about 15 minutes after the last activity, so close the tab when you finish. For this runtime the code warehouse is the app's `QUERY_WAREHOUSE`, which is `LEARN_WH`, so `LEARN_WH` stays running for about 15 minutes after the last activity instead of suspending after 60 seconds, and `LEARN_MONITOR` caps it.
 
 **Two manual steps are not graded.**
 
@@ -279,7 +279,7 @@ Stage 10's notebook, if you run it, starts a notebook service that bills compute
 ### Stages 11 to 13
 
 - **Dashboards** run each tile's SQL live on the viewer's warehouse, so every viewer uses warehouse credits.
-- **The Streamlit app** bills its code warehouse while it is active, about 15 minutes past the last activity. Close the tab.
+- **The Streamlit app** keeps its code warehouse, `LEARN_WH`, active (and billed) for about 15 minutes past the last activity, not 60 seconds. Close the tab.
 - **`ORDERS_ICEBERG`** holds 99 rows on Snowflake storage, which Snowflake bills, and costs almost nothing.
 - **Stage 13** creates nothing. Cortex AI functions bill per token and a Cortex Search service bills for serving and storage while it exists, so run none of it without a reason.
 

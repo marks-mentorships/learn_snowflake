@@ -1,6 +1,6 @@
 # Snowflake Dashboards
 
-A dashboard shows a few numbers and charts that answer one question, and reads live from the tables. In Snowflake a dashboard is a single file with the extension `.dash`. You open it in Snowsight, in a **Workspace**, the same place as `COURSE_WS` from Stage 0. Snowflake Dashboards are a Preview Feature, available to all accounts, trials included, and you can build one by hand without Cortex Code.
+A dashboard shows a few numbers and charts that answer one question, and reads live from the tables. In Snowflake a dashboard is a single file with the extension `.dash`. You open it in Snowsight, in a **Workspace**, the same place as `COURSE_WS` from Stage 0. Snowflake Dashboards are a Preview Feature, available to all accounts, and you can build one by hand without Cortex Code.
 
 This stage reads the Stage 7 dbt marts `LEARN_SNOWFLAKE.DBT_PROD.ORDERS` (99 rows) and `LEARN_SNOWFLAKE.DBT_PROD.CUSTOMER_ORDERS` (100 rows). If `DBT_PROD` is empty, run `EXECUTE DBT PROJECT LEARN_SNOWFLAKE.WORK.LEARN_DBT ARGS = 'build --target prod';` first, the way Stage 7 did.
 
@@ -50,7 +50,7 @@ A trailing comma after the last entry makes the file invalid JSON. The check the
 
 ## Building one: by hand or with Cortex Code
 
-You can write the JSON in the workspace editor, as this exercise does. Snowsight's tile editor does the same without typing JSON: add a tile, write its SQL, pick a chart type. Cortex Code builds a dashboard from a sentence: in **Workspaces**, choose **Create > Dashboard**, or use the `/dashboard` skill, describe what you want, and it writes the `.dash` file and each tile's SQL. Read what it writes, as you read any SQL. Chart actions, which let a click on one tile filter another, can be added only with Cortex Code today. The course file needs neither tool.
+You can write the JSON in the workspace editor, as this exercise does. Snowsight's tile editor does the same without typing JSON: in **Workspaces**, choose **Create > Dashboard**, add a tile, write its SQL, pick a chart type. Cortex Code builds a dashboard from a sentence: use the `/dashboard` skill, describe what you want, and it writes the `.dash` file and each tile's SQL. Read what it writes, as you read any SQL. Chart actions, which let a click on one tile filter another, can be added only with Cortex Code today. The course file needs neither tool.
 
 ## Pushing the file to the workspace
 

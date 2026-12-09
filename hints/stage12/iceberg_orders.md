@@ -45,7 +45,7 @@ To see the table the way the check does:
 SHOW ICEBERG TABLES LIKE 'ORDERS_ICEBERG' IN SCHEMA LEARN_SNOWFLAKE.WORK;
 ```
 
-The column `external_volume_name` names the volume, and `catalog_name` shows `SNOWFLAKE`.
+The column `catalog_name` shows `SNOWFLAKE`, and that is the value the check reads. The column `external_volume_name` names the volume.
 
 If the run says the table cannot be created because of a column type, check that the four columns are `INTEGER`, `INTEGER`, `DATE` and `VARCHAR`: they match `RAW_ORDERS`.
 

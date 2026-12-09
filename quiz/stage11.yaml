@@ -17,7 +17,7 @@ questions:
   - id: stage11_02
     difficulty: medium
     type: multiple_choice
-    prompt: "A learner writes ds-orders-by-month with the SQL SELECT DATE_TRUNC('month', ORDER_DATE) AS MONTH, COUNT(*) AS ORDERS FROM DBT_PROD.ORDERS GROUP BY 1, but the line chart reads the field ORDER_MONTH. What does the check report?"
+    prompt: "A learner writes ds-orders-by-month with the SQL SELECT DATE_TRUNC('month', ORDER_DATE) AS MONTH, COUNT(*) AS ORDERS FROM LEARN_SNOWFLAKE.DBT_PROD.ORDERS GROUP BY 1, but the line chart reads the field ORDER_MONTH. What does the check report?"
     options:
       a: "A failed test that names the tile orders-by-month and the missing field ORDER_MONTH that its chart spec reads"
       b: "A failed test that shows the Snowflake error invalid identifier MONTH for the datasource"
@@ -81,5 +81,5 @@ questions:
       d: "It is never billed on its own: only the queries the app runs are billed, per second, on the query warehouse"
     answer: b
     explanation: |
-      Snowflake resumes the app's code warehouse when someone visits, and a WebSocket connection keeps it active. The connection expires approximately 15 minutes after the viewer's last activity, and mouse movement over the app counts as activity. The code warehouse is billed for the time it is active. The queries the app runs use the query warehouse, which suspends by its own `AUTO_SUSPEND`, so the 60 seconds of `LEARN_WH` do not end the code warehouse's billing.
+      Snowflake resumes the app's code warehouse when someone visits, and a WebSocket connection keeps it active. The connection expires approximately 15 minutes after the viewer's last activity, and mouse movement over the app counts as activity. The code warehouse is billed for the time it is active. For a warehouse-runtime app the code warehouse is the app's `QUERY_WAREHOUSE`, here `LEARN_WH`, and it runs the app's queries too. The open connection keeps it running, so its `AUTO_SUSPEND = 60` applies only after the connection expires.
     related_item: orders_app

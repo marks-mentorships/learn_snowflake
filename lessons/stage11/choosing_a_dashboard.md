@@ -37,14 +37,14 @@ A BI tool works well on top of the dbt marts. Whatever you pick, keep the logic 
 
 ## Cost
 
-Each choice costs credits in a different place. A dashboard runs its queries on every viewer's warehouse each time it opens. A warehouse-runtime Streamlit app bills its code warehouse for the time it is active, about 15 minutes past a viewer's last activity, and its queries use the query warehouse as well. A BI tool queries from its own connection, often with a cache that cuts repeat queries and with its own license on top. For the same orders question, all three read 99 rows from one table in milliseconds; the difference shows up with many viewers or large tables. Put a resource monitor on the warehouse any of them uses, as `LEARN_MONITOR` does for `LEARN_WH`.
+Each choice costs credits in a different place. A dashboard runs its queries on every viewer's warehouse each time it opens. A warehouse-runtime Streamlit app bills its code warehouse for the time it is active, about 15 minutes past a viewer's last activity, and the same warehouse runs its queries. A BI tool queries from its own connection, often with a cache that cuts repeat queries and with its own license on top. For the same orders question, all three read 99 rows from one table in milliseconds; the difference shows up with many viewers or large tables. Put a resource monitor on the warehouse any of them uses, as `LEARN_MONITOR` does for `LEARN_WH`.
 
 ## Common mistakes
 
 - **Building a Streamlit app for a static report.** A dashboard needs no Python and respects each viewer's privileges.
 - **Treating owner's rights as a detail.** An app owned by `ACCOUNTADMIN` can show anything `ACCOUNTADMIN` can read to anyone with `USAGE`.
 - **Defining a metric in three places.** Count it once, in a dbt model.
-- **Leaving an app open.** Its code warehouse stays active until the connection expires, about 15 minutes after the last activity.
+- **Leaving an app open.** Its code warehouse, `LEARN_WH` for `ORDERS_APP`, stays active until the connection expires, about 15 minutes after the last activity, instead of suspending after 60 seconds.
 
 ## Further reading
 

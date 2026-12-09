@@ -54,7 +54,7 @@ To see what you built:
 SHOW ICEBERG TABLES LIKE 'ORDERS_ICEBERG' IN SCHEMA LEARN_SNOWFLAKE.WORK;
 ```
 
-The output has the column `external_volume_name`, which names the volume that holds the table's data and metadata, and `catalog_name`, which is `SNOWFLAKE` for a table Snowflake manages. The check reads `external_volume_name`. `base_location` is the path, relative to the volume, of the table's files, and it cannot be changed after creation.
+The output has the column `external_volume_name`, which names the volume that holds the table's data and metadata, and `catalog_name`, which is `SNOWFLAKE` for a table Snowflake manages. The check reads `catalog_name`. `base_location` is the path, relative to the volume, of the table's files, and it cannot be changed after creation.
 
 ## Reading it from another engine (lesson only)
 

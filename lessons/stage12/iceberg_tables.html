@@ -72,7 +72,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <p>To see what you built:</p>
 <pre><code class="language-sql">SHOW ICEBERG TABLES LIKE 'ORDERS_ICEBERG' IN SCHEMA LEARN_SNOWFLAKE.WORK;
 </code></pre>
-<p>The output has the column <code>external_volume_name</code>, which names the volume that holds the table&rsquo;s data and metadata, and <code>catalog_name</code>, which is <code>SNOWFLAKE</code> for a table Snowflake manages. The check reads <code>external_volume_name</code>. <code>base_location</code> is the path, relative to the volume, of the table&rsquo;s files, and it cannot be changed after creation.</p>
+<p>The output has the column <code>external_volume_name</code>, which names the volume that holds the table&rsquo;s data and metadata, and <code>catalog_name</code>, which is <code>SNOWFLAKE</code> for a table Snowflake manages. The check reads <code>catalog_name</code>. <code>base_location</code> is the path, relative to the volume, of the table&rsquo;s files, and it cannot be changed after creation.</p>
 <h2>Reading it from another engine (lesson only)</h2>
 <p>Snowflake-managed Iceberg tables can be read by external engines through <strong>Horizon Catalog</strong>, which serves the Iceberg REST catalog API. The course runs no outside engine and grades none of this, but the shape is worth knowing:</p>
 <ul>

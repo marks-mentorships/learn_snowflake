@@ -869,18 +869,18 @@ STAGE12 = ROOT / "exercises" / "stage12"
 ICEBERG = "LEARN_SNOWFLAKE.WORK.ORDERS_ICEBERG"
 
 
-def test_iceberg_orders_rules_check_the_table_its_volume_and_99_rows():
+def test_iceberg_orders_rules_check_the_table_its_catalog_and_99_rows():
     rules = _rules("iceberg_orders")
     where = "SCHEMA LEARN_SNOWFLAKE.WORK"
     assert rules[0] == {"type": "run_file"}
     assert rules[1] == {"type": "object_exists", "show": "ICEBERG TABLES", "name": "ORDERS_ICEBERG", "in": where}
     assert rules[2] == {"type": "object_property", "show": "ICEBERG TABLES", "name": "ORDERS_ICEBERG", "in": where,
-                        "column": "external_volume_name", "expected": "SNOWFLAKE_MANAGED"}
+                        "column": "catalog_name", "expected": "SNOWFLAKE"}
     assert rules[3]["type"] == "query_value" and rules[3]["expected"] == "99" and ICEBERG in rules[3]["sql"]
     assert len(rules) == 4
 
 
-def test_iceberg_rules_run_against_show_iceberg_tables_with_the_volume_column():
+def test_iceberg_rules_run_against_show_iceberg_tables_with_the_catalog_column():
     from fakes import FakeConnection
     from verifier import snowflake as sf
 
@@ -891,10 +891,10 @@ def test_iceberg_rules_run_against_show_iceberg_tables_with_the_volume_column():
     tests = [t for r in _rules("iceberg_orders")[1:3] for t in sf.RULE_HANDLERS[r["type"]](ctx, r)]
     assert [t.passed for t in tests] == [True, True], [(t.name, t.message) for t in tests]
     assert conn.executed == [show, show]
-    wrong = FakeConnection({show: (["name", "external_volume_name"], [("ORDERS_ICEBERG", "MY_VOLUME")])})
+    wrong = FakeConnection({show: (["name", "catalog_name"], [("ORDERS_ICEBERG", "MY_CATALOG")])})
     rule = _rules("iceberg_orders")[2]
     bad = sf.RULE_HANDLERS["object_property"](sf.CheckContext(conn=wrong, root=ROOT), rule)
-    assert not bad[0].passed and "MY_VOLUME" in bad[0].message
+    assert not bad[0].passed and "MY_CATALOG" in bad[0].message
 
 
 def test_iceberg_orders_hint3_creates_with_columns_and_guards_the_insert():
