@@ -119,10 +119,10 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 49
+    assert len(with_quiz) == 58
     topics = load_topics_for_items(with_quiz)
-    assert len(topics) == 11
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8]
+    assert len(topics) == 15
+    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 6, 8, 8, 6]
 
 
 def _hint3_sql(item_id: str) -> str:
@@ -665,3 +665,284 @@ def test_stage10_python_bodies_survive_comment_removal():
         stmts = [s for s, _ in split_statements(io.StringIO(sql), remove_comments=True)]
         create = next(s for s in stmts if s.startswith("CREATE OR REPLACE"))
         assert _dollar_body(create) == body, item_id
+
+
+# ---------------------------------------------------------------------------
+# Stage 11: dashboards
+# ---------------------------------------------------------------------------
+
+STAGE11 = ROOT / "exercises" / "stage11"
+DASH_WORKSPACE = "LEARN_SNOWFLAKE.WORK.COURSE_WS"
+
+
+def _hint3_json(item_id: str) -> dict:
+    return json.loads(_hint3_blocks(item_id, "json")[0])
+
+
+def _dash_with(datasources: dict) -> str:
+    """The shipped scaffold with its datasources replaced, as a learner would leave the file."""
+    dash = json.loads((STAGE11 / "orders.dash").read_text())
+    dash["datasources"] = datasources
+    return json.dumps(dash)
+
+
+def _dash_after_hint3() -> str:
+    """The scaffold text after doing literally what hint 3 says: replace the `{}` after the key with its block."""
+    hint3 = (ROOT / _item("orders_dash")["hints"]).read_text().split("## Hint 3", 1)[1]
+    assert '`"datasources":`' in hint3 and "keep the key" in hint3
+    scaffold = (STAGE11 / "orders.dash").read_text()
+    assert scaffold.count('"datasources": {}') == 1
+    return scaffold.replace('"datasources": {}', '"datasources": ' + _hint3_blocks("orders_dash", "json")[0].strip())
+
+
+def _run_dash_valid(tmp_path, monkeypatch, content: str, conn):
+    from verifier import snowflake as sf
+
+    def fake_fetch(conn_, workspace, path, dest):
+        local = dest / Path(path).name
+        local.write_text(content)
+        return local
+
+    monkeypatch.setattr(sf, "_fetch_workspace_file", fake_fetch)
+    rule = next(r for r in _rules("orders_dash") if r["type"] == "dash_valid")
+    return sf._check_dash_valid(sf.CheckContext(conn=conn, root=tmp_path), rule)
+
+
+def test_orders_dash_scaffold_follows_revenue_pulse_and_ships_no_datasources():
+    dash = json.loads((STAGE11 / "orders.dash").read_text())
+    assert (dash["spec_version"], dash["spec_revision"], dash["version"]) == (2, 5, 2)
+    assert dash["datasources"] == {} and "_todo" not in dash
+    assert set(dash) == set(json.loads((ROOT / "setup/catch_up/files/orders.dash").read_text()))
+    tiles = {t["tile_id"]: t for tab in dash["tabs"] for t in tab["tiles"]}
+    assert {k: v["type"] for k, v in tiles.items()} == {
+        "header": "text", "kpi-orders": "chart", "orders-by-month": "chart", "orders-by-status": "table"}
+    assert tiles["kpi-orders"]["spec"]["usermeta"]["snowflake"]["chartType"] == "scorecard"
+    assert tiles["orders-by-month"]["spec"]["mark"]["type"] == "line"
+    assert [t["datasources"] for t in tiles.values() if "datasources" in t] == [
+        ["ds-kpi-orders"], ["ds-orders-by-month"], ["ds-orders-by-status"]]
+    positions = dash["layout"]["default"]["positions"]
+    assert set(positions) == set(tiles)
+    assert all(p["x"] + p["w"] <= 12 for p in positions.values())
+    assert not (STAGE11 / "orders_app" / "pyproject.toml").exists()
+
+
+def test_orders_dash_scaffold_fails_dash_valid_until_datasources_are_written(tmp_path, monkeypatch):
+    from fakes import FakeConnection
+
+    conn = FakeConnection()
+    tests = _run_dash_valid(tmp_path, monkeypatch, (STAGE11 / "orders.dash").read_text(), conn)
+    failed = [t for t in tests if not t.passed]
+    assert len(failed) == 1 and failed[0].name.endswith("has the right shape")
+    assert failed[0].message == "tile `kpi-orders` lists datasource `ds-kpi-orders`, which is not in datasources"
+    assert conn.executed == []
+
+
+def test_orders_dash_hint3_datasources_pass_dash_valid_and_match_the_catch_up_copy(tmp_path, monkeypatch):
+    from fakes import FakeConnection
+
+    datasources = _hint3_json("orders_dash")
+    conn = FakeConnection({"SELECT * FROM (": (["N"], [(1,)])})
+    tests = _run_dash_valid(tmp_path, monkeypatch, _dash_with(datasources), conn)
+    assert all(t.passed for t in tests), [(t.name, t.message) for t in tests if not t.passed]
+    assert [t.name for t in tests[1:4]] == [
+        "dashboards/orders.dash is valid JSON", "dashboards/orders.dash has the right shape",
+        "datasource ds-kpi-orders returns a row"]
+    assert len(conn.executed) == 3
+    solved = json.loads((ROOT / "setup/catch_up/files/orders.dash").read_text())
+    assert solved == json.loads(_dash_with(datasources))
+
+
+def test_orders_dash_hint3_applied_to_the_scaffold_text_is_valid_json():
+    datasources = _hint3_json("orders_dash")
+    assert json.loads(_dash_after_hint3())["datasources"] == datasources
+    solved = json.loads((ROOT / "setup/catch_up/files/orders.dash").read_text())
+    assert json.loads(_dash_after_hint3()) == solved
+
+
+def test_orders_dash_datasources_read_only_the_dbt_marts_with_real_columns():
+    datasources = _hint3_json("orders_dash")
+    assert set(datasources) == {"ds-kpi-orders", "ds-orders-by-month", "ds-orders-by-status"}
+    assert all(ds["type"] == "sql" and ds["columns"] for ds in datasources.values())
+    tables = {t for ds in datasources.values() for t in re.findall(r"LEARN_SNOWFLAKE\.\w+\.\w+", ds["sql"])}
+    assert tables == {"LEARN_SNOWFLAKE.DBT_PROD.ORDERS", "LEARN_SNOWFLAKE.DBT_PROD.CUSTOMER_ORDERS"}
+    assert "DATE_TRUNC('month', ORDER_DATE)" in datasources["ds-orders-by-month"]["sql"]
+    status = " ".join(datasources["ds-orders-by-status"]["sql"].split())
+    assert "ON c.CUSTOMER_ID = o.CUSTOMER_ID" in status
+    # every column a datasource declares is the name its tile reads
+    dash = json.loads((STAGE11 / "orders.dash").read_text())
+    tiles = {t["tile_id"]: t for tab in dash["tabs"] for t in tab["tiles"]}
+    assert [c["field"] for c in tiles["orders-by-status"]["spec"]["columns"]] == [
+        c["name"] for c in datasources["ds-orders-by-status"]["columns"]]
+    assert [c["name"] for c in datasources["ds-orders-by-month"]["columns"]] == ["ORDER_MONTH", "ORDERS"]
+
+
+def test_dbt_mart_columns_used_by_stage11_exist_in_the_models():
+    orders = (DBT_PROJECT / "models/staging/stg_orders.sql").read_text()
+    for column in ("order_id", "customer_id", "order_date", "status"):
+        assert column in orders, column
+    assert "customer_id" in (DBT_PROJECT / "models/marts/customer_orders.sql").read_text()
+
+
+def test_stage11_status_counts_in_the_lesson_match_the_seed_data():
+    from collections import defaultdict
+
+    orders = _csv("raw_orders")
+    customers: dict[str, set] = defaultdict(set)
+    for o in orders:
+        customers[o["status"]].add(o["user_id"])
+    counts = {s: (sum(o["status"] == s for o in orders), len(c)) for s, c in customers.items()}
+    assert len(orders) == 99
+    assert counts == {"completed": (67, 48), "shipped": (13, 13), "placed": (13, 13),
+                      "returned": (4, 4), "return_pending": (2, 2)}
+    months = [sum(o["order_date"].startswith(m) for o in orders) for m in ("2018-01", "2018-02", "2018-03", "2018-04")]
+    assert months == [29, 27, 35, 8]
+    lesson = (ROOT / "lessons/stage11/snowflake_dashboards.md").read_text()
+    assert "29, 27, 35 and 8" in lesson and "`completed` has 67 orders from 48 customers" in lesson
+
+
+def test_push_dash_ships_complete_and_uses_the_workspace_sequence():
+    sql = " ".join((STAGE11 / "push_dash.sql").read_text().upper().split())
+    ws = f"ALTER WORKSPACE {DASH_WORKSPACE}"
+    add = sql.index(f"{ws} ADD LIVE VERSION FROM LAST")
+    put = sql.index(f"PUT FILE://EXERCISES/STAGE11/ORDERS.DASH '{WORKSPACE.upper()}/VERSIONS/HEAD/DASHBOARDS/' "
+                    "AUTO_COMPRESS = FALSE OVERWRITE = TRUE")
+    commit = sql.index(f"{ws} COMMIT")
+    assert add < put < commit
+    assert "TODO" not in sql
+    assert sql.index("USE ROLE ACCOUNTADMIN;") < sql.index("USE WAREHOUSE LEARN_WH;") < add
+    rules = _rules("orders_dash")
+    assert rules[0] == {"type": "run_file", "path": "exercises/stage11/push_dash.sql"}
+    assert rules[1]["path"] == "dashboards/orders.dash"
+    assert rules[2] == {"type": "dash_valid", "workspace": DASH_WORKSPACE, "path": "dashboards/orders.dash",
+                        "min_tiles": 4}
+
+
+def test_orders_app_files_ship_complete_for_the_warehouse_runtime():
+    import ast
+
+    app = (STAGE11 / "orders_app" / "streamlit_app.py").read_text()
+    ast.parse(app)
+    for piece in ("get_active_session()", "LEARN_SNOWFLAKE.DBT_PROD.ORDERS", "st.metric(", "st.bar_chart("):
+        assert piece in app, piece
+    env = yaml.safe_load((STAGE11 / "orders_app" / "environment.yml").read_text())
+    assert env["channels"] == ["snowflake"]
+    assert any(d.startswith("streamlit=") for d in env["dependencies"])
+    assert not any(isinstance(d, dict) or d.startswith("pip") for d in env["dependencies"])
+    assert sorted(p.name for p in (STAGE11 / "orders_app").iterdir()) == ["environment.yml", "streamlit_app.py"]
+
+
+def test_orders_app_hint3_creates_the_app_and_guards_the_live_version():
+    sql = "\n".join(_hint3_blocks("orders_app", "sql"))
+    flat = " ".join(sql.split()).upper()
+    stage = flat.index("CREATE STAGE IF NOT EXISTS LEARN_SNOWFLAKE.WORK.APPS")
+    puts = [m.start() for m in re.finditer(r"\bPUT FILE://EXERCISES/STAGE11/ORDERS_APP/", flat)]
+    create = flat.index("CREATE STREAMLIT IF NOT EXISTS LEARN_SNOWFLAKE.WORK.ORDERS_APP "
+                        "FROM '@LEARN_SNOWFLAKE.WORK.APPS/ORDERS_APP' MAIN_FILE = 'STREAMLIT_APP.PY' "
+                        "QUERY_WAREHOUSE = LEARN_WH RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'".upper())
+    guard = flat.index("EXECUTE IMMEDIATE $$")
+    add = flat.index("ALTER STREAMLIT LEARN_SNOWFLAKE.WORK.ORDERS_APP ADD LIVE VERSION FROM LAST")
+    assert stage < min(puts) and len(puts) == 2 < create < guard < add
+    assert 'DESCRIBE STREAMLIT LEARN_SNOWFLAKE.WORK.ORDERS_APP' in flat
+    assert 'RESULT_SCAN(LAST_QUERY_ID())' in flat and "IF (LIVE = 0) THEN" in flat
+    assert flat.count("AUTO_COMPRESS = FALSE OVERWRITE = TRUE;") == 2
+    assert "OR REPLACE" not in flat and "COMPUTE_POOL" not in flat and "PYPROJECT" not in flat
+    rules = _rules("orders_app")
+    assert rules[0] == {"type": "run_file"}
+    assert {r["path"] for r in rules if r["type"] == "stage_file_exists"} == {
+        "orders_app/streamlit_app.py", "orders_app/environment.yml"}
+    assert rules[-1] == {"type": "streamlit_exists", "name": "LEARN_SNOWFLAKE.WORK.ORDERS_APP",
+                         "main_file": "streamlit_app.py", "runtime": "SYSTEM$WAREHOUSE_RUNTIME",
+                         "query_warehouse": "LEARN_WH", "live_version": True}
+
+
+def test_stage11_sql_files_start_as_accountadmin_on_learn_wh():
+    for name in ("push_dash.sql", "orders_app.sql"):
+        lines = [ln for ln in (STAGE11 / name).read_text().splitlines() if not ln.startswith("--") and ln.strip()]
+        assert lines[:2] == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"], name
+
+
+# ---------------------------------------------------------------------------
+# Stage 12: sharing and open formats
+# ---------------------------------------------------------------------------
+
+STAGE12 = ROOT / "exercises" / "stage12"
+ICEBERG = "LEARN_SNOWFLAKE.WORK.ORDERS_ICEBERG"
+
+
+def test_iceberg_orders_rules_check_the_table_its_catalog_and_99_rows():
+    rules = _rules("iceberg_orders")
+    where = "SCHEMA LEARN_SNOWFLAKE.WORK"
+    assert rules[0] == {"type": "run_file"}
+    assert rules[1] == {"type": "object_exists", "show": "ICEBERG TABLES", "name": "ORDERS_ICEBERG", "in": where}
+    assert rules[2] == {"type": "object_property", "show": "ICEBERG TABLES", "name": "ORDERS_ICEBERG", "in": where,
+                        "column": "catalog_name", "expected": "SNOWFLAKE"}
+    assert rules[3]["type"] == "query_value" and rules[3]["expected"] == "99" and ICEBERG in rules[3]["sql"]
+    assert len(rules) == 4
+
+
+def test_iceberg_rules_run_against_show_iceberg_tables_with_the_catalog_column():
+    from fakes import FakeConnection
+    from verifier import snowflake as sf
+
+    show = "SHOW ICEBERG TABLES LIKE 'ORDERS_ICEBERG' IN SCHEMA LEARN_SNOWFLAKE.WORK"
+    conn = FakeConnection({show: (["name", "external_volume_name", "catalog_name"],
+                                  [("ORDERS_ICEBERG", "SNOWFLAKE_MANAGED", "SNOWFLAKE")])})
+    ctx = sf.CheckContext(conn=conn, root=ROOT)
+    tests = [t for r in _rules("iceberg_orders")[1:3] for t in sf.RULE_HANDLERS[r["type"]](ctx, r)]
+    assert [t.passed for t in tests] == [True, True], [(t.name, t.message) for t in tests]
+    assert conn.executed == [show, show]
+    wrong = FakeConnection({show: (["name", "catalog_name"], [("ORDERS_ICEBERG", "MY_CATALOG")])})
+    rule = _rules("iceberg_orders")[2]
+    bad = sf.RULE_HANDLERS["object_property"](sf.CheckContext(conn=wrong, root=ROOT), rule)
+    assert not bad[0].passed and "MY_CATALOG" in bad[0].message
+
+
+def test_iceberg_orders_hint3_creates_with_columns_and_guards_the_insert():
+    sql = _hint3_sql("iceberg_orders")
+    create = sql.index(f"CREATE ICEBERG TABLE IF NOT EXISTS {ICEBERG} ( ID INTEGER, USER_ID INTEGER, ORDER_DATE DATE, STATUS VARCHAR )")
+    clauses = sql.index("CATALOG = 'SNOWFLAKE' EXTERNAL_VOLUME = 'SNOWFLAKE_MANAGED';")
+    insert = sql.index(f"INSERT INTO {ICEBERG} SELECT ID, USER_ID, ORDER_DATE, STATUS FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS "
+                       f"WHERE NOT EXISTS (SELECT 1 FROM {ICEBERG});")
+    count = sql.index(f"SELECT COUNT(*) AS N FROM {ICEBERG};")
+    assert create < clauses < insert < count
+    assert "OR REPLACE" not in sql and "AS SELECT" not in sql
+    assert sql.rstrip().endswith(f"SELECT COUNT(*) AS N FROM {ICEBERG};")
+
+
+def test_iceberg_orders_exercise_scaffold_and_catch_up_match_hint3():
+    text = (STAGE12 / "iceberg_orders.sql").read_text()
+    lines = [ln for ln in text.splitlines() if not ln.startswith("--") and ln.strip()]
+    assert lines == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"]
+    assert text.count("-- TODO:") == 3
+    catch_up = " ".join((ROOT / "setup/catch_up/stage12.sql").read_text().split())
+    hint = " ".join((ROOT / "hints/stage12/iceberg_orders.md").read_text().split("## Hint 3", 1)[1].split())
+    for stmt in catch_up.split("USE WAREHOUSE LEARN_WH;", 1)[1].split(";")[:2]:
+        assert stmt.strip() + ";" in hint
+
+
+def test_stage12_quiz_does_not_make_the_correct_option_the_longest_every_time():
+    data = yaml.safe_load((ROOT / "quiz/stage12.yaml").read_text())
+    qs = data["questions"]
+    longest = sum(max(q["options"], key=lambda k: len(q["options"][k])) == q["answer"] for q in qs)
+    shortest = sum(min(q["options"], key=lambda k: len(q["options"][k])) == q["answer"] for q in qs)
+    assert len(qs) == 8 and longest <= 2 and shortest <= 2
+    assert {q["answer"] for q in qs} == {"a", "b", "c", "d"}
+
+
+def test_lesson_only_stages_13_and_14_have_no_exercises_and_a_balanced_quiz():
+    stages = {s["id"]: s for s in yaml.safe_load((ROOT / "curriculum.yaml").read_text())["stages"]}
+    for stage_id, quiz, count in (("stage_13_cortex_ai", "quiz/stage13.yaml", 8), ("stage_14_as_code", "quiz/stage14.yaml", 6)):
+        items = stages[stage_id]["items"]
+        assert [it["type"] for it in items] == ["lesson"] * 3, stage_id
+        assert {it["quiz"] for it in items} == {quiz}, stage_id
+        qs = yaml.safe_load((ROOT / quiz).read_text())["questions"]
+        assert len(qs) == count, quiz
+        assert {q["answer"] for q in qs} == {"a", "b", "c", "d"}, quiz
+        for q in qs:
+            sizes = {k: len(v) for k, v in q["options"].items()}
+            assert sorted(q["options"]) == ["a", "b", "c", "d"], q["id"]
+            assert min(sizes.values()) < sizes[q["answer"]] < max(sizes.values()), q["id"]
+            assert q["related_item"] in {it["id"] for it in items}, q["id"]
+    for it in stages["stage_13_cortex_ai"]["items"]:
+        text = (ROOT / it["file"].replace(".html", ".md")).read_text()
+        assert "Do not run this on a trial without a card" in text, it["id"]

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Listings and the Snowflake Marketplace</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Listings and the Snowflake Marketplace</h1>
+<p>A direct share goes to named accounts in your region. A <strong>listing</strong> is the larger package: a share plus a description, usage examples and terms, which can reach accounts in other regions and clouds. A listing can be free or paid, and it can be private (offered to named accounts) or public on the <strong>Snowflake Marketplace</strong>, the catalog of datasets, apps and services that Snowflake accounts can browse and install.</p>
+<h2>What a consumer does</h2>
+<p>For a free listing, the consumer needs <code>ACCOUNTADMIN</code>, or a role with the <code>CREATE DATABASE</code> and <code>IMPORT SHARE</code> privileges. In Snowsight:</p>
+<ol>
+<li>Go to <strong>Marketplace &gt; Snowflake Marketplace</strong> and find the listing.</li>
+<li>Select <strong>Get</strong>. If the listing is not yet available in your region, the button says <strong>Request</strong> instead.</li>
+<li>Optionally name the database and add roles that can use it. Select <strong>Get</strong> again.</li>
+<li>Select <strong>Open</strong> for an example worksheet, or <strong>Done</strong>.</li>
+</ol>
+<p>Snowflake creates a database from the listing, and your roles can query it. It works as a share does: the data stays with the provider, takes no storage in your account, and you pay for the warehouse that queries it. The docs state no price for a free listing, so what you pay is the compute of your own queries.</p>
+<p>A <strong>paid</strong> listing needs more: your account must be set up to pay, your role needs the <code>PURCHASE DATA EXCHANGE LISTING</code> privilege, and an organization administrator must accept the Provider and Consumer Terms. The docs: &ldquo;You cannot get access to the listing until these terms are accepted.&rdquo;</p>
+<h2>Get one by hand (not graded)</h2>
+<p>Nothing in this stage checks this step, because the data you pick is yours to choose.</p>
+<ol>
+<li>Sign in to Snowsight with <code>ACCOUNTADMIN</code>, the role the course uses for setup.</li>
+<li>Open <strong>Marketplace &gt; Snowflake Marketplace</strong> and filter for free listings. Pick one that is small and has a sample query.</li>
+<li>Select <strong>Get</strong>, accept the defaults and open the example worksheet.</li>
+<li>Run one query from it on <code>LEARN_WH</code>, which has <code>AUTO_SUSPEND = 60</code> and a resource monitor.</li>
+<li>Drop the database when you finish, so the account stays clean: <code>DROP DATABASE &lt;the name Snowflake gave it&gt;;</code>.</li>
+</ol>
+<p>The trial page does not list Marketplace listings among the features unavailable on trial accounts, and the listing docs state no trial restriction on getting a listing. If the <strong>Get</strong> button is missing or stays disabled in your account, skip this step. The course goes on.</p>
+<h2>What a trial can publish</h2>
+<p>The provider docs are direct: &ldquo;Trial and Partner Access accounts are not eligible for Snowflake Marketplace listings.&rdquo; They add: &ldquo;Trial accounts can share data with specified consumers, but not on the Snowflake Marketplace.&rdquo; To publish a listing you need a full Capacity or On Demand account, and an <code>ORGADMIN</code> who accepts the combined Provider and Consumer Terms. A Marketplace listing and any paid listing need a provider profile that Snowflake approves; free private listings do not. You cannot be using a reader account.</p>
+<h2>Listing or direct share</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Direct share</th>
+<th>Listing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Regions</td>
+<td>the same region only</td>
+<td>other regions and clouds too, per the docs</td>
+</tr>
+<tr>
+<td>Audience</td>
+<td>accounts you name</td>
+<td>named accounts, or the Marketplace</td>
+</tr>
+<tr>
+<td>Page for consumers</td>
+<td>none</td>
+<td>a description, examples and terms</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="a direct share reaches named accounts in the same region, a listing adds a description, examples and terms and reaches other regions, other clouds and the Marketplace, and a trial account can share but cannot publish on the Marketplace." src="../../images/stage12/marketplace/share_vs_listing.png" /></p>
+<p>Pick a direct share for a few accounts in your own region. Pick a listing when the consumer is elsewhere, when you want to describe and document the data, or when you want to sell it.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Expecting to publish from a trial.</strong> Trial accounts cannot list on the Marketplace.</li>
+<li><strong>Leaving the imported database around.</strong> It costs no storage, but it clutters the account and its grants stay.</li>
+<li><strong>Skipping the role.</strong> Without <code>IMPORT SHARE</code> and <code>CREATE DATABASE</code> the <strong>Get</strong> step fails.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>Access listings as a consumer: https://docs.snowflake.com/en/collaboration/consumer-listings-access</li>
+<li>Become a provider: https://docs.snowflake.com/en/collaboration/provider-becoming</li>
+<li>About Secure Data Sharing: https://docs.snowflake.com/en/user-guide/data-sharing-intro</li>
+</ul>
+</body>
+</html>

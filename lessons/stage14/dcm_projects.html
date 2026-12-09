@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>DCM Projects</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>DCM Projects</h1>
+<p>The last two lessons moved files into Git and deployed them with a command. A <strong>DCM Project</strong> (Database Change Management) goes a step further. You do not write the steps that create an object. You write what should exist, and Snowflake works out the changes. Stage 14 has no exercises and no checks, so this is read-along. The docs call DCM Projects &ldquo;a declarative approach to managing Snowflake objects as code&rdquo;, with a plan-then-deploy workflow like the infrastructure-as-code tools.</p>
+<h2>The course already does a hand-made version</h2>
+<p>Look at <code>setup/catch_up/stage1.sql</code>. Each file is a list of steps, in an order the author worked out. Every step has a guard, <code>CREATE ... IF NOT EXISTS</code>, <code>ALTER</code> to set properties, an <code>INSERT</code> that checks <code>WHERE NOT EXISTS</code>, so you can run it twice and land in the same state. That is how the course rebuilds your account at the end of any stage.</p>
+<p>That work is hand-made, and its limits are visible:</p>
+<ul>
+<li><strong>The author writes the order.</strong> A step that needs another object must come after it.</li>
+<li><strong>The author writes the guard.</strong> <code>CREATE ICEBERG TABLE</code> with a column list has <code>IF NOT EXISTS</code> and the Iceberg CTAS form does not, so the Stage 12 file needs an insert with a guard.</li>
+<li><strong>Nothing shows you what will change.</strong> You run the file and see.</li>
+<li><strong>Nothing removes an object you took out of the file.</strong> The file only adds.</li>
+</ul>
+<p>A DCM Project takes those four jobs over.</p>
+<h2>The pieces</h2>
+<p>A DCM project is a folder of files, usually in Git, plus an object in Snowflake:</p>
+<pre><code class="language-text">course_dcm/
+  manifest.yml
+  sources/
+    definitions/
+      warehouse_and_table.sql
+</code></pre>
+<p><strong><code>manifest.yml</code></strong> names the targets, the places you deploy to:</p>
+<pre><code class="language-yaml">manifest_version: 2
+type: DCM_PROJECT
+default_target: DEV
+targets:
+  DEV:
+    account_identifier: MYORG-MYACCOUNT
+    project_name: LEARN_SNOWFLAKE.WORK.COURSE_DCM
+    project_owner: ACCOUNTADMIN
+</code></pre>
+<p><strong>Definition files</strong> use <code>DEFINE</code>. The order and location of <code>DEFINE</code> statements do not matter: Snowflake collects and sorts all statements before it applies changes, so you need not order them by hand.</p>
+<pre><code class="language-sql">DEFINE WAREHOUSE LEARN_WH_DEMO WITH
+  warehouse_size = 'X-SMALL'
+  auto_suspend = 60;
+
+DEFINE TABLE LEARN_SNOWFLAKE.WORK.DEMO_ORDERS (
+  ID INT,
+  STATUS VARCHAR
+);
+</code></pre>
+<p>The files are Jinja templates. A variable such as <code>{{ wh_size }}</code> can take a different value per target, so one set of files serves dev and prod. The docs warn that templating variables are not for credentials.</p>
+<p><strong>The DCM project object</strong> is a schema-level object that runs the commands and keeps the files of every deployment. You need one per target environment. Making it needs the <code>CREATE DCM PROJECT</code> privilege on the schema:</p>
+<pre><code class="language-sql">CREATE DCM PROJECT IF NOT EXISTS LEARN_SNOWFLAKE.WORK.COURSE_DCM;
+</code></pre>
+<h2>Plan, then deploy</h2>
+<p>A <strong>plan</strong> is a dry run. It lists the <code>CREATE</code>, <code>ALTER</code> and <code>DROP</code> that a deployment would do, and changes nothing. A <strong>deploy</strong> applies them.</p>
+<pre><code class="language-bash">snow dcm create --if-not-exists
+snow dcm plan --target dev
+snow dcm deploy --target dev --alias v1
+</code></pre>
+<p>The same two steps in SQL, with the files in a workspace (the path form is the docs&rsquo; example):</p>
+<pre><code class="language-sql">EXECUTE DCM PROJECT LEARN_SNOWFLAKE.WORK.COURSE_DCM
+  PLAN
+FROM 'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/live/course_dcm';
+
+EXECUTE DCM PROJECT LEARN_SNOWFLAKE.WORK.COURSE_DCM
+  DEPLOY AS &quot;v1&quot;
+FROM 'snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/live/course_dcm';
+</code></pre>
+<p>The <code>snow dcm</code> commands need Snowflake CLI 3.24.0 or later. <code>PLAN DELTA</code> is a faster plan that checks only what changed since the last deployment. The docs say to run a full <code>PLAN</code> before a deploy, because the delta cannot see changes someone made outside DCM.</p>
+<p>Run a plan against an account that someone changed by hand and it shows <strong>drift</strong>: the difference between your files and what is there. Deploy again and the account matches the files. Every deployment is stored in the project as an immutable record, so you can see who deployed what, and <code>EXECUTE DCM PROJECT ... DEPLOY FROM DEPLOYMENT</code> can restore an earlier state, though not the data.</p>
+<p><img alt="a DCM Project takes files that say what should exist, a PLAN lists the CREATE, ALTER and DROP it would run without changing anything, and a DEPLOY applies them and is stored in the project object LEARN_SNOWFLAKE.WORK.COURSE_DCM." src="../../images/stage14/dcm_projects/dcm_plan_deploy.png" /></p>
+<p><code>EXECUTE DCM PROJECT ... PURGE</code> drops everything a project manages. The docs: &ldquo;PURGE is destructive by design. Use it with caution and only for non-production projects.&rdquo; The course database drop in <code>reset</code> is the same idea, with less ceremony.</p>
+<h2>What it costs, and what it covers</h2>
+<p>The docs say there are no DCM-specific costs. Plan and deploy are mostly metadata operations that use Cloud Services compute, like running DDL, and a warehouse can be billed too, for example when it renders templates. An X-Small warehouse is enough. A project can hold up to 10,000 entities, grants and attachments. It covers databases, schemas, tables, views, dynamic tables, warehouses, roles and grants, and more. Semantic views and, in preview, Streamlit apps can be deployed in the same project as the tables they use.</p>
+<h2>Catch-up files and DCM, side by side</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Course catch-up file</th>
+<th>DCM Project</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>You write</td>
+<td>steps, in order</td>
+<td>the end state, with <code>DEFINE</code></td>
+</tr>
+<tr>
+<td>Order and dependencies</td>
+<td>you work them out</td>
+<td>Snowflake sorts them</td>
+</tr>
+<tr>
+<td>Safe to run twice</td>
+<td><code>IF NOT EXISTS</code> guards you add</td>
+<td>by design</td>
+</tr>
+<tr>
+<td>Preview before running</td>
+<td>none</td>
+<td><code>PLAN</code></td>
+</tr>
+<tr>
+<td>Removes what you deleted from the files</td>
+<td>no</td>
+<td>yes, for objects the project manages, on deploy</td>
+</tr>
+<tr>
+<td>Record of past runs</td>
+<td>none</td>
+<td>stored per deployment</td>
+</tr>
+</tbody>
+</table>
+<p>The course keeps catch-up files because they are plain SQL a mentee can read. A team that runs several environments would use DCM.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Skipping the plan.</strong> A plan costs almost nothing, and a surprise <code>DROP</code> costs a lot.</li>
+<li><strong>Defining an object another team owns.</strong> The project owner role must be able to manage it, and the docs advise a <code>GRANT OWNERSHIP</code> statement.</li>
+<li><strong>Putting secrets in template variables.</strong> The rendered files are stored as plain text.</li>
+<li><strong>Using <code>PURGE</code> on production.</strong> It drops everything the project manages.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>DCM Projects overview: https://docs.snowflake.com/en/user-guide/dcm-projects/dcm-projects-overview</li>
+<li>Create and deploy DCM Projects: https://docs.snowflake.com/en/user-guide/dcm-projects/dcm-projects-use</li>
+<li>Files and templates: https://docs.snowflake.com/en/user-guide/dcm-projects/dcm-projects-files</li>
+<li>EXECUTE DCM PROJECT: https://docs.snowflake.com/en/sql-reference/sql/execute-dcm-project</li>
+<li>Managing DCM projects with the Snowflake CLI: https://docs.snowflake.com/en/developer-guide/snowflake-cli/data-pipelines/dcm-projects</li>
+</ul>
+</body>
+</html>

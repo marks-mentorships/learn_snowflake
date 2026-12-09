@@ -58,6 +58,19 @@ Rule types:
     With `isolated: true`, run `uv run --script {script} [{args}]` instead, so a
     script with PEP 723 inline metadata (`# /// script`) gets its own environment
     and dependencies, apart from the course venv; needs `uv` on PATH.
+  - dash_valid: download the `.dash` file at `path` from `workspace` with `GET`
+    (into a temp folder that is always removed), then check in order, stopping at
+    the first failure of the first three: the file is there, it is valid JSON,
+    and its shape is right (`spec_version` 2, `tabs`, `layout` and `datasources`,
+    at least `min_tiles` tiles (default 1), and every datasource id a tile lists
+    exists). Then each `type: sql` datasource runs as `SELECT * FROM (\n{sql}\n)
+    LIMIT 1` (newlines so a trailing `--` comment cannot swallow the `)`; a trailing `;` is dropped) and must return a row; a failure does not stop the others. SQL with
+    `{{` (a filter placeholder) is not run and counts as passed.
+  - streamlit_exists: `SHOW STREAMLITS LIKE` finds `name` (`db.schema.name`), then
+    `DESCRIBE STREAMLIT` is compared, case-insensitively, with each field given:
+    `main_file`, `runtime` (column `runtime_name`), `query_warehouse`, and
+    `live_version: true` (column `live_version_location_uri` is not null). One
+    test per field; with none, one test that the app exists.
 """
 
 from __future__ import annotations
@@ -70,6 +83,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -362,17 +376,138 @@ def _check_last_result(ctx: CheckContext, rule: dict) -> list[TestResult]:
     ]
 
 
+def _workspace_has_file(conn, workspace: str, path: str) -> bool:
+    columns, rows = _run(conn, f"LIST 'snow://workspace/{workspace}/versions/head/'")
+    lowered = [c.lower() for c in columns]
+    idx = lowered.index("name") if "name" in lowered else 0
+    return any(str(row[idx]).endswith(path) for row in rows)
+
+
+def _workspace_missing(workspace: str, path: str) -> str:
+    return f"`{path}` not found in workspace {workspace}"
+
+
 def _check_workspace_file_exists(ctx: CheckContext, rule: dict) -> list[TestResult]:
     if missing := _missing(rule, "workspace", "path"):
         return missing
     workspace, path = rule["workspace"], rule["path"]
     label = f"workspace file {path}"
-    columns, rows = _run(ctx.conn, f"LIST 'snow://workspace/{workspace}/versions/head/'")
-    lowered = [c.lower() for c in columns]
-    idx = lowered.index("name") if "name" in lowered else 0
-    if any(str(row[idx]).endswith(path) for row in rows):
+    if _workspace_has_file(ctx.conn, workspace, path):
         return [TestResult(name=label, passed=True)]
-    return [TestResult(name=label, passed=False, message=f"`{path}` not found in workspace {workspace}")]
+    return [TestResult(name=label, passed=False, message=_workspace_missing(workspace, path))]
+
+
+def _fetch_workspace_file(conn, workspace: str, path: str, dest: Path) -> Path | None:
+    """Download a workspace file into `dest`; return the local file, or None when the workspace has no such file."""
+    if not _workspace_has_file(conn, workspace, path):
+        return None
+    _run(conn, f"GET 'snow://workspace/{workspace}/versions/head/{path}' 'file://{dest}/'")
+    # the docs do not say what GET names the file: try the workspace name, then accept a lone download
+    local = dest / Path(path).name
+    if local.exists():
+        return local
+    downloaded = [f for f in dest.rglob("*") if f.is_file()]
+    return downloaded[0] if len(downloaded) == 1 else None
+
+
+def _dash_shape_problem(dash: Any, min_tiles: int) -> str | None:
+    """Say what is wrong with a parsed `.dash` file, or return None."""
+    if not isinstance(dash, dict):
+        return "the top level of the file is not a JSON object"
+    if dash.get("spec_version") != 2:
+        return f"spec_version should be 2, got {dash.get('spec_version')!r}"
+    for key, kind in (("tabs", list), ("layout", dict), ("datasources", dict)):
+        if not isinstance(dash.get(key), kind):
+            return f"missing top-level key `{key}` (a {kind.__name__})"
+    tiles = [t for tab in dash["tabs"] if isinstance(tab, dict) for t in tab.get("tiles") or [] if isinstance(t, dict)]
+    if len(tiles) < min_tiles:
+        return f"needs at least {min_tiles} tile(s), found {len(tiles)}"
+    for tile in tiles:
+        for ds_id in tile.get("datasources") or []:
+            if ds_id not in dash["datasources"]:
+                return f"tile `{tile.get('tile_id')}` lists datasource `{ds_id}`, which is not in datasources"
+    return None
+
+
+def _check_dash_valid(ctx: CheckContext, rule: dict) -> list[TestResult]:
+    if missing := _missing(rule, "workspace", "path"):
+        return missing
+    workspace, path = rule["workspace"], rule["path"]
+    label = f"workspace file {path}"
+    with tempfile.TemporaryDirectory() as tmp:
+        local = _fetch_workspace_file(ctx.conn, workspace, path, Path(tmp))
+        text = local.read_text() if local else None
+    if text is None:
+        return [TestResult(name=label, passed=False, message=_workspace_missing(workspace, path))]
+    tests = [TestResult(name=label, passed=True)]
+    try:
+        dash = json.loads(text)
+    except json.JSONDecodeError as e:
+        return tests + [TestResult(
+            name=f"{path} is valid JSON", passed=False,
+            message=f"not valid JSON: line {e.lineno} column {e.colno}: {e.msg}",
+        )]
+    tests.append(TestResult(name=f"{path} is valid JSON", passed=True))
+    problem = _dash_shape_problem(dash, int(rule.get("min_tiles", 1)))
+    if problem:
+        return tests + [TestResult(name=f"{path} has the right shape", passed=False, message=problem)]
+    tests.append(TestResult(name=f"{path} has the right shape", passed=True))
+    for ds_id, ds in dash["datasources"].items():
+        if not isinstance(ds, dict) or ds.get("type") != "sql":
+            continue
+        name = f"datasource {ds_id} returns a row"
+        sql = str(ds.get("sql", "")).strip().rstrip(";").strip()
+        if "{{" in sql:
+            tests.append(TestResult(name=f"{name} (not run: uses filters)", passed=True))
+            continue
+        try:
+            _, rows = _run(ctx.conn, f"SELECT * FROM (\n{sql}\n) LIMIT 1")
+        except Exception as e:
+            tests.append(TestResult(name=name, passed=False, message=str(e)))
+            continue
+        tests.append(TestResult(name=name, passed=bool(rows), message="" if rows else "returned no rows"))
+    return tests
+
+
+STREAMLIT_FIELDS = {"main_file": "main_file", "runtime": "runtime_name", "query_warehouse": "query_warehouse"}
+
+
+def _check_streamlit_exists(ctx: CheckContext, rule: dict) -> list[TestResult]:
+    if missing := _missing(rule, "name"):
+        return missing
+    name = rule["name"]
+    schema, _, short = name.rpartition(".")
+    if not schema.count(".") == 1:
+        return [TestResult(name="streamlit_exists", passed=False, message=f"name must be db.schema.name, got {name!r}")]
+    label = f"{short} exists"
+    _, rows = _run(ctx.conn, f"SHOW STREAMLITS LIKE '{short}' IN SCHEMA {schema}")
+    if not rows:
+        return [TestResult(name=label, passed=False, message=_not_found({"name": name, "in": schema}))]
+    columns, rows = _run(ctx.conn, f"DESCRIBE STREAMLIT {name}")
+    wanted = [(f, rule[f]) for f in STREAMLIT_FIELDS if rule.get(f) not in (None, "")]
+    if rule.get("live_version"):
+        wanted.append(("live_version", True))
+    if not wanted:
+        return [TestResult(name=label, passed=True)]
+    tests = []
+    for field, expected in wanted:
+        column = "live_version_location_uri" if field == "live_version" else STREAMLIT_FIELDS[field]
+        test_name = f"{short} has a live version" if field == "live_version" else f"{short} {field} = {expected}"
+        idx = _column_index(columns, column)
+        if not rows or idx is None:
+            tests.append(TestResult(
+                name=test_name, passed=False,
+                message=f"DESCRIBE STREAMLIT did not return the column `{column}` (columns: {', '.join(columns) or 'none'})",
+            ))
+            continue
+        actual = rows[0][idx]
+        shown = "no value" if _is_null(actual) else repr(str(actual).strip())
+        if field == "live_version":
+            ok, message = not _is_null(actual), "no live version yet"
+        else:
+            ok, message = _same(actual, expected), f"expected {expected!r}, got {shown}"
+        tests.append(TestResult(name=test_name, passed=ok, message="" if ok else message))
+    return tests
 
 
 def _bare(value) -> str:
@@ -722,6 +857,8 @@ RULE_HANDLERS: dict[str, RuleHandler] = {
     "dbt_command":            _check_dbt_command,
     "policy_attached":        _check_policy_attached,
     "python_script":          _check_python_script,
+    "dash_valid":             _check_dash_valid,
+    "streamlit_exists":       _check_streamlit_exists,
 }
 
 

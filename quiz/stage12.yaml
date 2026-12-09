@@ -1,0 +1,113 @@
+topic: stage12
+questions:
+  - id: stage12_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "A provider shares a secure view with a consumer account in the same region. The consumer creates a database from the share and runs a query on a warehouse of its own. What does the consumer pay for?"
+    options:
+      a: "Storage for its own copy of the rows, plus the warehouse that runs the query"
+      b: "Only the compute of its own warehouse; no data is copied, so no storage charge"
+      c: "Nothing, because the provider's warehouse runs every query that reads the share and the provider pays"
+      d: "A per-share import fee billed by Snowflake, plus the data scanned by its queries"
+    answer: b
+    explanation: |
+      The docs say that no actual data is copied or transferred between accounts, that shared data does not take up any storage in the consumer account, and that the only charges to consumers are for the compute resources (virtual warehouses) used to query it. The consumer queries the provider's data in place, through a read-only database.
+    related_item: secure_sharing
+
+  - id: stage12_02
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A provider wants to share the result of a join between two tables with a consumer, so it creates a view over the join and adds it to a share created with the default settings. Which statement matches the docs?"
+    options:
+      a: "An ordinary view works too, as long as the consumer's role can read both base tables"
+      b: "A view cannot be shared; the join must be copied into a table in the consumer's account"
+      c: "A view can be shared only after it is converted into an external table, the one form that carries joins"
+      d: "The view must be secure, because a default share accepts only secure objects, not regular views"
+    answer: d
+    explanation: |
+      The docs say that by default a share accepts only secure objects (`SECURE_OBJECTS_ONLY = TRUE`). A share created with `SECURE_OBJECTS_ONLY = FALSE` can also hold regular views, and the docs still advise secure views when possible. A secure view hides its definition from the consumer, who sees the rows the view returns and nothing else. The consumer's role has no access to the base tables, so a grant on them is not the condition in option a.
+    related_item: secure_sharing
+
+  - id: stage12_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A partner with no Snowflake account needs your data. You create a reader account, add it to your share, and the partner runs a heavy query on a warehouse inside it. Whose credits does that warehouse use?"
+    options:
+      a: "Yours, the provider's: the provider pays for the credits its reader account's warehouses use"
+      b: "The partner's, because the partner's user ran the query and the reader account is the partner's"
+      c: "Nobody's: reader accounts have a free credit allowance for querying shared data"
+      d: "Snowflake's, until the partner converts the reader account into a full account"
+    answer: a
+    explanation: |
+      A reader account belongs to the provider that created it, and the provider pays for its warehouses. The docs warn that those warehouses can consume an unlimited number of credits and recommend a resource monitor. Users in a reader account cannot run INSERT, UPDATE, DELETE, MERGE or COPY INTO a table.
+    related_item: secure_sharing
+
+  - id: stage12_04
+    difficulty: medium
+    type: multiple_choice
+    prompt: "Your provider account is on AWS. A consumer's account is on Azure, in another region. The docs say a direct share works only with accounts in the same region. How do you reach that consumer?"
+    options:
+      a: "Create the direct share anyway; Snowflake copies the data to the consumer's region"
+      b: "Use a secure materialized view, which the docs say carries its rows across regions"
+      c: "Offer a listing, which the docs give for cross-region and cross-cloud sharing"
+      d: "You cannot: Snowflake does not support sharing across regions or clouds"
+    answer: c
+    explanation: |
+      A direct share works only within one region. For cross-region or cross-cloud sharing the docs point to listings. A listing can be a free or a paid offer, private to named accounts or published on the Snowflake Marketplace.
+    related_item: marketplace
+
+  - id: stage12_05
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You want to publish a free listing on the Snowflake Marketplace from your trial account. What do the provider docs say?"
+    options:
+      a: "Not eligible until an ORGADMIN accepts the combined Provider and Consumer Terms for your organization"
+      b: "Not eligible: trial accounts can share with specified consumers, but not on the Marketplace"
+      c: "It works for free listings; only paid listings need a full Capacity or On Demand account"
+      d: "It works after you add a credit card, which lifts the trial's limits on publishing listings"
+    answer: b
+    explanation: |
+      The docs state that trial and Partner Access accounts are not eligible for Snowflake Marketplace listings, and that trial accounts can share data with specified consumers but not on the Snowflake Marketplace. Getting a free listing as a consumer is a separate path: it needs ACCOUNTADMIN, or a role with CREATE DATABASE and IMPORT SHARE.
+    related_item: marketplace
+
+  - id: stage12_06
+    difficulty: medium
+    type: multiple_choice
+    prompt: "ORDERS_ICEBERG uses CATALOG = 'SNOWFLAKE'. Which description of an Iceberg table and its catalog is right?"
+    options:
+      a: "The catalog stores the 99 rows themselves, and the files only hold a backup copy of them"
+      b: "The catalog stores the table's grants, and the Parquet files hold only the column names"
+      c: "The table is one proprietary Snowflake file that other engines read through a converter"
+      d: "Parquet data files plus metadata files; the catalog points at the current metadata file"
+    answer: d
+    explanation: |
+      An Iceberg table is open-format Parquet data files plus metadata files that describe its schema, snapshots and file lists. The catalog keeps the pointer to the current metadata file. With `CATALOG = 'SNOWFLAKE'`, Snowflake manages that pointer and gives full read and write support. That open layout is what lets another engine read the same files.
+    related_item: iceberg_tables
+
+  - id: stage12_07
+    difficulty: hard
+    type: multiple_choice
+    prompt: "Compare a permanent Iceberg table on Snowflake storage (EXTERNAL_VOLUME = 'SNOWFLAKE_MANAGED') with one on your own external volume. Which pair of statements matches the docs?"
+    options:
+      a: "Snowflake storage: Snowflake bills it and Fail-safe applies. External volume: your cloud provider bills it, no Fail-safe"
+      b: "Snowflake storage: free during the trial, with Fail-safe. External volume: Snowflake bills the storage and adds Fail-safe"
+      c: "Both: Snowflake bills the storage and the table has Fail-safe, because Snowflake is the catalog for both kinds of volume"
+      d: "Snowflake storage: no Fail-safe, since the files are open Parquet. External volume: Snowflake bills it and adds Fail-safe"
+    answer: a
+    explanation: |
+      On Snowflake storage, Snowflake bills the storage and permanent tables have Fail-safe. On an external volume the files sit in your own cloud storage, your cloud provider bills it, and Snowflake does not provide Fail-safe, so protecting the files is your job. Snowflake storage also bills cloud API requests when an external engine reads, but not when the Snowflake engine does.
+    related_item: iceberg_tables
+
+  - id: stage12_08
+    difficulty: hard
+    type: multiple_choice
+    prompt: "The exercise file must keep 99 rows when it runs twice, with no OR REPLACE. Which design does that, given the docs?"
+    options:
+      a: "CREATE ICEBERG TABLE ... AS SELECT, run twice; the second run replaces the rows"
+      b: "CREATE ICEBERG TABLE IF NOT EXISTS ... AS SELECT, since the docs list IF NOT EXISTS in the CTAS syntax"
+      c: "CREATE ... IF NOT EXISTS with columns, then INSERT ... SELECT ... WHERE NOT EXISTS (SELECT 1 FROM the table)"
+      d: "CREATE ... IF NOT EXISTS with columns, then a plain INSERT ... SELECT, which skips rows that are already there"
+    answer: c
+    explanation: |
+      The docs list `IF NOT EXISTS` in the plain `CREATE ICEBERG TABLE` syntax and not in the CTAS syntax, and a plain CTAS errors when the table exists. A plain `INSERT ... SELECT` adds the 99 rows again, which makes 198. The `WHERE NOT EXISTS` guard inserts only while the table is empty, so the second run leaves 99.
+    related_item: iceberg_orders

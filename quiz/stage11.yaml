@@ -1,0 +1,85 @@
+topic: stage11
+questions:
+  - id: stage11_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "In orders.dash, the tile orders-by-month lists \"datasources\": [\"ds-orders-by-month\"]. Where does Snowflake find the SQL that feeds that tile?"
+    options:
+      a: "In the tile's spec, in a sql key beside the chart definition and the field encodings"
+      b: "In the top-level datasources object, under the key ds-orders-by-month"
+      c: "In a view called ds-orders-by-month that Snowflake creates in LEARN_SNOWFLAKE.WORK when the file is pushed"
+      d: "In the layout, under the tile's position"
+    answer: b
+    explanation: |
+      A tile names datasources by id, and the top-level `datasources` map holds each one as `{type, columns, sql}`. Several tiles can read the same entry. The spec holds the chart, the layout holds positions on the 12-column grid, and a tile id with no matching key is what the check reports as a missing datasource.
+    related_item: orders_dash
+
+  - id: stage11_02
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A learner writes ds-orders-by-month with the SQL SELECT DATE_TRUNC('month', ORDER_DATE) AS MONTH, COUNT(*) AS ORDERS FROM LEARN_SNOWFLAKE.DBT_PROD.ORDERS GROUP BY 1, but the line chart reads the field ORDER_MONTH. What does the check report?"
+    options:
+      a: "A failed test that names the tile orders-by-month and the missing field ORDER_MONTH that its chart spec reads"
+      b: "A failed test that shows the Snowflake error invalid identifier MONTH for the datasource"
+      c: "Nothing: the datasource returns a row and passes; the tile draws no line until you open the dashboard"
+      d: "A failed JSON test"
+    answer: c
+    explanation: |
+      The check runs each datasource's SQL with `LIMIT 1` and tests that it returns a row. It does not compare the returned column names with what the chart spec reads. The tile only fails to draw when you open it in Snowsight, so look at the dashboard once.
+    related_item: orders_dash
+
+  - id: stage11_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A viewer opens a published dashboard artifact and a Streamlit app, both reading DBT_PROD.ORDERS. The viewer's role has no grant on DBT_PROD. What do they see?"
+    options:
+      a: "An error in the dashboard tiles, and the app's data, because the app runs with owner's rights"
+      b: "The dashboard's data and an error in the app, because a dashboard runs with its owner's rights"
+      c: "An error in both"
+      d: "The data in both"
+    answer: a
+    explanation: |
+      Dashboards use caller's rights: each viewer's tile queries run with the viewer's own privileges. A Streamlit app uses owner's rights by default: queries run with the owner's role, on the owner's warehouse, so a viewer with only `USAGE` on the app reads data their own role cannot.
+    related_item: choosing_a_dashboard
+
+  - id: stage11_04
+    difficulty: medium
+    type: multiple_choice
+    prompt: "Why does every CREATE STREAMLIT in the course set RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'?"
+    options:
+      a: "Only the warehouse runtime can read the tables that dbt built in DBT_PROD, because it runs next to the warehouse"
+      b: "The container runtime cannot read tables in a schema that dbt built, and the warehouse runtime can"
+      c: "Without it, an account with the 2026_06 bundle makes a container-runtime app, which needs a compute pool"
+      d: "ADD LIVE VERSION fails without it"
+    answer: c
+    explanation: |
+      Both runtimes can read the same tables. The 2026_06 behavior change made the container runtime the default for a `CREATE STREAMLIT` without `RUNTIME_NAME`, and a container-runtime app needs a compute pool, which Snowpark Container Services does not give trial accounts. Setting the name keeps the app on a warehouse.
+    related_item: orders_app
+
+  - id: stage11_05
+    difficulty: hard
+    type: multiple_choice
+    prompt: "You edit streamlit_app.py and run orders_app.sql again, so the PUT with OVERWRITE = TRUE and the CREATE STREAMLIT IF NOT EXISTS ... FROM statement both run. Which code does ORDERS_APP show?"
+    options:
+      a: "The new code, because the app reads the stage each time it runs"
+      b: "The new code, because IF NOT EXISTS reruns the FROM copy when the stage changed"
+      c: "An error, because the stage file changed after the live version was added"
+      d: "The old code: FROM copies the staged files once, when the app is created"
+    answer: d
+    explanation: |
+      `CREATE STREAMLIT ... FROM` copies the staged folder once, and an existing app skips the statement under `IF NOT EXISTS`. The `PUT` changes only the stage. To ship the new code, drop the app with `DROP STREAMLIT` and run the file again, or edit the app in Snowsight.
+    related_item: orders_app
+
+  - id: stage11_06
+    difficulty: hard
+    type: multiple_choice
+    prompt: "A viewer opens ORDERS_APP, a warehouse-runtime app, then leaves the tab open and touches nothing. What do the billing docs say happens to the code warehouse?"
+    options:
+      a: "It suspends 60 seconds later, because LEARN_WH has AUTO_SUSPEND = 60"
+      b: "It stays active, and is billed, until the WebSocket expires about 15 minutes after the last activity"
+      c: "It stays active until someone runs ALTER STREAMLIT ... ABORT"
+      d: "It is never billed on its own: only the queries the app runs are billed, per second, on the query warehouse"
+    answer: b
+    explanation: |
+      Snowflake resumes the app's code warehouse when someone visits, and a WebSocket connection keeps it active. The connection expires approximately 15 minutes after the viewer's last activity, and mouse movement over the app counts as activity. The code warehouse is billed for the time it is active. For a warehouse-runtime app the code warehouse is the app's `QUERY_WAREHOUSE`, here `LEARN_WH`, and it runs the app's queries too. The open connection keeps it running, so its `AUTO_SUSPEND = 60` applies only after the connection expires.
+    related_item: orders_app

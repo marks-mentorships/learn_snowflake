@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>AI SQL functions: AI_COMPLETE, AI_CLASSIFY, AI_EXTRACT</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>AI SQL functions: AI_COMPLETE, AI_CLASSIFY, AI_EXTRACT</h1>
+<blockquote>
+<p><strong>Read along. Do not run this on a trial without a card.</strong> The docs say: &ldquo;AI features are disabled by default on self-service trial accounts.&rdquo; They turn on when you add a credit card, and adding a card &ldquo;doesn&rsquo;t upgrade the trial to a paid account or end the trial period.&rdquo; The trial page does not list which AI features it means, so this stage treats every Cortex feature as card-gated. Stage 13 has no exercises and no checks. The SQL below uses course tables, and you read it.</p>
+</blockquote>
+<p>A Cortex AI function is a SQL function that calls a large language model (LLM) that Snowflake hosts. You call it in a <code>SELECT</code> like any other function, and it runs once per row. Three of them cover most work:</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Does</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AI_COMPLETE</code></td>
+<td>writes text from a prompt</td>
+<td>a string</td>
+</tr>
+<tr>
+<td><code>AI_CLASSIFY</code></td>
+<td>puts an input into one or more of your categories</td>
+<td>an object with a <code>labels</code> array</td>
+</tr>
+<tr>
+<td><code>AI_EXTRACT</code></td>
+<td>pulls named facts out of text or a file</td>
+<td>an object with a <code>response</code> field</td>
+</tr>
+</tbody>
+</table>
+<p>To call any of them, your role needs the <code>USE AI FUNCTIONS</code> account-level privilege and one of the <code>CORTEX_USER</code> or <code>AI_FUNCTIONS_USER</code> database roles.</p>
+<h2>AI_COMPLETE</h2>
+<p>The syntax has two required arguments, the model and the prompt, and four optional ones:</p>
+<pre><code class="language-sql">AI_COMPLETE( &lt;model&gt;, &lt;prompt&gt; [ , &lt;model_parameters&gt;, &lt;response_format&gt;, &lt;show_details&gt; ] )
+</code></pre>
+<p>Read along, against the <code>DBT_PROD</code> mart from Stage 7:</p>
+<pre><code class="language-sql">SELECT customer_id,
+       AI_COMPLETE(
+         'claude-sonnet-5',
+         CONCAT('Write one friendly sentence about a customer named ', first_name,
+                ' who has placed ', number_of_orders, ' orders.')
+       ) AS blurb
+FROM LEARN_SNOWFLAKE.DBT_PROD.CUSTOMER_ORDERS
+LIMIT 5;
+</code></pre>
+<p>The model name comes from the docs&rsquo; own example. Which models you can use depends on your region, and the docs note that &ldquo;Supported models might have different costs&rdquo;, so check the supported-model list for your account. <code>model_parameters</code> can set <code>temperature</code> (default 0), <code>top_p</code>, <code>max_tokens</code> (default 4096, and &ldquo;small values can result in truncated responses&rdquo;) and <code>guardrails</code>. With <code>show_details =&gt; TRUE</code> the result is a JSON object that includes a <code>usage</code> field with the token counts. <code>AI_COMPLETE</code> is the newer version of the older <code>COMPLETE</code> function.</p>
+<p>The <code>LIMIT 5</code> is the most important line. The function runs for every row the query returns, and every call costs money.</p>
+<p><img alt="an AI function runs once per row the query returns and bills the tokens it reads and writes, so LIMIT 5 on CUSTOMER_ORDERS makes 5 model calls where no LIMIT would make 100; on a trial the AI features need a card on file." src="../../images/stage13/ai_sql_functions/ai_per_row.png" /></p>
+<h2>AI_CLASSIFY</h2>
+<pre><code class="language-sql">AI_CLASSIFY( &lt;input&gt;, &lt;list_of_categories&gt; [, &lt;config_object&gt; ] [, &lt;return_error_details&gt; ] )
+</code></pre>
+<p>The list needs at least two unique categories. A category is a plain string, or an object with a <code>label</code> and an optional <code>description</code> of up to 25 words. The categories are case sensitive. The result is an object whose <code>labels</code> field is an array: exactly one element by default, several if you set <code>'output_mode': 'multi'</code> in the config object.</p>
+<pre><code class="language-sql">SELECT customer_id,
+       AI_CLASSIFY(
+         CONCAT(first_name, ' has placed ', number_of_orders, ' orders'),
+         ['new', 'returning', 'loyal']
+       ):labels[0]::STRING AS segment
+FROM LEARN_SNOWFLAKE.DBT_PROD.CUSTOMER_ORDERS
+LIMIT 5;
+</code></pre>
+<p>A word of caution about this example. The answer depends only on <code>number_of_orders</code>, a number you already have. A <code>CASE WHEN number_of_orders &gt;= 3 THEN 'loyal' ...</code> gives the same label for no tokens and no model, and it gives the same answer every time. Use an AI function when the input is text no rule can read, such as a support message or a review. The course tables hold no free text, so the example borrows a sentence it builds itself.</p>
+<h2>AI_EXTRACT</h2>
+<pre><code class="language-sql">AI_EXTRACT( text =&gt; &lt;text&gt;, responseFormat =&gt; &lt;responseFormat&gt; [, scores =&gt; TRUE | FALSE ] [, citation =&gt; TRUE | FALSE ] )
+AI_EXTRACT( file =&gt; &lt;file&gt;,  responseFormat =&gt; &lt;responseFormat&gt; [, scores =&gt; TRUE | FALSE ] [, citation =&gt; TRUE | FALSE ] )
+</code></pre>
+<p><code>responseFormat</code> says what to extract. The simplest form maps a label to a question:</p>
+<pre><code class="language-sql">SELECT AI_EXTRACT(
+  text =&gt; 'Hi, order 42 arrived two days late and the box was damaged. Shawn',
+  responseFormat =&gt; {'order_id': 'What is the order number?',
+                     'problem':  'What went wrong with the order?'}
+):response AS extracted;
+</code></pre>
+<p>The result has a <code>response</code> field with the answers, an <code>error</code> field, and, with <code>scores =&gt; TRUE</code>, a <code>scoring</code> field with a score from 0 to 1 for each answer. A file input can be a PDF, a Word file, an image and other formats, under 100 MB, read from a stage with <code>TO_FILE</code>.</p>
+<h2>What it costs</h2>
+<p>Cortex AI functions are billed by the amount of text they process, in <strong>tokens</strong>. A token is roughly four characters, and the exact size varies by model. The docs give the rate as credits per million tokens, in Snowflake&rsquo;s Service Consumption Table, and the rate differs by model. This lesson states no price, because the table changes.</p>
+<ul>
+<li><strong>Input and output.</strong> For functions that generate text, such as <code>AI_COMPLETE</code>, &ldquo;both input and output tokens are billable.&rdquo; A longer prompt and a longer answer both cost more.</li>
+<li><strong><code>AI_CLASSIFY</code>.</strong> The labels, descriptions and examples &ldquo;are counted as input tokens for each record processed.&rdquo; They are charged on every row, not once per query.</li>
+<li><strong><code>AI_EXTRACT</code>.</strong> Both input and output tokens are counted, the <code>responseFormat</code> counts as input, and &ldquo;each page in a document is counted as 970 tokens.&rdquo;</li>
+<li><strong>Hidden prompt text.</strong> Several functions add their own prompt around your text, so the billed tokens exceed the text you wrote.</li>
+<li><strong>The warehouse.</strong> A warehouse that is running to call the function is billed as always. The docs recommend a size no larger than <code>MEDIUM</code>, because a larger one does not speed it up.</li>
+</ul>
+<p>To see what you spent, query <code>SNOWFLAKE.ACCOUNT_USAGE.CORTEX_FUNCTIONS_USAGE_HISTORY</code> (credits and tokens per call) or <code>CORTEX_FUNCTIONS_QUERY_USAGE_HISTORY</code> (per query). The docs say a cancelled query is still charged for what it consumed up to the cancel.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>No <code>LIMIT</code> while testing.</strong> A function over a million rows is a million calls.</li>
+<li><strong>Using a model where <code>CASE</code> works.</strong> If a rule gives the answer, use the rule.</li>
+<li><strong>Long category descriptions on a big table.</strong> They are billed again on every row.</li>
+<li><strong>Assuming a trial can run it.</strong> On a self-service trial the AI features are off until you add a card.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>Cortex AI functions: https://docs.snowflake.com/en/user-guide/snowflake-cortex/aisql</li>
+<li>AI_COMPLETE (single string): https://docs.snowflake.com/en/sql-reference/functions/ai_complete-single-string</li>
+<li>AI_CLASSIFY: https://docs.snowflake.com/en/sql-reference/functions/ai_classify</li>
+<li>AI_EXTRACT: https://docs.snowflake.com/en/sql-reference/functions/ai_extract</li>
+<li>Cost considerations: https://docs.snowflake.com/en/user-guide/snowflake-cortex/aisql-cost</li>
+<li>Trial accounts: https://docs.snowflake.com/en/user-guide/admin-trial-account</li>
+</ul>
+</body>
+</html>

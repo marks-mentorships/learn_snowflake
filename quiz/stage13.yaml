@@ -1,0 +1,113 @@
+topic: stage13
+questions:
+  - id: stage13_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "You run AI_COMPLETE over the 100 rows of DBT_PROD.CUSTOMER_ORDERS with a short prompt per row. How does Snowflake bill it, according to the cost docs?"
+    options:
+      a: "A flat charge for each query, whatever the number of rows or the length of each prompt"
+      b: "Tokens processed, counting both input and output, plus the warehouse that is running the query"
+      c: "The warehouse alone, because the model runs inside the warehouse's own compute and adds no charge"
+      d: "Output tokens only, because the prompt text already sits in your tables and is not new"
+    answer: b
+    explanation: |
+      The docs say Cortex AI functions "incur compute cost based on the number of tokens processed", and that for text-generating functions such as AI_COMPLETE "both input and output tokens are billable." The warehouse that runs the query is billed as usual on top. The rate is in credits per million tokens and differs by model, so a LIMIT while testing matters: the function runs once per row.
+    related_item: ai_sql_functions
+
+  - id: stage13_02
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A query calls AI_CLASSIFY on 100 rows. You add a 25-word description to each of four categories. What does that do to the cost?"
+    options:
+      a: "Nothing: the categories are sent once for the whole query, so they add the same small cost at any row count"
+      b: "Nothing: only the text in the input argument is counted, and the category labels are free configuration"
+      c: "Each row's call counts the labels and descriptions as input tokens again, so they cost on all 100 rows"
+      d: "The descriptions count as output tokens, because the model repeats them back inside the labels field"
+    answer: c
+    explanation: |
+      The cost docs say the labels, descriptions and examples "are counted as input tokens for each record processed." They are charged on every row, not once per query. The result's labels field holds only the chosen categories, but that does not make descriptions output tokens, since they are part of what you send in.
+    related_item: ai_sql_functions
+
+  - id: stage13_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A mentee signs up for a self-service trial, adds no credit card, and calls AI_COMPLETE. What do the trial docs say?"
+    options:
+      a: "AI features are off by default on self-service trials; a card turns them on, and the trial goes on"
+      b: "AI functions run on the trial's free credits like other serverless features; a card is needed only later"
+      c: "AI functions run on the trial, but only with the smaller models; the larger ones need a paid account"
+      d: "AI features stay off until the trial converts to a paid account, which adding a card does"
+    answer: a
+    explanation: |
+      The docs say AI features are disabled by default on self-service trial accounts, and that you enable them by adding a credit card. They also say adding a card "doesn't upgrade the trial to a paid account or end the trial period." The page does not list which AI features it covers, so the course treats all of Stage 13 as card-gated and only reads along.
+    related_item: ai_sql_functions
+
+  - id: stage13_04
+    difficulty: hard
+    type: multiple_choice
+    prompt: "AI_EXTRACT reads a 3-page PDF with a responseFormat of five questions. Which tokens do the cost docs count?"
+    options:
+      a: "Output tokens, since extraction returns a small JSON object and the pages are stored on a stage"
+      b: "The pages, at 970 tokens each, but not the text of the five questions in the responseFormat"
+      c: "Input tokens for the pages and the questions, with nothing charged for the JSON the model returns"
+      d: "Input and output tokens, with each page at 970 tokens and the responseFormat counted as input"
+    answer: d
+    explanation: |
+      The docs say that for AI_EXTRACT "both input and output tokens are counted", that the responseFormat argument counts as input tokens, and that each page in a document counts as 970 tokens. Scores and citations add no cost beyond the standard call. The three pages are about 2,910 input tokens before your questions are added.
+    related_item: ai_sql_functions
+
+  - id: stage13_05
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You create a Cortex Search service over customer names and then nobody queries it for a month. Which charges do the docs describe?"
+    options:
+      a: "None until the first query, because the index is built only when a search request arrives"
+      b: "Only the storage of the source table, because the service is just a view over that table and all of its rows"
+      c: "Serving compute per GB indexed each month, storage, and embedding and refresh costs when data changes"
+      d: "Only the embedding tokens, charged once when you create it, with refreshes and serving always free"
+    answer: c
+    explanation: |
+      The docs list four parts: warehouse credits for refreshes (none when a refresh finds no changes), embedding credits per token for rows that are added or changed, serving compute billed per GB per month of uncompressed indexed data while the service is available, and storage at a flat rate per terabyte. Serving compute and storage continue with no queries. Suspending serving, or setting AUTO_SUSPEND, stops serving compute; dropping the service stops every charge.
+    related_item: cortex_search
+
+  - id: stage13_06
+    difficulty: medium
+    type: multiple_choice
+    prompt: "In a CREATE CORTEX SEARCH SERVICE statement with ON full_name and ATTRIBUTES customer_id, what does the ATTRIBUTES clause do?"
+    options:
+      a: "Lists the single text column to search, and ON only names the base table the service reads"
+      b: "Lists the columns you can filter on and return with results; they must be in the source query"
+      c: "Lists columns to embed as vectors, so each ATTRIBUTES column is also searched by meaning"
+      d: "Lists the primary key columns that let the service refresh incrementally, in place of PRIMARY KEY"
+    answer: b
+    explanation: |
+      ON names the text column that is searched. ATTRIBUTES lists the columns you can filter on and return with results, and the docs state that attribute columns must be included in the source query. A separate, optional PRIMARY KEY clause enables the optimized refresh path.
+    related_item: cortex_search
+
+  - id: stage13_07
+    difficulty: easy
+    type: multiple_choice
+    prompt: "You create the semantic view ORDERS_SV over DBT_PROD.ORDERS and DBT_PROD.CUSTOMER_ORDERS. What does the view hold?"
+    options:
+      a: "A copy of the mart rows that a task refreshes, so Cortex Analyst never reads the marts themselves"
+      b: "A prompt template that Cortex Analyst pastes in front of every question, so the model knows your tables"
+      c: "A trained model that keeps the stored answers to the questions people ask most often, to reuse them"
+      d: "A set of definitions for tables, relationships and metrics, stored as metadata with no rows of its own"
+    answer: d
+    explanation: |
+      The docs call semantic views metadata. A semantic view defines logical tables, the relationships between them, facts, dimensions and metrics, and holds no rows. The data stays in the marts, and Cortex Analyst turns a question into SQL that reads them, by way of the definitions.
+    related_item: semantic_views_analyst
+
+  - id: stage13_08
+    difficulty: hard
+    type: multiple_choice
+    prompt: "Through the REST API you send Cortex Analyst 10 questions about ORDERS_SV. Nine return HTTP 200 and one returns an error. What do the docs say you pay?"
+    options:
+      a: "Credits for the 9 successful messages, plus the warehouse compute when you run the SQL it returned"
+      b: "Credits for all 10 messages, because the failed request still used the model before it errored"
+      c: "Tokens in and out of each message, as with AI_COMPLETE, and no warehouse cost since it only writes SQL"
+      d: "Nothing for Analyst itself; only the warehouse that runs the SQL, since the semantic view does the work"
+    answer: a
+    explanation: |
+      The docs say the credit rate for Cortex Analyst is based on the number of messages processed, that only successful responses (HTTP 200) are counted, and that tokens affect cost only when Analyst is called through Cortex Agents. Warehouse costs are separate: "Additional warehouse costs apply when you execute the SQL generated by Cortex Analyst."
+    related_item: semantic_views_analyst
