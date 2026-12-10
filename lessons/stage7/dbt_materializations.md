@@ -149,7 +149,7 @@ The exercise's check runs `dbt build --select orders` twice: the first with `--f
 2. Run `SHOW TABLES IN SCHEMA LEARN_SNOWFLAKE.DBT_DEV;` and read `kind` and `retention_time`.
 3. Open `customer_order_counts_dt.sql`. Make it a dynamic table with the suspend hook. Press `v`, then run `SHOW DYNAMIC TABLES IN SCHEMA LEARN_SNOWFLAKE.DBT_DEV;`.
 4. Open `orders.sql`. Make it incremental with `merge` and `unique_key`. Press `v`.
-5. In Snowsight, open Monitoring, then Query History, filter on user `LEARN_DBT` and find the `MERGE`.
+5. In Snowsight, open Monitoring, then Query history, filter on user `LEARN_DBT` and find the `MERGE`.
 
 ## Further reading
 

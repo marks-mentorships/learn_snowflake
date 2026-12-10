@@ -60,7 +60,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <tbody>
 <tr>
 <td>Security Essentials</td>
-<td>MFA enrollment, network policies, and event table setup for human users. On by default and cannot be turned off.</td>
+<td>MFA enrollment for human users who sign in with a password, an account network policy, and an event table when event sharing is on for a native app. On by default and cannot be turned off.</td>
 </tr>
 <tr>
 <td>CIS Benchmarks</td>
@@ -80,7 +80,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 </tr>
 </tbody>
 </table>
-<p>Every package except Security Essentials is off until you turn it on, and turning one on runs it at once. You can then turn single scanners on or off.</p>
+<p>Security Essentials is always on. Check the other packages in your account: the docs describe them as off until you turn them on, but Snowflake can switch some on for you, such as AI Security on certain accounts. Turning one on runs it at once. You can then turn single scanners on or off.</p>
 <p>Two kinds of findings:</p>
 <ul>
 <li>A <strong>violation</strong> is a setting that does not meet a scanner&rsquo;s rule. It is rated low, medium, high or critical and stays listed until the package runs again, or you run it on demand, after you fix the cause.</li>

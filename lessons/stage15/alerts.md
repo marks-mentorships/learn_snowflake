@@ -44,7 +44,7 @@ A new alert is **suspended**: the docs say "newly created or cloned alerts are s
 EXECUTE ALERT LEARN_SNOWFLAKE.WORK.ORDERS_ALERT;
 ```
 
-`EXECUTE ALERT` runs the alert once, outside its schedule. The docs say it "runs once but stays suspended" and does not resume it. That makes it the safe way to test an alert: you see the condition and the action work, and nothing keeps running afterward. It runs with the privileges of the alert's owner. It cannot be used on an alert that triggers on new data, one without a `SCHEDULE`.
+`EXECUTE ALERT` runs the alert once, outside its schedule. The docs say it runs a suspended alert without resuming it, so the alert stays suspended. That makes it the safe way to test an alert: you see the condition and the action work, and nothing keeps running afterward. It runs with the privileges of the alert's owner. It cannot be used on an alert that triggers on new data.
 
 The docs do not say whether `EXECUTE ALERT` waits for the run to finish. So the exercise checks the log table, which the action fills, and the check waits up to a minute for the row.
 

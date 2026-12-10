@@ -58,7 +58,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <p>A new alert is <strong>suspended</strong>: the docs say &ldquo;newly created or cloned alerts are suspended upon creation&rdquo;. It does not run on its schedule until you <code>ALTER ALERT ... RESUME</code>.</p>
 <pre><code class="language-sql">EXECUTE ALERT LEARN_SNOWFLAKE.WORK.ORDERS_ALERT;
 </code></pre>
-<p><code>EXECUTE ALERT</code> runs the alert once, outside its schedule. The docs say it &ldquo;runs once but stays suspended&rdquo; and does not resume it. That makes it the safe way to test an alert: you see the condition and the action work, and nothing keeps running afterward. It runs with the privileges of the alert&rsquo;s owner. It cannot be used on an alert that triggers on new data, one without a <code>SCHEDULE</code>.</p>
+<p><code>EXECUTE ALERT</code> runs the alert once, outside its schedule. The docs say it runs a suspended alert without resuming it, so the alert stays suspended. That makes it the safe way to test an alert: you see the condition and the action work, and nothing keeps running afterward. It runs with the privileges of the alert&rsquo;s owner. It cannot be used on an alert that triggers on new data.</p>
 <p>The docs do not say whether <code>EXECUTE ALERT</code> waits for the run to finish. So the exercise checks the log table, which the action fills, and the check waits up to a minute for the row.</p>
 <p>The exercise ends with <code>ALTER ALERT ... SUSPEND</code>. It changes nothing for a new alert and makes sure a re-run leaves the alert suspended even if you resumed it by hand. The course never resumes an alert.</p>
 <h2>Reading what happened</h2>

@@ -56,7 +56,7 @@ fs.register_feature_view(feature_view=fv, version="1")
 
 `fs` is a `FeatureStore` object that points at a schema. The docs mention a Snowsight page for searching and discovering features: **Machine learning > Features**.
 
-Two cautions. A Snowflake-managed feature view is a dynamic table, and it refreshes on a warehouse: it keeps costing credits until you drop it or suspend it. And the docs pages for the Feature Store do not state an edition. The course plan assumed it needs Enterprise Edition, which the docs do not confirm. A trial account is not the place to find out, so this lesson stays read-along.
+Two cautions. A Snowflake-managed feature view is a dynamic table, and it refreshes on a warehouse: it keeps costing credits until you drop it or suspend it. And the docs pages for the Feature Store do not state an edition. Check your account's edition before you rely on it. A trial account is not the place to find out, so this lesson stays read-along.
 
 ![Classification and Top Insights are ML functions you call with a method, the Feature Store keeps model inputs as entities and feature views, a managed feature view is a dynamic table that keeps costing credits, and all three are read along.](../../images/stage16/features_and_insights/three_tools.png)
 

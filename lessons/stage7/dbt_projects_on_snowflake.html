@@ -68,7 +68,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li><strong>The workspace.</strong> <code>LEARN_SNOWFLAKE.WORK.COURSE_WS</code> from Stage 0 holds files you edit. You push the project into its folder <code>learn_dbt/</code> with the same <code>PUT</code> sequence as <code>hello.sql</code>.</li>
 <li><strong>The dbt project object.</strong> <code>LEARN_SNOWFLAKE.WORK.LEARN_DBT</code> is a schema object with its own copy of the files. <code>CREATE DBT PROJECT</code> makes that copy; <code>EXECUTE DBT PROJECT</code> runs dbt on it. Editing the workspace afterwards does not change what the object runs until you deploy again.</li>
 </ol>
-<p>In Snowsight, open <strong>Projects &gt; Workspaces</strong>, pick <code>COURSE_WS</code> and open the <code>learn_dbt</code> folder: Snowsight recognises a dbt project and shows a dbt toolbar where you can pick a profile and run <code>compile</code>, <code>run</code> or <code>build</code> from the browser. The object is under the <code>WORK</code> schema in the object explorer, with its run history.</p>
+<p>In Snowsight, open <strong>Workspaces &gt; Workspaces</strong>, pick <code>COURSE_WS</code> and open the <code>learn_dbt</code> folder: Snowsight recognises a dbt project and shows a dbt toolbar where you can pick a profile and run <code>compile</code>, <code>run</code> or <code>build</code> from the browser. The object is under the <code>WORK</code> schema in the object explorer, with its run history.</p>
 <p><img alt="PUT copies learn_dbt into the workspace COURSE_WS, DEPLOY copies it into the dbt project object WORK.LEARN_DBT, and EXECUTE DBT PROJECT runs dbt 1.12.3 inside Snowflake to build DBT_PROD, by hand or from the suspended task DBT_NIGHTLY." src="../../images/stage7/dbt_projects_on_snowflake/project_object.png" /></p>
 <h2>Pushing the project</h2>
 <p>One <code>PUT</code> per local folder, into the matching workspace folder:</p>
@@ -180,7 +180,7 @@ ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;
 <ol>
 <li>Open <code>exercises/stage7/learn_dbt/dbt_projects_profiles.yml</code> and compare it with <code>profiles.yml</code>.</li>
 <li>Open <code>exercises/stage7/dbt_project_object.sql</code>. Push the project, create and deploy the object, commit, and run <code>build --target prod</code>. Press <code>v</code>.</li>
-<li>In Snowsight, open <strong>Projects &gt; Workspaces &gt; COURSE_WS &gt; learn_dbt</strong>, then open <code>LEARN_DBT</code> in the object explorer and look at its run history.</li>
+<li>In Snowsight, open <strong>Workspaces &gt; Workspaces &gt; COURSE_WS &gt; learn_dbt</strong>, then open <code>LEARN_DBT</code> in the object explorer and look at its run history.</li>
 <li>Run <code>SHOW OBJECTS IN SCHEMA LEARN_SNOWFLAKE.DBT_PROD;</code> and read the <code>owner</code> column.</li>
 <li>Open <code>exercises/stage7/schedule_dbt.sql</code>. Create the task, run it once, press <code>v</code>. The checker waits for the run to finish.</li>
 </ol>

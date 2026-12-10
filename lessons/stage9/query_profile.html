@@ -27,7 +27,7 @@ GRANT IMPORTED PRIVILEGES ON DATABASE SNOWFLAKE_SAMPLE_DATA TO ROLE PUBLIC;
 <li><code>Sort</code> and <code>SortWithLimit</code> order rows, the second for <code>ORDER BY ... LIMIT</code>.</li>
 <li><code>Result</code> returns the rows to you.</li>
 </ul>
-<p>In Snowsight, open <strong>Monitoring &gt; Query History</strong>, pick a query and select <strong>Query Profile</strong>. The <strong>Most Expensive Nodes</strong> pane lists the operators that took the largest share of the time.</p>
+<p>In Snowsight, open <strong>Monitoring &gt; Query history</strong>, pick a query and select <strong>Query Profile</strong>. The <strong>Most Expensive Nodes</strong> pane lists the operators that took the largest share of the time.</p>
 <h2>GET_QUERY_OPERATOR_STATS</h2>
 <pre><code class="language-sql">SELECT C.C_MKTSEGMENT, COUNT(*) AS ORDER_COUNT, SUM(O.O_TOTALPRICE) AS REVENUE
 FROM SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.ORDERS AS O
@@ -74,7 +74,7 @@ ALTER SESSION UNSET USE_CACHED_RESULT;
 <ol>
 <li>Open <code>exercises/stage9/query_profile.sql</code>. Write the five statements after the <code>USE</code> lines.</li>
 <li>Run the file and read the result: find the <code>Join</code>, compare its <code>input_rows</code> and <code>output_rows</code>, and read <code>pruning</code> on both <code>TableScan</code>s.</li>
-<li>Open the same query in Snowsight&rsquo;s Query History and compare the Query Profile with the rows.</li>
+<li>Open the same query in Snowsight&rsquo;s Query history and compare the Query Profile with the rows.</li>
 <li>Press <code>v</code>.</li>
 </ol>
 <h2>Further reading</h2>

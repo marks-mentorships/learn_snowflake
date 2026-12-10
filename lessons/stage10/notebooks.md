@@ -88,7 +88,7 @@ The same three steps as Stage 0: a live version to take the upload, the `PUT`, a
 
 1. Open `exercises/stage10/push_notebook.sql`. Write the live version, the `PUT` and the `COMMIT`.
 2. Press `v`. The check lists the workspace and finds `notebooks/explore_orders.ipynb`.
-3. Optional, ungraded: in Snowsight, open **Projects > Workspaces**, then `COURSE_WS`, then `notebooks/explore_orders.ipynb`. Pick a role that can read `RAW` and use `LEARN_WH`, then run all cells. When you create the notebook service, pick the compute pool `SYSTEM_COMPUTE_POOL_CPU`. Suspend the service when you finish.
+3. Optional, ungraded: in Snowsight, open **Workspaces > Workspaces**, then `COURSE_WS`, then `notebooks/explore_orders.ipynb`. Pick a role that can read `RAW` and use `LEARN_WH`, then run all cells. When you create the notebook service, pick the compute pool `SYSTEM_COMPUTE_POOL_CPU`. Suspend the service when you finish.
 
 ## Further reading
 

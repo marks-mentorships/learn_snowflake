@@ -145,7 +145,7 @@ Do not run it for the course. It is shown so you know the switch exists.
 
 | Page | What the docs say |
 |---|---|
-| Legacy Notebooks | Creation stops on 2027-04-30. Existing notebooks stop running on 2027-05-31. Notebooks in Workspaces replace them (Stage 10) |
+| Legacy Notebooks | Creation stops on 2027-04-30 (on a new trial you cannot create one at all). Existing notebooks stop running on 2027-05-31. Notebooks in Workspaces replace them (Stage 10) |
 | Legacy Dashboards | Creating dashboards stopped on 2026-04-20. Snowflake began to remove the pages on 2026-06-22. Snowflake Dashboards replace them, and the docs point to Streamlit apps for conversions (Stage 11) |
 
 The Workspaces lesson already told you that Legacy Worksheets are gone. Legacy Dashboards go the same way.

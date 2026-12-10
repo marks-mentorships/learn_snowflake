@@ -34,13 +34,13 @@ Scanners come in **packages**:
 
 | Package | What it checks |
 |---|---|
-| Security Essentials | MFA enrollment, network policies, and event table setup for human users. On by default and cannot be turned off. |
+| Security Essentials | MFA enrollment for human users who sign in with a password, an account network policy, and an event table when event sharing is on for a native app. On by default and cannot be turned off. |
 | CIS Benchmarks | Your account against the Center for Internet Security Snowflake Benchmarks. Runs once a day by default. |
 | Threat Intelligence | Risks such as password-only sign-ins, dormant users who sign in, and repeated sign-in failures. Runs once a day by default. |
 | AI Security | AI settings, such as who owns a Cortex Search service and Cortex AI Guardrails. |
 | Data Security | Unusual unloads of data to stages, and data movement policy violations. |
 
-Every package except Security Essentials is off until you turn it on, and turning one on runs it at once. You can then turn single scanners on or off.
+Security Essentials is always on. Check the other packages in your account: the docs describe them as off until you turn them on, but Snowflake can switch some on for you, such as AI Security on certain accounts. Turning one on runs it at once. You can then turn single scanners on or off.
 
 Two kinds of findings:
 

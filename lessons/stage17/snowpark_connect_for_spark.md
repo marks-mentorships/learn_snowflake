@@ -17,7 +17,7 @@ Snowpark Connect uses Spark Connect, the client-server design of Spark 3.4 and l
 
 The docs give no cost line for Snowpark Connect and no trial limit. The compute is your warehouse, so the cost is the warehouse's credits while the queries run.
 
-![PySpark code on your laptop is the client, Snowpark Connect turns each DataFrame step into SQL, LEARN_WH runs it, and the result is the table ORDERS_BY_STATUS with 5 rows that add up to 99 orders, with no Spark cluster.](../../images/stage17/snowpark_connect_for_spark/spark_client_server.png)
+![PySpark code on your laptop is the client, Snowpark Connect turns each DataFrame step into SQL, your warehouse runs it, and the result is the table ORDERS_BY_STATUS with 5 rows that add up to 99 orders, with no Spark cluster.](../../images/stage17/snowpark_connect_for_spark/spark_client_server.png)
 
 ## Run it from your laptop
 

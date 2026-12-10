@@ -19,13 +19,13 @@ questions:
     type: multiple_choice
     prompt: "A suspended alert has a condition and an action. You run EXECUTE ALERT on it once. What is the alert's state afterwards?"
     options:
-      a: "Suspended: the docs say it runs once but stays suspended, so EXECUTE ALERT does not resume it"
+      a: "Suspended: EXECUTE ALERT runs the alert once and does not resume it, per the docs"
       b: "Started, because running an alert once also starts its schedule for later runs"
       c: "Dropped, because EXECUTE ALERT is a one-time run that deletes the alert once the action finishes"
       d: "Suspended only when the condition was false, and started when the action ran"
     answer: a
     explanation: |
-      The EXECUTE ALERT page says the alert runs once but stays suspended and the command does not resume it. That makes it the safe way to test an alert: you see the condition and the action work, and no schedule keeps running.
+      The EXECUTE ALERT page says the command runs a suspended alert without resuming it, so the alert stays suspended. That makes it the safe way to test an alert: you see the condition and the action work, and no schedule keeps running.
     related_item: alerts
 
   - id: stage15_03

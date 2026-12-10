@@ -70,7 +70,7 @@ The check runs this file, then downloads `dashboards/orders.dash` from the works
 
 A `.dash` file is a source file. Viewers open an **artifact**, a read-only published copy:
 
-1. In **Projects > Workspaces**, open `COURSE_WS`, then `dashboards/orders.dash`. The data comes from the marts, so check that each tile shows a number or a chart.
+1. In **Workspaces > Workspaces**, open `COURSE_WS`, then `dashboards/orders.dash`. The data comes from the marts, so check that each tile shows a number or a chart.
 2. Select **Publish artifact**, then **Create**.
 3. To let others see it, select **Share** and add a role or user as **Can view**. By default only the owner has access. Sharing needs the privilege `MANAGE ACCESS ON DASHBOARD ARTIFACTS`.
 
