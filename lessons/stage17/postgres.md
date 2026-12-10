@@ -14,7 +14,7 @@ Your application's database and your analytics sit in one platform: one account,
 
 ## What it costs
 
-An instance is billed per instance, not per query, for as long as it exists. That is the reason this stage has no Postgres exercise. A trial account has a fixed credit balance, and an always-on instance spends it while you read.
+An instance is billed per instance, in credits per hour of compute plus allocated storage, not per query. That is the reason this stage has no Postgres exercise. A trial account has a fixed credit balance, and an always-on instance spends it while you read.
 
 | Part | How it is billed, from the docs |
 |---|---|

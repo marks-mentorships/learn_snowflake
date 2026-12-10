@@ -29,7 +29,7 @@ Some data sits on a private network: on premises, or in a VPC with no public add
 - **How it connects.** You create the proxy object, generate a bootstrap token, deploy the agent, and check with `DESCRIBE`. A network rule in `DATA_CONNECTIVITY_PROXY_EGRESS` mode names the host and port that must go through the proxy.
 - **Where it works.** The docs say it is available on AWS, Azure and Google Cloud in Standard, Enterprise and Business Critical editions, and it is currently for use with Openflow.
 - **When to use it.** An Openflow connector must read from a private database, and your security team will not open a port.
-- **Why not on your trial.** It exists for Openflow, which a trial lacks. It also needs a Linux host with a private data source behind it, which this course does not have. The page does not state a trial limit of its own.
+- **Why not on your trial.** Routing needs an external access integration (EAI). The trial page lists external network access as not available on trial accounts, so a trial cannot create one. The proxy also exists for Openflow, which a trial lacks, and it needs a Linux host with a private data source behind it, which this course does not have.
 
 ## Zero-Copy connectors
 
@@ -42,7 +42,7 @@ A zero-copy connector lets you query another platform's data from Snowflake with
 | Workday Data Cloud | An account admin creates a Zero-Copy connector and signs in to the Workday tenant. The data appears in a catalog-linked database, and each Workday namespace is a schema. A release note dated 2026-10-07 announces general availability. |
 
 - **When to use it.** The data belongs to a system you license, and a copy would be stale, large or hard to govern.
-- **Why not on your trial.** Each connector needs the other side: an SAP BDC tenant, a Salesforce Data Cloud org or a Workday tenant, with that vendor's license and an admin on that side. The course has none of them. The trial page does not list Zero-Copy as blocked, so the limit is the missing partner system, not the trial.
+- **Why not on your trial.** SAP BDC Connect for Snowflake is not available for trial accounts (SAP setup page). For Salesforce and Workday the pages checked state no trial limit, but each needs the partner system: a Salesforce Data Cloud org or a Workday tenant, with that vendor's license and an admin on that side. The course has none of them.
 
 ## Migrations and SnowConvert AI
 
@@ -67,6 +67,7 @@ A zero-copy connector lets you query another platform's data from Snowflake with
 - Openflow with the data connectivity proxy: https://docs.snowflake.com/en/user-guide/data-integration/openflow/setup-openflow-spcs-dcp
 - Data connectivity proxy: https://docs.snowflake.com/en/user-guide/data-connectivity-proxy
 - SAP zero-copy integration: https://docs.snowflake.com/en/user-guide/data-integration/zero-copy/about-sap-snowflake
+- SAP setup (trial accounts are not supported): https://docs.snowflake.com/en/user-guide/data-integration/zero-copy/sap-sql/setup
 - Salesforce Data Cloud zero-copy integration: https://docs.snowflake.com/en/user-guide/data-integration/zero-copy/about-salesforce-datacloud
 - Workday Data Cloud zero-copy integration: https://docs.snowflake.com/en/user-guide/data-integration/zero-copy/about-workday-datacloud
 - Workday Data Cloud release note: https://docs.snowflake.com/en/release-notes/2026/other/2026-10-07-workday-data-cloud-zerocopy-ga

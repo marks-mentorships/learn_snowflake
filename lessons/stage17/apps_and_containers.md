@@ -28,7 +28,7 @@ Cost is the point to learn here. A compute pool bills for its nodes, and the cre
 
 **When to use it.** A custom web server or API, a model that needs a GPU, a job that needs libraries a warehouse does not carry.
 
-**Why the course does not run it.** The trial page does not list SPCS among the blocked features, and the docs pages checked for this lesson say nothing about trial accounts either. The course still leaves it out: a compute pool bills while it is idle, and a trial balance is small. That is also why Stage 16 asks you to log the model for the `WAREHOUSE` target only: the other target is containers on a compute pool. If you try it on your own, drop the pool or set `AUTO_SUSPEND` first.
+**Why the course does not run it.** The SPCS tutorial setup page says: "Note that trial accounts are not supported." (https://docs.snowflake.com/en/developer-guide/snowpark-container-services/tutorials/common-setup). The trial page does not list SPCS, but the SPCS setup page does. A second reason is cost: a compute pool bills while it is idle. That is also why Stage 16 asks you to log the model for the `WAREHOUSE` target only: the other target is containers on a compute pool. If you try it on your own, drop the pool or set `AUTO_SUSPEND` first.
 
 ## Snowflake App Runtime
 
@@ -50,7 +50,7 @@ In Snowsight, packages are under **Work with data > Workspaces > App packages**.
 
 **When to use it.** You sell or hand a data product or a tool to other companies and want it to run in their account, with their data staying put.
 
-**Why the course does not run it.** The docs pages checked do not mention trials for the framework. A Native App is a product for consumers, and the course has none. If your work is inside one company, you do not need it.
+**Why the course does not run it.** The pages checked state no trial limit for the framework. A Native App is a product for consumers, and the course has none. If your work is inside one company, you do not need it.
 
 ## App gallery
 
@@ -69,6 +69,7 @@ In Snowsight, packages are under **Work with data > Workspaces > App packages**.
 
 - Snowpark Container Services: https://docs.snowflake.com/en/developer-guide/snowpark-container-services/overview
 - Monitoring services: https://docs.snowflake.com/en/developer-guide/snowpark-container-services/monitoring-services
+- SPCS tutorial setup (trial accounts are not supported): https://docs.snowflake.com/en/developer-guide/snowpark-container-services/tutorials/common-setup
 - Snowpark Container Services costs: https://docs.snowflake.com/en/developer-guide/snowpark-container-services/accounts-orgs-usage-views
 - Snowflake App Runtime: https://docs.snowflake.com/en/developer-guide/snowflake-app-runtime/about-snowflake-app-runtime
 - App Runtime administrator setup: https://docs.snowflake.com/en/developer-guide/snowflake-app-runtime/account-admin-setup

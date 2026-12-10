@@ -58,7 +58,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li><strong>How it connects.</strong> You create the proxy object, generate a bootstrap token, deploy the agent, and check with <code>DESCRIBE</code>. A network rule in <code>DATA_CONNECTIVITY_PROXY_EGRESS</code> mode names the host and port that must go through the proxy.</li>
 <li><strong>Where it works.</strong> The docs say it is available on AWS, Azure and Google Cloud in Standard, Enterprise and Business Critical editions, and it is currently for use with Openflow.</li>
 <li><strong>When to use it.</strong> An Openflow connector must read from a private database, and your security team will not open a port.</li>
-<li><strong>Why not on your trial.</strong> It exists for Openflow, which a trial lacks. It also needs a Linux host with a private data source behind it, which this course does not have. The page does not state a trial limit of its own.</li>
+<li><strong>Why not on your trial.</strong> Routing needs an external access integration (EAI). The trial page lists external network access as not available on trial accounts, so a trial cannot create one. The proxy also exists for Openflow, which a trial lacks, and it needs a Linux host with a private data source behind it, which this course does not have.</li>
 </ul>
 <h2>Zero-Copy connectors</h2>
 <p>A zero-copy connector lets you query another platform&rsquo;s data from Snowflake without copying it. The data stays where it is. There is no pipeline to build and no second copy to pay for or to keep in step. The docs say Snowflake contacts the source on each <code>SELECT</code> for the Workday connector, so queries return fresh data. Access is governed in Snowflake like other data.</p>
@@ -86,7 +86,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 </table>
 <ul>
 <li><strong>When to use it.</strong> The data belongs to a system you license, and a copy would be stale, large or hard to govern.</li>
-<li><strong>Why not on your trial.</strong> Each connector needs the other side: an SAP BDC tenant, a Salesforce Data Cloud org or a Workday tenant, with that vendor&rsquo;s license and an admin on that side. The course has none of them. The trial page does not list Zero-Copy as blocked, so the limit is the missing partner system, not the trial.</li>
+<li><strong>Why not on your trial.</strong> SAP BDC Connect for Snowflake is not available for trial accounts (SAP setup page). For Salesforce and Workday the pages checked state no trial limit, but each needs the partner system: a Salesforce Data Cloud org or a Workday tenant, with that vendor&rsquo;s license and an admin on that side. The course has none of them.</li>
 </ul>
 <h2>Migrations and SnowConvert AI</h2>
 <p><strong>SnowConvert AI</strong> helps you move code from another data platform to Snowflake. It analyzes your existing SQL code and converts it to Snowflake SQL. The docs list as sources: Teradata, Oracle, SQL Server, Sybase IQ, Redshift, Azure Synapse, Spark SQL, Databricks SQL, BigQuery, PostgreSQL, Vertica, Hive and IBM DB2. The Snowsight page is <strong>Ingestion &gt; Migrations</strong>.</p>
@@ -131,6 +131,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li>Openflow with the data connectivity proxy: https://docs.snowflake.com/en/user-guide/data-integration/openflow/setup-openflow-spcs-dcp</li>
 <li>Data connectivity proxy: https://docs.snowflake.com/en/user-guide/data-connectivity-proxy</li>
 <li>SAP zero-copy integration: https://docs.snowflake.com/en/user-guide/data-integration/zero-copy/about-sap-snowflake</li>
+<li>SAP setup (trial accounts are not supported): https://docs.snowflake.com/en/user-guide/data-integration/zero-copy/sap-sql/setup</li>
 <li>Salesforce Data Cloud zero-copy integration: https://docs.snowflake.com/en/user-guide/data-integration/zero-copy/about-salesforce-datacloud</li>
 <li>Workday Data Cloud zero-copy integration: https://docs.snowflake.com/en/user-guide/data-integration/zero-copy/about-workday-datacloud</li>
 <li>Workday Data Cloud release note: https://docs.snowflake.com/en/release-notes/2026/other/2026-10-07-workday-data-cloud-zerocopy-ga</li>
