@@ -1657,3 +1657,90 @@ stages:
         type: lesson
         file: lessons/stage14/dcm_projects.html
         quiz: quiz/stage14.yaml
+
+  - id: stage_15_observability
+    title: "Stage 15 — Observability"
+    items:
+      - id: alerts
+        title: "Alerts"
+        type: lesson
+        file: lessons/stage15/alerts.html
+
+      - id: alert_on_orders
+        title: "Create an alert and run it once"
+        type: exercise
+        lesson:   lessons/stage15/alerts.html
+        exercise: exercises/stage15/alert_on_orders.sql
+        original: originals/stage15/alert_on_orders.sql
+        hints:    hints/stage15/alert_on_orders.md
+        quiz:     quiz/stage15.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: ALERTS
+              name: ORDERS_ALERT
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: object_property
+              show: ALERTS
+              name: ORDERS_ALERT
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: state
+              expected: suspended
+            - type: query_value
+              name: the alert action ran and logged a row
+              wait_seconds: 60
+              poll_seconds: 5
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT IFF(COUNT(*) >= 1, 'yes', 'no') FROM LEARN_SNOWFLAKE.WORK.ALERT_LOG
+              expected: "yes"
+
+      - id: event_tables_and_logging
+        title: "Event tables, logging and tracing"
+        type: lesson
+        file: lessons/stage15/event_tables_and_logging.html
+
+      - id: log_from_udf
+        title: "Log and trace from a Python UDF"
+        type: exercise
+        lesson:   lessons/stage15/event_tables_and_logging.html
+        exercise: exercises/stage15/log_from_udf.sql
+        original: originals/stage15/log_from_udf.sql
+        hints:    hints/stage15/log_from_udf.md
+        quiz:     quiz/stage15.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: query_value
+              name: LOG_ORDER_SIZE wrote a log row to the event table
+              wait_seconds: 90
+              poll_seconds: 5
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT IFF(COUNT(*) >= 1, 'yes', 'no') FROM SNOWFLAKE.TELEMETRY.EVENTS
+                WHERE RECORD_TYPE = 'LOG' AND SCOPE['name'] = 'order_logger'
+                AND RESOURCE_ATTRIBUTES['snow.executable.name'] LIKE 'LOG_ORDER_SIZE%'
+                AND TIMESTAMP > DATEADD('hour', -1, SYSDATE())
+              expected: "yes"
+            - type: query_value
+              name: LOG_ORDER_SIZE wrote a trace event to the event table
+              wait_seconds: 90
+              poll_seconds: 5
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT IFF(COUNT(*) >= 1, 'yes', 'no') FROM SNOWFLAKE.TELEMETRY.EVENTS
+                WHERE RECORD_TYPE = 'SPAN_EVENT'
+                AND RESOURCE_ATTRIBUTES['snow.executable.name'] LIKE 'LOG_ORDER_SIZE%'
+                AND TIMESTAMP > DATEADD('hour', -1, SYSDATE())
+              expected: "yes"
+
+      - id: performance_and_trust
+        title: "Performance explorer and the Trust Center"
+        type: lesson
+        file: lessons/stage15/performance_and_trust.html

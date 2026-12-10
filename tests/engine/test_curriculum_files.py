@@ -119,10 +119,10 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 58
+    assert len(with_quiz) == 60
     topics = load_topics_for_items(with_quiz)
-    assert len(topics) == 15
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 6, 8, 8, 6]
+    assert len(topics) == 16
+    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 6, 8, 8, 6, 8]
 
 
 def _hint3_sql(item_id: str) -> str:
@@ -946,3 +946,118 @@ def test_lesson_only_stages_13_and_14_have_no_exercises_and_a_balanced_quiz():
     for it in stages["stage_13_cortex_ai"]["items"]:
         text = (ROOT / it["file"].replace(".html", ".md")).read_text()
         assert "Do not run this on a trial without a card" in text, it["id"]
+
+
+# ---------------------------------------------------------------------------
+# Stage 15: observability
+# ---------------------------------------------------------------------------
+
+STAGE15 = ROOT / "exercises" / "stage15"
+WORK = "LEARN_SNOWFLAKE.WORK"
+
+
+def test_stage15_has_three_lessons_and_two_exercises_in_order():
+    stage = next(s for s in yaml.safe_load((ROOT / "curriculum.yaml").read_text())["stages"] if s["id"] == "stage_15_observability")
+    assert stage["title"] == "Stage 15 \u2014 Observability"
+    assert [(it["id"], it["type"]) for it in stage["items"]] == [
+        ("alerts", "lesson"), ("alert_on_orders", "exercise"),
+        ("event_tables_and_logging", "lesson"), ("log_from_udf", "exercise"),
+        ("performance_and_trust", "lesson")]
+    assert {it["quiz"] for it in stage["items"] if it["type"] == "exercise"} == {"quiz/stage15.yaml"}
+
+
+def test_alert_on_orders_rules_check_the_alert_its_state_and_the_logged_row():
+    rules = _rules("alert_on_orders")
+    where = f"SCHEMA {WORK}"
+    assert rules[0] == {"type": "run_file"}
+    assert rules[1] == {"type": "object_exists", "show": "ALERTS", "name": "ORDERS_ALERT", "in": where}
+    assert rules[2] == {"type": "object_property", "show": "ALERTS", "name": "ORDERS_ALERT", "in": where,
+                        "column": "state", "expected": "suspended"}
+    assert rules[3]["type"] == "query_value" and rules[3]["expected"] == "yes"
+    assert f"{WORK}.ALERT_LOG" in rules[3]["sql"] and rules[3]["wait_seconds"] > 0 and rules[3]["poll_seconds"] > 0
+    assert len(rules) == 4
+
+
+def test_log_from_udf_rules_wait_for_event_table_rows_and_compare_with_sysdate():
+    rules = _rules("log_from_udf")
+    assert rules[0] == {"type": "run_file"}
+    assert [r["type"] for r in rules[1:]] == ["query_value", "query_value"]
+    for rule, record_type in zip(rules[1:], ("LOG", "SPAN_EVENT")):
+        assert rule["expected"] == "yes" and rule["wait_seconds"] >= 90 and rule["poll_seconds"] > 0
+        sql = " ".join(rule["sql"].split())
+        assert "FROM SNOWFLAKE.TELEMETRY.EVENTS" in sql and f"RECORD_TYPE = '{record_type}'" in sql
+        assert "LIKE 'LOG_ORDER_SIZE%'" in sql and "SYSDATE()" in sql and "CURRENT_TIMESTAMP" not in sql
+        assert "COUNT(*) >= 1" in sql
+    assert "SCOPE['name'] = 'order_logger'" in rules[1]["sql"]
+
+
+def test_stage15_exercises_are_todo_scaffolds_that_start_as_accountadmin_on_learn_wh():
+    for name, todos in (("alert_on_orders", 4), ("log_from_udf", 4)):
+        text = (STAGE15 / f"{name}.sql").read_text()
+        lines = [ln for ln in text.splitlines() if not ln.startswith("--") and ln.strip()]
+        assert lines == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"], name
+        assert text.count("-- TODO:") == todos, name
+
+
+def test_alert_on_orders_hint3_creates_runs_once_and_suspends_without_resuming():
+    sql = _hint3_sql("alert_on_orders")
+    table = sql.index(f"CREATE TABLE IF NOT EXISTS {WORK}.ALERT_LOG")
+    create = sql.index(f"CREATE ALERT IF NOT EXISTS {WORK}.ORDERS_ALERT WAREHOUSE = LEARN_WH SCHEDULE = '60 MINUTE'")
+    run = sql.index(f"EXECUTE ALERT {WORK}.ORDERS_ALERT;")
+    suspend = sql.index(f"ALTER ALERT {WORK}.ORDERS_ALERT SUSPEND;")
+    assert table < create < run < suspend
+    assert "RESUME" not in sql and "OR REPLACE" not in sql
+    assert "HAVING COUNT(*) > 50" in sql and "LEARN_SNOWFLAKE.RAW.RAW_ORDERS" in sql
+
+
+def test_log_from_udf_hint3_sets_the_levels_after_the_create_then_calls_and_reads():
+    sql = _hint3_sql("log_from_udf")
+    create = sql.index(f"CREATE OR REPLACE FUNCTION {WORK}.LOG_ORDER_SIZE(AMOUNT NUMBER)")
+    log_level = sql.index(f"ALTER FUNCTION {WORK}.LOG_ORDER_SIZE(NUMBER) SET LOG_LEVEL = INFO;")
+    trace_level = sql.index(f"ALTER FUNCTION {WORK}.LOG_ORDER_SIZE(NUMBER) SET TRACE_LEVEL = ON_EVENT;")
+    call = sql.index(f"SELECT {WORK}.LOG_ORDER_SIZE(AMOUNT)")
+    read = sql.index("FROM SNOWFLAKE.TELEMETRY.EVENTS")
+    assert create < log_level < trace_level < call < read
+    assert "LIMIT 5;" in sql[call:read] and "SYSDATE()" in sql and "CURRENT_TIMESTAMP" not in sql
+    assert 'LOGGING.GETLOGGER("ORDER_LOGGER")' in sql and 'TELEMETRY.ADD_EVENT("SIZED_ORDER"' in sql
+
+
+def test_stage15_catch_up_matches_the_hints_and_leaves_the_alert_suspended():
+    text = (ROOT / "setup/catch_up/stage15.sql").read_text()
+    flat = " ".join(text.split())
+    header = text.splitlines()[0]
+    assert header.startswith("--") and "stage14.sql" in header
+    assert "OR REPLACE" not in flat.upper()
+    assert f"CREATE ALERT IF NOT EXISTS {WORK}.ORDERS_ALERT" in flat
+    assert flat.index(f"CREATE ALERT IF NOT EXISTS {WORK}.ORDERS_ALERT") < flat.index(f"ALTER ALERT {WORK}.ORDERS_ALERT SUSPEND;")
+    code = "\n".join(ln for ln in text.splitlines() if not ln.startswith("--")).upper()
+    assert "RESUME" not in code and "EXECUTE ALERT" not in code
+    assert f"CREATE FUNCTION IF NOT EXISTS {WORK}.LOG_ORDER_SIZE(amount NUMBER)" in flat
+    for stmt in (f"ALTER FUNCTION {WORK}.LOG_ORDER_SIZE(NUMBER) SET LOG_LEVEL = INFO;",
+                 f"ALTER FUNCTION {WORK}.LOG_ORDER_SIZE(NUMBER) SET TRACE_LEVEL = ON_EVENT;"):
+        assert stmt in flat
+    hint_alert = " ".join((ROOT / "hints/stage15/alert_on_orders.md").read_text().split("## Hint 3", 1)[1].split())
+    hint_udf = " ".join((ROOT / "hints/stage15/log_from_udf.md").read_text().split("## Hint 3", 1)[1].split())
+    for stmt in (f"CREATE TABLE IF NOT EXISTS {WORK}.ALERT_LOG (FIRED_AT TIMESTAMP_LTZ, ORDERS NUMBER);",
+                 "SCHEDULE = '60 MINUTE' IF (EXISTS (SELECT 1 FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS HAVING COUNT(*) > 50))"):
+        assert stmt in flat and stmt in hint_alert
+    handler = flat.split("AS $$", 1)[1].split("$$;", 1)[0].strip()
+    assert handler in hint_udf
+
+
+def test_stage15_quiz_has_eight_balanced_questions():
+    qs = yaml.safe_load((ROOT / "quiz/stage15.yaml").read_text())["questions"]
+    items = {it["id"] for it in _items()}
+    assert [q["id"] for q in qs] == [f"stage15_0{n}" for n in range(1, 9)]
+    assert sorted(q["answer"] for q in qs) == list("aabbccdd")
+    for q in qs:
+        sizes = {k: len(v) for k, v in q["options"].items()}
+        assert sorted(q["options"]) == ["a", "b", "c", "d"], q["id"]
+        assert min(sizes.values()) < sizes[q["answer"]] < max(sizes.values()), q["id"]
+        assert q["related_item"] in items, q["id"]
+
+
+def test_stage15_lessons_end_with_docs_links():
+    for name in ("alerts", "event_tables_and_logging", "performance_and_trust"):
+        text = (ROOT / f"lessons/stage15/{name}.md").read_text()
+        assert "## Further reading" in text and "https://docs.snowflake.com/" in text.split("## Further reading", 1)[1], name

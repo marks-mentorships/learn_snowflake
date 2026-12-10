@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Event tables, logging and tracing</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Event tables, logging and tracing</h1>
+<p>A function that fails in production leaves you a SQL error and little else. <strong>Logging</strong> and <strong>tracing</strong> let your Python (or Java, Scala, JavaScript) code write what it did while it ran. Snowflake collects those records in an <strong>event table</strong>, an ordinary table you read with SQL.</p>
+<table>
+<thead>
+<tr>
+<th>Term</th>
+<th>What it records</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Log</td>
+<td>A message from your code at a level: <code>logger.info("...")</code>.</td>
+</tr>
+<tr>
+<td>Trace event</td>
+<td>A named point inside a span, with attributes: <code>telemetry.add_event("sized_order", {...})</code>.</td>
+</tr>
+<tr>
+<td>Span</td>
+<td>One run of a handler, with a start, an end and attributes.</td>
+</tr>
+<tr>
+<td>Metric</td>
+<td>Resource figures such as CPU and memory use.</td>
+</tr>
+</tbody>
+</table>
+<h2>The default event table</h2>
+<p>Every account has one active event table, <code>SNOWFLAKE.TELEMETRY.EVENTS</code>. The docs say it exists after installation and is used until you set another event table. There is also a view over it, <code>SNOWFLAKE.TELEMETRY.EVENTS_VIEW</code>. The docs do not say whether a brand-new trial account already has the table, so the course reads it as <code>ACCOUNTADMIN</code>, and the exercise hint names the view to try if the table cannot be read.</p>
+<p>By default only <code>ACCOUNTADMIN</code> can read it. To let another role read it, grant an application role to the role, not to a user:</p>
+<pre><code class="language-sql">GRANT APPLICATION ROLE SNOWFLAKE.EVENTS_VIEWER TO ROLE &lt;role&gt;;   -- SELECT on EVENTS_VIEW
+GRANT APPLICATION ROLE SNOWFLAKE.EVENTS_ADMIN  TO ROLE &lt;role&gt;;   -- SELECT, TRUNCATE, DELETE on the table
+</code></pre>
+<p>These are examples to read. The course adds no grants.</p>
+<p>You can also make your own event table and point the account at it with <code>ALTER ACCOUNT SET EVENT_TABLE</code>. The course uses the default one.</p>
+<h2>Two levels, both off by default</h2>
+<p>Nothing is stored until you ask. Two parameters decide it, and each can be set on the account, a database, a schema, or one object.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Values</th>
+<th>What it keeps</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LOG_LEVEL</code></td>
+<td><code>TRACE</code>, <code>DEBUG</code>, <code>INFO</code>, <code>WARN</code>, <code>ERROR</code>, <code>FATAL</code>, <code>OFF</code></td>
+<td>Log messages at that level and above. <code>INFO</code> keeps <code>INFO</code>, <code>WARN</code>, <code>ERROR</code> and <code>FATAL</code>. Default <code>OFF</code>.</td>
+</tr>
+<tr>
+<td><code>TRACE_LEVEL</code></td>
+<td><code>ALWAYS</code>, <code>ON_EVENT</code>, <code>OFF</code></td>
+<td><code>ON_EVENT</code> keeps only the trace events your code adds. <code>ALWAYS</code> keeps every span.</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-sql">ALTER FUNCTION LEARN_SNOWFLAKE.WORK.LOG_ORDER_SIZE(NUMBER) SET LOG_LEVEL = INFO;
+ALTER FUNCTION LEARN_SNOWFLAKE.WORK.LOG_ORDER_SIZE(NUMBER) SET TRACE_LEVEL = ON_EVENT;
+</code></pre>
+<p>A setting on a lower level wins over a higher one: account, then database, then schema, then object. The docs show the <code>ALTER FUNCTION</code> form for a function. A procedure uses the same <code>ALTER &lt;object&gt;</code> form. For a session, <code>ALTER SESSION SET LOG_LEVEL</code> applies to what that session runs, and when a session and an object both set a level, the more verbose one applies.</p>
+<p>To set a level you need <code>MODIFY LOG LEVEL</code> (or <code>MODIFY TRACE LEVEL</code>) on the account, <code>MODIFY</code> on the object, and <code>USAGE</code> on its database and schema. The docs do not say whether <code>ACCOUNTADMIN</code> already holds <code>MODIFY LOG LEVEL</code>. The exercise runs as <code>ACCOUNTADMIN</code> and the course does not grant it.</p>
+<p>Turn logging up only as far as you need. An <code>INFO</code> function called a million times writes a million rows, and an event table is storage you pay for.</p>
+<h2>Writing from a Python handler</h2>
+<pre><code class="language-python">import logging
+from snowflake import telemetry
+
+logger = logging.getLogger(&quot;order_logger&quot;)
+
+def size(amount):
+    telemetry.add_event(&quot;sized_order&quot;, {&quot;amount&quot;: str(amount)})
+    logger.info(f&quot;sizing amount {amount}&quot;)
+    return 'large' if amount &gt;= 3000 else 'small'
+</code></pre>
+<ul>
+<li><code>logging</code> is the standard library. The function needs no <code>PACKAGES</code> clause for it. The logger name, <code>order_logger</code> here, lands in the column <code>SCOPE</code>.</li>
+<li><code>snowflake.telemetry</code> is part of the handler environment by default. Add the package <code>snowflake-telemetry-python</code> only when a package policy restricts packages.</li>
+<li><code>add_event(name, attributes)</code> adds a point to the current span. <code>set_span_attribute(key, value)</code> adds a key to the span itself. Attributes are text.</li>
+<li>A scalar function runs its handler once per row, so a call on 1,000 rows writes 1,000 log lines and 1,000 trace events.</li>
+</ul>
+<h2>Reading the rows</h2>
+<pre><code class="language-sql">SELECT TIMESTAMP, VALUE AS MESSAGE, RECORD['severity_text'] AS SEVERITY
+FROM SNOWFLAKE.TELEMETRY.EVENTS
+WHERE RECORD_TYPE = 'LOG'
+  AND SCOPE['name'] = 'order_logger'
+  AND TIMESTAMP &gt; DATEADD('hour', -1, SYSDATE())
+ORDER BY TIMESTAMP DESC;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>What is in it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>RECORD_TYPE</code></td>
+<td><code>LOG</code>, <code>SPAN</code>, <code>SPAN_EVENT</code> or <code>METRIC</code></td>
+</tr>
+<tr>
+<td><code>VALUE</code></td>
+<td>the log message</td>
+</tr>
+<tr>
+<td><code>RECORD</code></td>
+<td>an object: <code>RECORD['severity_text']</code> is <code>INFO</code>, <code>WARN</code> and so on</td>
+</tr>
+<tr>
+<td><code>SCOPE</code></td>
+<td>the logger: <code>SCOPE['name']</code> is <code>order_logger</code></td>
+</tr>
+<tr>
+<td><code>RESOURCE_ATTRIBUTES</code></td>
+<td>the object that wrote the row: <code>RESOURCE_ATTRIBUTES['snow.executable.name']</code></td>
+</tr>
+<tr>
+<td><code>TIMESTAMP</code></td>
+<td>when it was written, in UTC</td>
+</tr>
+</tbody>
+</table>
+<p>Three details that catch people:</p>
+<ul>
+<li><strong>The function name is upper case and carries the signature</strong>, such as <code>LOG_ORDER_SIZE(NUMBER):VARCHAR(16777216)</code>. Match it with <code>LIKE 'LOG_ORDER_SIZE%'</code>, not with <code>=</code>.</li>
+<li><strong><code>TIMESTAMP</code> is <code>TIMESTAMP_NTZ</code> holding UTC.</strong> <code>CURRENT_TIMESTAMP()</code> uses your session time zone, so a filter on it can be hours off. Use <code>SYSDATE()</code>, which is UTC and has no time zone.</li>
+<li><strong>One call can write several spans</strong>, so do not count rows and expect your row count. Ask for &ldquo;at least one&rdquo;.</li>
+</ul>
+<h2>It takes a moment</h2>
+<p>Rows do not appear the instant the function returns. The Snowflake tutorial says it &ldquo;can take several seconds&rdquo; for log or trace data from handler code to be recorded in the event table, and tells you to retry. The troubleshooting page gives a limit of up to 5 minutes for metrics only. The docs give no figure for logs.</p>
+<p>So a query run right after the call often finds no rows, and that is not an error. In the exercise, the check waits and asks again every 5 seconds, up to 90 seconds. If it still fails, wait a minute and press v again.</p>
+<h2>In Snowsight</h2>
+<p>Go to <strong>Monitoring &gt; Traces &amp; logs</strong>. It shows the traces and log lines from the event table for your account without SQL, and lets you filter them. It reads the same table, so the same levels apply and the same lag.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Forgetting <code>LOG_LEVEL</code>.</strong> It is <code>OFF</code> by default, so the function runs, logs nothing, and the event table stays empty.</li>
+<li><strong>Setting the level, then <code>CREATE OR REPLACE</code>.</strong> A replaced function can lose its parameters. Set the levels after the create, in the same file.</li>
+<li><strong>Comparing with <code>CURRENT_TIMESTAMP()</code>.</strong> Use <code>SYSDATE()</code> for event-table times.</li>
+<li><strong>Reading the table right after the call and giving up.</strong> Wait and run it again.</li>
+<li><strong>Setting <code>LOG_LEVEL</code> on the whole account to <code>DEBUG</code>.</strong> Every function in the account writes rows, and you pay to store them.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>Setting up an event table: https://docs.snowflake.com/en/developer-guide/logging-tracing/event-table-setting-up</li>
+<li>Setting the log level: https://docs.snowflake.com/en/developer-guide/logging-tracing/logging-log-level</li>
+<li>Setting the trace level: https://docs.snowflake.com/en/developer-guide/logging-tracing/tracing-trace-level</li>
+<li>Accessing log messages: https://docs.snowflake.com/en/developer-guide/logging-tracing/logging-accessing-messages</li>
+<li>Logging in Python: https://docs.snowflake.com/en/developer-guide/logging-tracing/logging-python</li>
+<li>Tracing in Python: https://docs.snowflake.com/en/developer-guide/logging-tracing/tracing-python</li>
+<li>Event table columns: https://docs.snowflake.com/en/developer-guide/logging-tracing/event-table-columns</li>
+<li>Getting started tutorial: https://docs.snowflake.com/en/developer-guide/logging-tracing/tutorials/logging-tracing-getting-started</li>
+<li>Troubleshooting: https://docs.snowflake.com/en/developer-guide/logging-tracing/logging-tracing-troubleshooting</li>
+</ul>
+</body>
+</html>
