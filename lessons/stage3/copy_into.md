@@ -103,6 +103,34 @@ CREATE TABLE my_orders USING TEMPLATE (
 
 The guess comes from the data it reads, so check the types before you rely on them. The course types the raw tables by hand.
 
+## Add data and Copy history in Snowsight
+
+The course loads with SQL, but Snowsight has two pages for the same job.
+
+**Ingestion > Add data.** The docs path is **Ingestion > Add Data**, then **Load data into a Table**. You can upload files from your computer, or add files from an existing stage. One upload takes up to 250 files, each up to 250 MB. For more or larger files, use the Snowflake CLI. For a new table the role needs `USAGE` on the database, `CREATE TABLE` on the schema, `USAGE` on the stage and `OWNERSHIP` of the table. For an existing table it needs `INSERT` on the table. The docs do not say that this page runs `COPY INTO`. It points to `COPY INTO <table>` for its format and error options. Use it for a one-off file. Use SQL for anything you repeat, because SQL goes in a file.
+
+**Ingestion > Copy history.** This page lists data loading for every table in the account: `COPY INTO` loads, Snowpipe loads and loads from the web interface. It covers 365 days. It needs a role with access to the `SNOWFLAKE` database, and its data can be up to 2 hours late.
+
+The SQL side is shorter. The `INFORMATION_SCHEMA.COPY_HISTORY` table function covers only 14 days and needs a table name and a start time. The per-table Copy History tab in **Catalog > Explorer** covers the same 14 days, with very low delay.
+
+| | Window |
+|---|---|
+| **Ingestion > Copy history** (whole account) | 365 days, up to 2 hours late |
+| Copy History tab on one table | 14 days |
+| `INFORMATION_SCHEMA.COPY_HISTORY(...)` | 14 days |
+| `SNOWFLAKE.ACCOUNT_USAGE.COPY_HISTORY` view | 365 days |
+
+A read-only example, which shows what loaded into `RAW_ORDERS` in the last 7 days:
+
+```sql
+SELECT file_name, row_count, row_parsed, status
+FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.COPY_HISTORY(
+  TABLE_NAME => 'LEARN_SNOWFLAKE.RAW.RAW_ORDERS',
+  START_TIME => DATEADD('day', -7, CURRENT_TIMESTAMP())));
+```
+
+Stage 17 (Ingestion beyond COPY) covers the other pages of the **Ingestion** group.
+
 ## Common pitfalls
 
 - **Loading the whole stage.** `FROM @LEARN_SNOWFLAKE.RAW.LANDING` reads every file, including `bad_orders.csv`. Name the file.
@@ -116,3 +144,10 @@ The guess comes from the data it reads, so check the types before you rely on th
 1. Open `exercises/stage3/copy_raw.sql`. Create the three tables and `COPY` each file. Press `v`: 100, 99 and 113 rows.
 2. Open `exercises/stage3/copy_errors.sql`. `PUT` `bad_orders.csv` and validate it. Press `v`: two errors.
 3. Open `exercises/stage3/infer_schema.sql`. Create `CSV_HEADER_FMT` and run `INFER_SCHEMA`. Press `v`: four columns.
+
+## Further reading
+
+- Load data using the web interface: https://docs.snowflake.com/en/user-guide/data-load-web-ui
+- Monitor data loading activity by using Copy History: https://docs.snowflake.com/en/user-guide/data-load-monitor
+- COPY_HISTORY table function: https://docs.snowflake.com/en/sql-reference/functions/copy_history
+- COPY_HISTORY view (Account Usage): https://docs.snowflake.com/en/sql-reference/account-usage/copy_history

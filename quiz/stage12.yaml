@@ -111,3 +111,31 @@ questions:
     explanation: |
       The docs list `IF NOT EXISTS` in the plain `CREATE ICEBERG TABLE` syntax and not in the CTAS syntax, and a plain CTAS errors when the table exists. A plain `INSERT ... SELECT` adds the 99 rows again, which makes 198. The `WHERE NOT EXISTS` guard inserts only while the table is empty, so the second run leaves 99.
     related_item: iceberg_orders
+
+  - id: stage12_09
+    difficulty: medium
+    type: multiple_choice
+    prompt: "In Catalog > Explorer, a colleague sees a database that you cannot see, although you both use the same account. What does the Explorer rule say?"
+    options:
+      a: "The Explorer lists every object in the account, so the database was dropped for you"
+      b: "The Explorer lists only objects your own user created, so ask the colleague for a copy"
+      c: "You see only objects on which your active role has at least USAGE, so try a role that has it"
+      d: "The Explorer needs the ORGADMIN role to list databases, so you cannot see any that you did not create yourself"
+    answer: c
+    explanation: |
+      The docs say that you can only see objects on which your active role has been granted, at a minimum, the `USAGE` privilege. Switch to a role that has it and the database appears. Seeing an object is not the same as reading its rows, which still needs `SELECT`.
+    related_item: horizon_catalog
+
+  - id: stage12_10
+    difficulty: hard
+    type: multiple_choice
+    prompt: "Another team in your organization published a dataset as an organizational listing. You want to query it without creating a database from it. What do you do?"
+    options:
+      a: "Copy the listing's ULL from Catalog > Internal Marketplace and use it as a database name"
+      b: "Create a direct share to your own account from Provider Studio, then query the share"
+      c: "Run CREATE DATABASE ... FROM LISTING first, because a listing cannot be queried until it is mounted as a database"
+      d: "Ask for a reader account, the only way to read data that another team published to the organization"
+    answer: a
+    explanation: |
+      An organizational listing has a Uniform Listing Locator, `ORGDATACLOUD$<organization_profile_name>$<listing_name>`. It takes the place of a database name, so `SELECT * FROM ORGDATACLOUD$INTERNAL$MY_LISTING.my_schema.my_table;` works without mounting. The docs advise copying the ULL from the listing with Copy ULL. Mounting needs `IMPORT ORGANIZATION LISTING` and `CREATE DATABASE`, and is a choice, not a requirement.
+    related_item: horizon_catalog

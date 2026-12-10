@@ -122,7 +122,7 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     assert len(with_quiz) == 65
     topics = load_topics_for_items(with_quiz)
     assert len(topics) == 18
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 6, 8, 8, 6, 8, 8, 8]
+    assert [len(t.questions) for t in topics] == [6, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 6, 10, 8, 6, 8, 8, 8]
 
 
 def _hint3_sql(item_id: str) -> str:
@@ -925,8 +925,21 @@ def test_stage12_quiz_does_not_make_the_correct_option_the_longest_every_time():
     qs = data["questions"]
     longest = sum(max(q["options"], key=lambda k: len(q["options"][k])) == q["answer"] for q in qs)
     shortest = sum(min(q["options"], key=lambda k: len(q["options"][k])) == q["answer"] for q in qs)
-    assert len(qs) == 8 and longest <= 2 and shortest <= 2
+    assert len(qs) == 10 and longest <= 2 and shortest <= 2
     assert {q["answer"] for q in qs} == {"a", "b", "c", "d"}
+
+
+def test_refresh_lessons_sit_in_stages_0_and_12_and_add_no_exercise():
+    stages = {s["id"]: s for s in yaml.safe_load((ROOT / "curriculum.yaml").read_text())["stages"]}
+    for stage_id, lesson, exercises in (("stage_0_orientation", "snowsight_map", 3), ("stage_12_sharing", "horizon_catalog", 1)):
+        items = stages[stage_id]["items"]
+        assert lesson in [it["id"] for it in items], lesson
+        assert sum(it["type"] == "exercise" for it in items) == exercises, stage_id
+    qs = yaml.safe_load((ROOT / "quiz/stage0.yaml").read_text())["questions"]
+    assert len(qs) == 6 and {q["answer"] for q in qs} == {"a", "b", "c", "d"}
+    for stage_id, lesson in (("stage_0_orientation", "snowsight_map"), ("stage_12_sharing", "horizon_catalog")):
+        quiz = "quiz/stage0.yaml" if stage_id.startswith("stage_0") else "quiz/stage12.yaml"
+        assert sum(q["related_item"] == lesson for q in yaml.safe_load((ROOT / quiz).read_text())["questions"]) == 2
 
 
 def test_lesson_only_stages_13_and_14_have_no_exercises_and_a_balanced_quiz():

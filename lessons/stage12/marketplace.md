@@ -31,6 +31,13 @@ The trial page does not list Marketplace listings among the features unavailable
 
 The provider docs are direct: "Trial and Partner Access accounts are not eligible for Snowflake Marketplace listings." They add: "Trial accounts can share data with specified consumers, but not on the Snowflake Marketplace." To publish a listing you need a full Capacity or On Demand account, and an `ORGADMIN` who accepts the combined Provider and Consumer Terms. A Marketplace listing and any paid listing need a provider profile that Snowflake approves; free private listings do not. You cannot be using a reader account.
 
+## Provider Studio and Consumer Hub
+
+The **Marketplace** group in the menu has three pages: **Snowflake Marketplace**, **Consumer Hub** and **Provider Studio**.
+
+- **Provider Studio** is where a provider creates and manages listings: Marketplace listings and listings for specified consumers. Since a January 2026 release note it sits under **Marketplace**. Organizational listings are no longer made there. They are under **Data sharing > Internal sharing**, and the next lesson covers them. A trial cannot publish on the Marketplace, so the course does not use it.
+- **Consumer Hub** is the consumer's side of the same group. The docs checked for this lesson do not describe it, so open it in your account to see what it lists.
+
 ## Listing or direct share
 
 | | Direct share | Listing |
@@ -54,3 +61,4 @@ Pick a direct share for a few accounts in your own region. Pick a listing when t
 - Access listings as a consumer: https://docs.snowflake.com/en/collaboration/consumer-listings-access
 - Become a provider: https://docs.snowflake.com/en/collaboration/provider-becoming
 - About Secure Data Sharing: https://docs.snowflake.com/en/user-guide/data-sharing-intro
+- Reorganized UI for listings, 2026-01-07: https://docs.snowflake.com/en/release-notes/2026/other/2026-01-07-listings-ui-reorganization

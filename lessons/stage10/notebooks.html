@@ -22,7 +22,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <li>The runtime image comes with Snowpark and common data science packages; <code>!pip freeze</code> in a cell lists them. Installing more with <code>pip</code> from the internet needs an external access integration on the service.</li>
 </ul>
 <p>Two meters run: the compute pool bills credits while the service is running, until you suspend it or it reaches its idle timeout, 24 hours by default; the warehouse bills only while queries run. Suspend the service when you finish: open <strong>Connected</strong>, hover over the service and select <strong>Suspend</strong>. Suspending clears the kernel&rsquo;s variables and installed packages.</p>
-<p>Legacy Snowflake Notebooks let you choose between a warehouse runtime and the container runtime. Notebooks in Workspaces replaced them, and accounts created after April 2026 cannot create legacy notebooks.</p>
+<p>Legacy Snowflake Notebooks let you choose between a warehouse runtime and the container runtime. Notebooks in Workspaces replaced them, and accounts created after April 2026 cannot create legacy notebooks. For other accounts, Snowflake stops creation of Legacy Notebooks on 2027-04-30 and stops running them on 2027-05-31.</p>
 <h3>On a trial account</h3>
 <p>The graded part of this lesson is putting the file in the workspace, which works on any account. Running the notebook is a separate, ungraded step, and it may not work on a trial:</p>
 <ul>
@@ -83,6 +83,7 @@ ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;
 <li>Compute setup for Notebooks in Workspaces: https://docs.snowflake.com/en/user-guide/ui-snowsight/notebooks-in-workspaces/notebooks-in-workspaces-compute-setup</li>
 <li>Editing and running Notebooks in Workspaces: https://docs.snowflake.com/en/user-guide/ui-snowsight/notebooks-in-workspaces/notebooks-in-workspaces-edit-run</li>
 <li>Notebooks in Workspaces limitations: https://docs.snowflake.com/en/user-guide/ui-snowsight/notebooks-in-workspaces/notebooks-in-workspaces-limitations</li>
+<li>Disable Legacy Notebook creation: https://docs.snowflake.com/en/release-notes/bcr-bundles/un-bundled/bcr-disable-legacy-notebooks</li>
 <li>Migrating legacy notebooks to Workspaces: https://docs.snowflake.com/en/user-guide/ui-snowsight/notebooks-in-workspaces/notebooks-in-workspaces-migrate</li>
 <li>Snowpark Container Services tutorial setup (trial accounts): https://docs.snowflake.com/en/developer-guide/snowpark-container-services/tutorials/common-setup</li>
 <li>Set up external access for Snowflake Notebooks: https://docs.snowflake.com/en/user-guide/ui-snowsight/notebooks-external-access</li>

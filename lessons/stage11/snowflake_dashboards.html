@@ -94,6 +94,21 @@ ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;
 <p>Dashboards run with <strong>caller&rsquo;s rights</strong>: each viewer&rsquo;s tile queries run with that viewer&rsquo;s own privileges. A role that cannot read <code>DBT_PROD</code> sees an error in the tile, not the owner&rsquo;s data. The link grants nothing: a viewer signs in to the same account and needs a grant. Each tile runs live on the viewer&rsquo;s warehouse, with no shared cache between viewers, so a busy dashboard uses warehouse credits for every viewer. The course role <code>LEARN_READER</code> has no grants on <code>DBT_PROD</code>, and this stage adds none.</p>
 <p>Deleting, renaming or moving the source <code>.dash</code> file can break the artifact&rsquo;s link.</p>
 <p><img alt="orders.dash is the source file in COURSE_WS; Publish artifact makes a read-only copy, and each viewer's tiles run with the viewer's own privileges, so a role with no grant on DBT_PROD sees an error in the tile." src="../../images/stage11/snowflake_dashboards/dashboard_artifact.png" /></p>
+<h2>Artifacts in Workspaces</h2>
+<p>In the Snowsight menu, published dashboards, charts and reports are under <strong>Workspaces &gt; Artifacts</strong> (marked <code>PREVIEW</code>; the docs call this group Projects). An artifact has a type: <code>DASHBOARD</code>, <code>CHART</code>, <code>REPORT</code>, <code>FILE</code> or <code>THREAD</code>. Artifacts have SQL commands:</p>
+<pre><code class="language-sql">SHOW ARTIFACTS;
+
+DESCRIBE ARTIFACT &quot;&lt;uuid&gt;&quot;;
+</code></pre>
+<p>The <code>id</code> column of <code>SHOW ARTIFACTS</code> is a UUID. Grants name the artifact by that UUID, not by its title:</p>
+<pre><code class="language-sql">GRANT READ, WRITE ON ARTIFACT &quot;&lt;uuid&gt;&quot; TO ROLE &lt;role&gt;;
+REVOKE READ ON ARTIFACT &quot;&lt;uuid&gt;&quot; FROM ROLE &lt;role&gt;;
+</code></pre>
+<p>There is no <code>SHOW GRANTS ON ARTIFACT</code>. Read the recorded grants with a function:</p>
+<pre><code class="language-sql">SELECT SYSTEM$SHOW_ARTIFACT_GRANTS('&lt;uuid&gt;');
+</code></pre>
+<p>Sharing a dashboard through the <strong>Share</strong> button needs the account privilege <code>MANAGE ACCESS ON DASHBOARD ARTIFACTS</code>. Where Snowflake has switched on the new sharing behavior, it is granted to <code>PUBLIC</code> by default, and an administrator can revoke it and grant it to chosen roles. Sharing an artifact does not give anyone access to the tables behind it. These commands are read-along: the course publishes no artifact in a graded step, and the docs say admin SQL for artifacts is still rolling out, so a command may be missing in your account. <code>SHOW ARTIFACTS</code> can also leave out artifacts that a non-admin role cannot discover.</p>
+<p>Legacy Dashboards are deprecated. Snowflake stopped creating them on 2026-04-20 and began to remove them on 2026-06-22. A <code>.dash</code> file is the replacement.</p>
 <h2>Common mistakes</h2>
 <ul>
 <li><strong>A trailing comma.</strong> <code>]</code> or <code>}</code> right after a comma is not JSON. The check names the line.</li>
@@ -113,6 +128,8 @@ ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;
 <li>Snowflake Dashboards: https://docs.snowflake.com/en/user-guide/snowflake-dashboards</li>
 <li>Create and share a dashboard or HTML report: https://docs.snowflake.com/en/user-guide/snowflake-artifacts-create-share</li>
 <li>Getting Started with Snowflake Dashboards (with <code>revenue_pulse.dash</code>): https://github.com/Snowflake-Labs/getting-started-with-snowflake-dashboards</li>
+<li>Snowflake Artifacts: https://docs.snowflake.com/en/user-guide/snowflake-artifacts</li>
+<li>Deprecation of Legacy Worksheets and Dashboards (BCR-2260): https://docs.snowflake.com/en/release-notes/bcr-bundles/un-bundled/bcr-2260</li>
 <li>Work with files in a workspace using SQL: https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-sql</li>
 </ul>
 </body>

@@ -13,7 +13,7 @@ Notebooks in Workspaces run on the **container runtime**, never on a warehouse a
 
 Two meters run: the compute pool bills credits while the service is running, until you suspend it or it reaches its idle timeout, 24 hours by default; the warehouse bills only while queries run. Suspend the service when you finish: open **Connected**, hover over the service and select **Suspend**. Suspending clears the kernel's variables and installed packages.
 
-Legacy Snowflake Notebooks let you choose between a warehouse runtime and the container runtime. Notebooks in Workspaces replaced them, and accounts created after April 2026 cannot create legacy notebooks.
+Legacy Snowflake Notebooks let you choose between a warehouse runtime and the container runtime. Notebooks in Workspaces replaced them, and accounts created after April 2026 cannot create legacy notebooks. For other accounts, Snowflake stops creation of Legacy Notebooks on 2027-04-30 and stops running them on 2027-05-31.
 
 ### On a trial account
 
@@ -96,6 +96,7 @@ The same three steps as Stage 0: a live version to take the upload, the `PUT`, a
 - Compute setup for Notebooks in Workspaces: https://docs.snowflake.com/en/user-guide/ui-snowsight/notebooks-in-workspaces/notebooks-in-workspaces-compute-setup
 - Editing and running Notebooks in Workspaces: https://docs.snowflake.com/en/user-guide/ui-snowsight/notebooks-in-workspaces/notebooks-in-workspaces-edit-run
 - Notebooks in Workspaces limitations: https://docs.snowflake.com/en/user-guide/ui-snowsight/notebooks-in-workspaces/notebooks-in-workspaces-limitations
+- Disable Legacy Notebook creation: https://docs.snowflake.com/en/release-notes/bcr-bundles/un-bundled/bcr-disable-legacy-notebooks
 - Migrating legacy notebooks to Workspaces: https://docs.snowflake.com/en/user-guide/ui-snowsight/notebooks-in-workspaces/notebooks-in-workspaces-migrate
 - Snowpark Container Services tutorial setup (trial accounts): https://docs.snowflake.com/en/developer-guide/snowpark-container-services/tutorials/common-setup
 - Set up external access for Snowflake Notebooks: https://docs.snowflake.com/en/user-guide/ui-snowsight/notebooks-external-access

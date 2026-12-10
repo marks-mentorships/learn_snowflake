@@ -108,6 +108,11 @@ stages:
               workspace: LEARN_SNOWFLAKE.WORK.COURSE_WS
               path: hello.sql
 
+      - id: snowsight_map
+        title: "A map of Snowsight"
+        type: lesson
+        file: lessons/stage0/snowsight_map.html
+
   - id: stage_1_compute_cost
     title: "Stage 1 — Compute and cost"
     items:
@@ -1615,6 +1620,11 @@ stages:
                 USE WAREHOUSE LEARN_WH;
                 SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_ICEBERG
               expected: "99"
+
+      - id: horizon_catalog
+        title: "Horizon Catalog"
+        type: lesson
+        file: lessons/stage12/horizon_catalog.html
 
   - id: stage_13_cortex_ai
     title: "Stage 13 — Cortex AI"
