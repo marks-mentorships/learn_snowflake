@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Apps and containers on Snowflake</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Apps and containers on Snowflake</h1>
+<blockquote>
+<p><strong>Read along.</strong> This lesson has no exercise and no check. Nothing here is run by the course. For each tool, the lesson says what it is, when you would use it, and why the course does not run it on your trial account.</p>
+</blockquote>
+<p>Stage 11 built a Streamlit app that runs on a warehouse. Some programs need more than that: a web server in any language, a GPU, a long-running service, or an app you hand to other companies. Snowflake has a set of tools for them. This lesson walks through the menu pages that belong to them.</p>
+<table>
+<thead>
+<tr>
+<th>Menu page</th>
+<th>What it is for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Monitoring &gt; Services &amp; jobs</td>
+<td>Look at container services and jobs that run in your account</td>
+</tr>
+<tr>
+<td>Apps &gt; App Runtime admin</td>
+<td>Manage web apps that run on Snowflake App Runtime</td>
+</tr>
+<tr>
+<td>Work with data &gt; Workspaces &gt; App packages</td>
+<td>Build an app package for a Native App</td>
+</tr>
+<tr>
+<td>Apps &gt; App gallery</td>
+<td>Find and open apps</td>
+</tr>
+</tbody>
+</table>
+<h2>Snowpark Container Services</h2>
+<p><strong>Snowpark Container Services (SPCS)</strong> is a managed way to run containers in Snowflake. You build a container image and Snowflake runs it, so the program sits next to your data. The docs name four parts:</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>What it is</th>
+<th>SQL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Image registry</td>
+<td>Holds your container images, in a repository in your account</td>
+<td><code>CREATE IMAGE REPOSITORY</code></td>
+</tr>
+<tr>
+<td>Compute pool</td>
+<td>A group of virtual machine nodes that run your containers. You pick the machine type and the minimum and maximum node count. Some machine types have GPUs.</td>
+<td><code>CREATE COMPUTE POOL</code>, <code>SHOW COMPUTE POOLS</code></td>
+</tr>
+<tr>
+<td>Service</td>
+<td>A long-running workload. Snowflake restarts a container that exits, and you stop the service yourself.</td>
+<td><code>CREATE SERVICE</code></td>
+</tr>
+<tr>
+<td>Job service</td>
+<td>A workload that ends, like a stored procedure. Snowflake does not restart it.</td>
+<td><code>EXECUTE JOB SERVICE</code></td>
+</tr>
+</tbody>
+</table>
+<p>Cost is the point to learn here. A compute pool bills for its nodes, and the credits depend on the number of nodes and their machine type. The docs say a pool is billed while it is in the <code>IDLE</code>, <code>ACTIVE</code>, <code>STOPPING</code> or <code>RESIZING</code> state, and not while it is <code>STARTING</code> or <code>SUSPENDED</code>. So an idle pool still costs credits until it suspends: set <code>AUTO_SUSPEND</code>. Image repositories, stages and event tables use normal storage rates, and data transfer is billed too. The rates are in the Service Consumption Table.</p>
+<p><strong>Monitoring &gt; Services &amp; jobs.</strong> The Services tab lists your services. Open one and the details page has Logs, Metrics and Events tabs, which you can filter by instance and container. In SQL, <code>SYSTEM$GET_SERVICE_LOGS</code> and the table functions <code>SPCS_GET_LOGS</code> and <code>SPCS_GET_METRICS</code> return the same data. To read the metrics of a compute pool a role needs <code>OWNERSHIP</code> or <code>MONITOR</code> on it. The docs list <code>SNOWPARK_CONTAINER_SERVICES_HISTORY</code> in <code>ACCOUNT_USAGE</code> for hourly pool credits.</p>
+<p><strong>When to use it.</strong> A custom web server or API, a model that needs a GPU, a job that needs libraries a warehouse does not carry.</p>
+<p><strong>Why the course does not run it.</strong> The SPCS tutorial setup page says: &ldquo;Note that trial accounts are not supported.&rdquo; (https://docs.snowflake.com/en/developer-guide/snowpark-container-services/tutorials/common-setup). The trial page does not list SPCS, but the SPCS setup page does. A second reason is cost: a compute pool bills while it is idle. That is also why Stage 16 asks you to log the model for the <code>WAREHOUSE</code> target only: the other target is containers on a compute pool. If you try it on your own, drop the pool or set <code>AUTO_SUSPEND</code> first.</p>
+<h2>Snowflake App Runtime</h2>
+<p><strong>Snowflake App Runtime</strong> runs a web app inside Snowflake, next to your data, with no infrastructure to set up. The docs name Node.js apps, with a focus on Next.js, and Python apps in public preview.</p>
+<ul>
+<li><strong>Compute.</strong> Managed compute is the default and runs the app until you suspend it. Serverless compute starts the app on the first request, suspends it after an idle period and resumes it on the next request. The docs list serverless compute, Python apps and Snowsight Workspaces as public preview.</li>
+<li><strong>Admin.</strong> <strong>Apps &gt; App Runtime admin</strong> shows every app in the account. In the live menu it is marked PREVIEW. The docs are not consistent: a release note dated 2026-09-01 says App Runtime is generally available, and the limitations page still says public preview. An <code>ACCOUNTADMIN</code> sets a destination database, schema and query warehouse once, in Settings.</li>
+<li><strong>Sharing.</strong> You grant <code>USAGE</code> on the database, the schema and the application service.</li>
+<li><strong>When to use it.</strong> You want a real front end, not a Streamlit page, on Snowflake data.</li>
+<li><strong>Why the course does not run it.</strong> The docs say it is not available on trial accounts or in government regions.</li>
+</ul>
+<h2>App packages and Native Apps</h2>
+<p>The <strong>Snowflake Native App Framework</strong> lets a <strong>provider</strong> build an application on Snowflake and share it with other accounts, the <strong>consumers</strong>. The app can hold data, Streamlit front ends, and stored procedures and functions in Snowpark, JavaScript or SQL. An app that needs containers runs them on SPCS and a compute pool.</p>
+<p>The unit you build is the <strong>application package</strong>. The docs say it holds the data content, the application logic, metadata and a setup script, and it has a manifest file with the configuration and versions. A package tracks versions and patches. The provider publishes it as a <strong>listing</strong>: on Snowflake Marketplace to reach many consumers, or as a private listing to chosen accounts, free or paid. A consumer installs the listing, and that creates the Native App object in their account and runs the setup script. A provider can test from a single account, and the app can write event logs for troubleshooting.</p>
+<p>In Snowsight, packages are under <strong>Work with data &gt; Workspaces &gt; App packages</strong>. The docs call this page Projects &gt; App packages. Uploading a full set of files starts a build. In SQL it is <code>CREATE APPLICATION PACKAGE</code>, which needs the global privilege of that name.</p>
+<p><strong>When to use it.</strong> You sell or hand a data product or a tool to other companies and want it to run in their account, with their data staying put.</p>
+<p><strong>Why the course does not run it.</strong> The pages checked state no trial limit for the framework. A Native App is a product for consumers, and the course has none. If your work is inside one company, you do not need it.</p>
+<h2>App gallery</h2>
+<p><strong>Apps &gt; App gallery</strong> is the menu page for apps in your account. The docs pages checked for this lesson describe the consumer side without this name: a consumer finds apps under <strong>Marketplace &gt; Snowflake Marketplace</strong>, or in a private listing, and the docs say installed apps appear under Catalog &gt; Apps. They also say all human users must have MFA before an app can be installed. No docs page checked for this lesson names the App gallery, so open it in your own account to see what it lists.</p>
+<p><img alt="a Streamlit app runs on a trial, while App Runtime and Snowpark Container Services are not available on one, a compute pool bills while it is idle, and a Native App is something you ship to other accounts, so the course only reads about the last three." src="../../images/stage17/apps_and_containers/choosing_a_tool.png" /></p>
+<h2>Choosing</h2>
+<table>
+<thead>
+<tr>
+<th>You want</th>
+<th>Reach for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A report or a small tool for your team</td>
+<td>Streamlit in Snowflake (Stage 11)</td>
+</tr>
+<tr>
+<td>A web front end in Node.js on Snowflake data</td>
+<td>App Runtime</td>
+</tr>
+<tr>
+<td>A custom service, an API or a GPU job</td>
+<td>Snowpark Container Services</td>
+</tr>
+<tr>
+<td>Something you ship to other Snowflake accounts</td>
+<td>A Native App, from an app package</td>
+</tr>
+</tbody>
+</table>
+<h2>Further reading</h2>
+<ul>
+<li>Snowpark Container Services: https://docs.snowflake.com/en/developer-guide/snowpark-container-services/overview</li>
+<li>Monitoring services: https://docs.snowflake.com/en/developer-guide/snowpark-container-services/monitoring-services</li>
+<li>SPCS tutorial setup (trial accounts are not supported): https://docs.snowflake.com/en/developer-guide/snowpark-container-services/tutorials/common-setup</li>
+<li>Snowpark Container Services costs: https://docs.snowflake.com/en/developer-guide/snowpark-container-services/accounts-orgs-usage-views</li>
+<li>Snowflake App Runtime: https://docs.snowflake.com/en/developer-guide/snowflake-app-runtime/about-snowflake-app-runtime</li>
+<li>App Runtime administrator setup: https://docs.snowflake.com/en/developer-guide/snowflake-app-runtime/account-admin-setup</li>
+<li>App Runtime general availability note: https://docs.snowflake.com/en/release-notes/2026/other/2026-09-01-snowflake-app-runtime-ga</li>
+<li>Native App Framework: https://docs.snowflake.com/en/developer-guide/native-apps/native-apps-about</li>
+<li>Create and manage an application package: https://docs.snowflake.com/en/developer-guide/native-apps/creating-app-package</li>
+<li>Install an app from a listing: https://docs.snowflake.com/en/developer-guide/native-apps/ui-consumer-installing</li>
+<li>Trial accounts: https://docs.snowflake.com/en/user-guide/admin-trial-account</li>
+</ul>
+</body>
+</html>

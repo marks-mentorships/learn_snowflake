@@ -20,7 +20,7 @@ Each operator has a type. The ones you meet most:
 - `Sort` and `SortWithLimit` order rows, the second for `ORDER BY ... LIMIT`.
 - `Result` returns the rows to you.
 
-In Snowsight, open **Monitoring > Query History**, pick a query and select **Query Profile**. The **Most Expensive Nodes** pane lists the operators that took the largest share of the time.
+In Snowsight, open **Monitoring > Query history**, pick a query and select **Query Profile**. The **Most Expensive Nodes** pane lists the operators that took the largest share of the time.
 
 ## GET_QUERY_OPERATOR_STATS
 
@@ -84,7 +84,7 @@ ALTER SESSION UNSET USE_CACHED_RESULT;
 
 1. Open `exercises/stage9/query_profile.sql`. Write the five statements after the `USE` lines.
 2. Run the file and read the result: find the `Join`, compare its `input_rows` and `output_rows`, and read `pruning` on both `TableScan`s.
-3. Open the same query in Snowsight's Query History and compare the Query Profile with the rows.
+3. Open the same query in Snowsight's Query history and compare the Query Profile with the rows.
 4. Press `v`.
 
 ## Further reading

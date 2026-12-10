@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Alerts</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Alerts</h1>
+<p>A <strong>task</strong> runs a statement on a schedule. An <strong>alert</strong> runs a check on a schedule, and runs an action only when the check finds something. You use one to be told, or to react, when the data crosses a line: no new orders for a day, an error count above a limit, a table that grew too fast. An alert is an object in a schema, like a table or a task.</p>
+<h2>The three parts</h2>
+<pre><code class="language-sql">CREATE ALERT IF NOT EXISTS LEARN_SNOWFLAKE.WORK.ORDERS_ALERT
+  WAREHOUSE = LEARN_WH
+  SCHEDULE = '60 MINUTE'
+  IF (EXISTS (SELECT 1 FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS HAVING COUNT(*) &gt; 50))
+  THEN INSERT INTO LEARN_SNOWFLAKE.WORK.ALERT_LOG
+       SELECT CURRENT_TIMESTAMP(), COUNT(*) FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compute and schedule</td>
+<td><code>WAREHOUSE</code> and <code>SCHEDULE</code>. The schedule is a number of minutes (<code>'60 MINUTE'</code>) or a cron expression.</td>
+</tr>
+<tr>
+<td>Condition</td>
+<td><code>IF (EXISTS (&lt;query&gt;))</code>. The query can be a <code>SELECT</code>, a <code>SHOW</code> or a <code>CALL</code>. The alert fires when it returns at least one row.</td>
+</tr>
+<tr>
+<td>Action</td>
+<td><code>THEN &lt;one SQL statement&gt;</code>. It runs only when the condition fired.</td>
+</tr>
+</tbody>
+</table>
+<p><code>HAVING COUNT(*) &gt; 50</code> with no <code>GROUP BY</code> returns one row when the table has more than 50 rows and none when it has fewer. That is the usual way to turn a number into &ldquo;a row or no row&rdquo;. <code>RAW_ORDERS</code> has 99 rows, so this alert fires every time.</p>
+<p>The action is often an <code>INSERT</code> into a log table, as here, or a <code>CALL</code> to a procedure that sends an email through a notification integration. The course writes to a table, because an email needs an integration the trial does not have set up.</p>
+<p><code>CREATE ALERT</code> does not check the names inside the condition or the action. A typo in a table name is an error at run time, and you find it in the alert history. The course relies on <code>IF NOT EXISTS</code>: the docs allow it on <code>CREATE ALERT</code>, but not together with <code>OR REPLACE</code>.</p>
+<p><img alt="ORDERS_ALERT checks RAW_ORDERS every 60 minutes on LEARN_WH and inserts a row into ALERT_LOG only when the condition returns a row, and EXECUTE ALERT runs it once while it stays suspended." src="../../images/stage15/alerts/alert_parts.png" /></p>
+<h2>Warehouse or serverless</h2>
+<p>An alert needs compute for its condition. You choose one of two ways:</p>
+<ul>
+<li><strong>Warehouse alert.</strong> You name a <code>WAREHOUSE</code>. The condition and the action run on it and use its credits while it runs. The course uses <code>LEARN_WH</code>.</li>
+<li><strong>Serverless alert.</strong> You leave out <code>WAREHOUSE</code>. Snowflake runs it on serverless compute, billed like a serverless task. A role needs the <code>EXECUTE MANAGED ALERT</code> privilege on the account for it.</li>
+</ul>
+<p>A suspended alert costs nothing. A started alert costs credits at each scheduled run, even when the condition is false, because the condition itself is a query.</p>
+<h2>Created suspended, run once</h2>
+<p>A new alert is <strong>suspended</strong>: the docs say &ldquo;newly created or cloned alerts are suspended upon creation&rdquo;. It does not run on its schedule until you <code>ALTER ALERT ... RESUME</code>.</p>
+<pre><code class="language-sql">EXECUTE ALERT LEARN_SNOWFLAKE.WORK.ORDERS_ALERT;
+</code></pre>
+<p><code>EXECUTE ALERT</code> runs the alert once, outside its schedule. The docs say it runs a suspended alert without resuming it, so the alert stays suspended. That makes it the safe way to test an alert: you see the condition and the action work, and nothing keeps running afterward. It runs with the privileges of the alert&rsquo;s owner. It cannot be used on an alert that triggers on new data.</p>
+<p>The docs do not say whether <code>EXECUTE ALERT</code> waits for the run to finish. So the exercise checks the log table, which the action fills, and the check waits up to a minute for the row.</p>
+<p>The exercise ends with <code>ALTER ALERT ... SUSPEND</code>. It changes nothing for a new alert and makes sure a re-run leaves the alert suspended even if you resumed it by hand. The course never resumes an alert.</p>
+<h2>Reading what happened</h2>
+<p>Three places show an alert:</p>
+<ul>
+<li><strong>Snowsight.</strong> Go to <strong>Monitoring &gt; Alerts</strong>. It lists the alerts in the account and their state.</li>
+<li><strong><code>SHOW ALERTS</code>.</strong> One row per alert, with the columns <code>name</code>, <code>schedule</code>, <code>warehouse</code>, <code>state</code> (<code>started</code> or <code>suspended</code>), <code>condition</code> and <code>action</code>. The exercise reads <code>state</code> with it.</li>
+<li><strong><code>INFORMATION_SCHEMA.ALERT_HISTORY</code>.</strong> A table function, one row per run, for the last 7 days:</li>
+</ul>
+<pre><code class="language-sql">SELECT NAME, STATE, SCHEDULED_TIME, SQL_ERROR_MESSAGE
+FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.ALERT_HISTORY(ALERT_NAME =&gt; 'ORDERS_ALERT', RESULT_LIMIT =&gt; 20))
+ORDER BY SCHEDULED_TIME DESC;
+</code></pre>
+<p><code>STATE</code> is one of <code>SCHEDULED</code>, <code>EXECUTING</code>, <code>FAILED</code>, <code>CANCELLED</code>, <code>CONDITION_FALSE</code>, <code>CONDITION_FAILED</code>, <code>ACTION_FAILED</code> or <code>TRIGGERED</code>. <code>CONDITION_FALSE</code> is a healthy run where nothing was wrong. <code>TRIGGERED</code> means the condition was true and the action ran. <code>CONDITION_FAILED</code> and <code>ACTION_FAILED</code> carry an error in <code>SQL_ERROR_CODE</code> and <code>SQL_ERROR_MESSAGE</code>. <code>ALERT_NAME</code> is the short name, with no database or schema. Only <code>ACCOUNTADMIN</code> and the alert owner see rows. The docs do not say whether a run started with <code>EXECUTE ALERT</code> is listed, so the course does not check the history.</p>
+<h2>Privileges</h2>
+<p>The course runs as <code>ACCOUNTADMIN</code>. A role of your own needs, from the docs:</p>
+<pre><code class="language-sql">GRANT EXECUTE ALERT ON ACCOUNT TO ROLE &lt;role&gt;;          -- only ACCOUNTADMIN can grant it
+GRANT USAGE ON WAREHOUSE &lt;warehouse&gt; TO ROLE &lt;role&gt;;
+GRANT USAGE ON DATABASE &lt;db&gt; TO ROLE &lt;role&gt;;
+GRANT USAGE, CREATE ALERT ON SCHEMA &lt;db&gt;.&lt;schema&gt; TO ROLE &lt;role&gt;;
+-- a serverless alert uses this instead of the warehouse grant:
+GRANT EXECUTE MANAGED ALERT ON ACCOUNT TO ROLE &lt;role&gt;;
+</code></pre>
+<p>It also needs <code>SELECT</code> on every table the condition reads. To resume or suspend an alert it does not own, a role needs <code>OPERATE</code> on the alert. These statements are examples to read: the course adds no grants.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Resuming a test alert.</strong> A started alert runs every 60 minutes and uses warehouse credits each time. Test with <code>EXECUTE ALERT</code> and suspend.</li>
+<li><strong>Expecting <code>CREATE ALERT</code> to catch a typo.</strong> It does not check names. Run the alert once and read <code>ALERT_HISTORY</code>.</li>
+<li><strong>Using <code>IF NOT EXISTS</code> and expecting a changed alert.</strong> <code>IF NOT EXISTS</code> keeps the old alert. Drop it, or use <code>CREATE OR REPLACE</code> without <code>IF NOT EXISTS</code>.</li>
+<li><strong>Expecting one row in the log table.</strong> Every <code>EXECUTE ALERT</code> adds a row to <code>ALERT_LOG</code>, so a second run of the exercise leaves two. The check asks for at least one.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>Alerts: https://docs.snowflake.com/en/user-guide/alerts</li>
+<li>CREATE ALERT: https://docs.snowflake.com/en/sql-reference/sql/create-alert</li>
+<li>EXECUTE ALERT: https://docs.snowflake.com/en/sql-reference/sql/execute-alert</li>
+<li>ALERT_HISTORY: https://docs.snowflake.com/en/sql-reference/functions/alert_history</li>
+<li>SHOW ALERTS: https://docs.snowflake.com/en/sql-reference/sql/show-alerts</li>
+</ul>
+</body>
+</html>

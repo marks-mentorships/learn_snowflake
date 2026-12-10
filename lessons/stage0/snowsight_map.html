@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>A map of Snowsight</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>A map of Snowsight</h1>
+<blockquote>
+<p><strong>Read along.</strong> This lesson has no exercise and no check. It adds nothing to your account. Read it once, then use it as an index: each menu item says which stage of this course teaches it.</p>
+</blockquote>
+<p>Snowsight is the web app you sign in to. Its left menu changes often. This lesson follows the menu as it looked in December 2026. The docs sometimes name a page differently, and the lesson says so where it matters. If your menu differs, look for the same name nearby: Snowflake moves pages between groups.</p>
+<p>Three course names appear below. &ldquo;This course&rdquo; is learn_snowflake. &ldquo;The AI agents course&rdquo; is <code>learn_ai_agents</code>, the sibling course that reuses your trial account. The pages for AI agents, Cortex Code and CoWork are taught there. <code>PREVIEW</code> is the label the menu itself shows on a page that is a preview feature.</p>
+<h2>At the top</h2>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>What it is</th>
+<th>Where it is taught</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Create</td>
+<td>The shortcut to start something new. The course creates its files and objects with SQL and in Workspaces</td>
+<td>Stage 0 (Workspaces)</td>
+</tr>
+<tr>
+<td>Automations</td>
+<td>A prompt that repeats on a schedule and runs in a Snowflake sandbox</td>
+<td>The AI agents course, Stage 0 (Cortex Code in Snowflake)</td>
+</tr>
+<tr>
+<td>Search</td>
+<td>Finds objects by name from anywhere</td>
+<td>Nothing to learn: type a name. You only see objects your active role can see</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="each group in the Snowsight left menu is taught in a named stage of this course, and the AI group is mostly taught in the sibling AI agents course." src="../../images/stage0/snowsight_map/menu_to_stages.png" /></p>
+<h2>Work with data</h2>
+<h3>Workspaces</h3>
+<p>Under the shortcut <strong>Workspaces</strong> the menu lists the places where you write and run code.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>What it is</th>
+<th>Where it is taught</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Workspaces</td>
+<td>The SQL editor and file tree. It replaced Legacy Worksheets</td>
+<td>Stage 0 (Workspaces); Git-synced workspaces in Stage 14</td>
+</tr>
+<tr>
+<td>Streamlit</td>
+<td>Python web apps that run inside Snowflake</td>
+<td>Stage 11 (Streamlit in Snowflake)</td>
+</tr>
+<tr>
+<td>Artifacts (<code>PREVIEW</code>)</td>
+<td>The published, shareable copies of dashboards, charts and reports</td>
+<td>Stage 11 (Snowflake Dashboards)</td>
+</tr>
+<tr>
+<td>App packages</td>
+<td>The files and versions of a Snowflake Native App you build</td>
+<td>Stage 17 (Apps and containers)</td>
+</tr>
+<tr>
+<td>Templates</td>
+<td>Guided walkthroughs with sample data</td>
+<td>This lesson, section &ldquo;Templates&rdquo;</td>
+</tr>
+<tr>
+<td>Legacy Notebooks</td>
+<td>The older notebooks, being retired</td>
+<td>Stage 10 (Notebooks); dates below</td>
+</tr>
+<tr>
+<td>Legacy Dashboards (deprecated)</td>
+<td>The older dashboards, being removed</td>
+<td>Stage 11 (Snowflake Dashboards); dates below</td>
+</tr>
+</tbody>
+</table>
+<h3>Ingestion</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>What it is</th>
+<th>Where it is taught</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Add data</td>
+<td>A guided page to load files and connect sources</td>
+<td>Stage 3 (COPY INTO)</td>
+</tr>
+<tr>
+<td>Openflow</td>
+<td>Connectors that move data from many sources into Snowflake</td>
+<td>Stage 17 (Ingestion beyond COPY)</td>
+</tr>
+<tr>
+<td>Data connectivity proxy</td>
+<td>A safe route from Snowflake to a private network</td>
+<td>Stage 17 (Ingestion beyond COPY)</td>
+</tr>
+<tr>
+<td>Copy history</td>
+<td>Every load of files into tables, for the account</td>
+<td>Stage 3 (COPY INTO)</td>
+</tr>
+<tr>
+<td>Migrations</td>
+<td>Converts code from another warehouse to Snowflake SQL</td>
+<td>Stage 17 (Ingestion beyond COPY)</td>
+</tr>
+<tr>
+<td>Zero-Copy</td>
+<td>Reads another platform&rsquo;s data in place</td>
+<td>Stage 17 (Ingestion beyond COPY)</td>
+</tr>
+</tbody>
+</table>
+<h3>Transformation</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>What it is</th>
+<th>Where it is taught</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>dbt Projects</td>
+<td>dbt projects that run inside Snowflake</td>
+<td>Stage 7 (dbt Projects on Snowflake)</td>
+</tr>
+<tr>
+<td>Code bundles</td>
+<td>Python code that runs on a warehouse or compute pool, packaged from a folder</td>
+<td>Stage 17 (Code bundles)</td>
+</tr>
+<tr>
+<td>Dynamic tables</td>
+<td>Tables that keep themselves up to date from a query</td>
+<td>Stage 6 (Dynamic tables)</td>
+</tr>
+<tr>
+<td>Tasks</td>
+<td>Scheduled SQL and task graphs</td>
+<td>Stage 6 (Tasks and task graphs)</td>
+</tr>
+</tbody>
+</table>
+<h3>AI</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>What it is</th>
+<th>Where it is taught</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Agent Studio</td>
+<td>Builds and manages Cortex Agents</td>
+<td>The AI agents course, Stage 6 (Cortex Agents)</td>
+</tr>
+<tr>
+<td>MCP &amp; tools</td>
+<td>MCP servers and the tools an agent can call</td>
+<td>The AI agents course, Stage 6 (MCP &amp; tools and AI Gateway)</td>
+</tr>
+<tr>
+<td>Skills and plugins</td>
+<td>The catalog of skills and plugins for Cortex Code</td>
+<td>The AI agents course, Stage 0 (Cortex Code in Snowflake)</td>
+</tr>
+<tr>
+<td>CoCo Admin (<code>PREVIEW</code>)</td>
+<td>Administration of Cortex Code (CoCo) for the account</td>
+<td>The AI agents course, Stage 0 (Cortex Code in Snowflake)</td>
+</tr>
+<tr>
+<td>CoWork Admin (<code>PREVIEW</code>)</td>
+<td>Administration of Snowflake CoWork for the account</td>
+<td>The AI agents course, Stage 6 (Snowflake CoWork, formerly Snowflake Intelligence)</td>
+</tr>
+<tr>
+<td>AI Functions</td>
+<td><code>AI_COMPLETE</code>, <code>AI_CLASSIFY</code>, <code>AI_EXTRACT</code> and friends</td>
+<td>Stage 13 (AI SQL functions)</td>
+</tr>
+<tr>
+<td>Analyst</td>
+<td>Cortex Analyst over a semantic view</td>
+<td>Stage 13 (Semantic views and Cortex Analyst)</td>
+</tr>
+<tr>
+<td>Search</td>
+<td>Cortex Search services</td>
+<td>Stage 13 (Cortex Search services)</td>
+</tr>
+<tr>
+<td>More tools</td>
+<td>A page in the AI group that the docs checked for this lesson do not describe</td>
+<td>Not taught. Open it to see what your account lists</td>
+</tr>
+<tr>
+<td>Snowflake CoWork</td>
+<td>The chat app for talking to your data</td>
+<td>The AI agents course, Stage 6 (Snowflake CoWork, formerly Snowflake Intelligence)</td>
+</tr>
+</tbody>
+</table>
+<h3>Machine learning</h3>
+<p>All four pages are taught in Stage 16.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>What it is</th>
+<th>Lesson</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Models</td>
+<td>The Model Registry</td>
+<td>Model Registry and Experiments</td>
+</tr>
+<tr>
+<td>Features</td>
+<td>The Feature Store</td>
+<td>Feature Store, Classification and Top Insights</td>
+</tr>
+<tr>
+<td>Experiments</td>
+<td>Runs of a training job, with their parameters and metrics</td>
+<td>Model Registry and Experiments</td>
+</tr>
+<tr>
+<td>Functions</td>
+<td>Forecasting, Anomaly Detection, Classification and Top Insights</td>
+<td>ML functions: Forecast and Anomaly Detection</td>
+</tr>
+</tbody>
+</table>
+<h3>Monitoring</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>What it is</th>
+<th>Where it is taught</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Query history</td>
+<td>Every statement that ran, with its time and warehouse</td>
+<td>Stage 1 (Query history)</td>
+</tr>
+<tr>
+<td>Services &amp; jobs</td>
+<td>Container services and jobs</td>
+<td>Stage 17 (Apps and containers)</td>
+</tr>
+<tr>
+<td>Traces &amp; logs</td>
+<td>Log lines and traces from the event table</td>
+<td>Stage 15 (Event tables, logging and tracing)</td>
+</tr>
+<tr>
+<td>Performance explorer</td>
+<td>Interactive metrics on your SQL workload</td>
+<td>Stage 15 (Performance explorer and the Trust Center)</td>
+</tr>
+<tr>
+<td>Spark</td>
+<td>The Spark monitoring page for Snowpark Connect</td>
+<td>Stage 17 (Snowpark Connect)</td>
+</tr>
+<tr>
+<td>Alerts</td>
+<td>Alerts on a data condition</td>
+<td>Stage 15 (Alerts)</td>
+</tr>
+</tbody>
+</table>
+<h3>Apps</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>What it is</th>
+<th>Where it is taught</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>App gallery</td>
+<td>The apps in your account</td>
+<td>Stage 17 (Apps and containers)</td>
+</tr>
+<tr>
+<td>App Runtime admin (<code>PREVIEW</code>)</td>
+<td>Admin page for web apps on Snowflake App Runtime</td>
+<td>Stage 17 (Apps and containers)</td>
+</tr>
+</tbody>
+</table>
+<h3>Marketplace</h3>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>What it is</th>
+<th>Where it is taught</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Snowflake Marketplace</td>
+<td>The catalog of data, apps and services you can get</td>
+<td>Stage 12 (Listings and the Snowflake Marketplace)</td>
+</tr>
+<tr>
+<td>Consumer Hub</td>
+<td>The consumer side of listings</td>
+<td>Stage 12 (Listings and the Snowflake Marketplace)</td>
+</tr>
+<tr>
+<td>Provider Studio</td>
+<td>Where providers create and manage listings</td>
+<td>Stage 12 (Listings and the Snowflake Marketplace)</td>
+</tr>
+</tbody>
+</table>
+<h2>Horizon Catalog</h2>
+<p>Horizon Catalog is Snowflake&rsquo;s name for its catalog and governance layer. It has its own group in the menu.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>What it is</th>
+<th>Where it is taught</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Catalog</td>
+<td>Browse your databases and the products published in your organization. Four tabs: <strong>Explorer</strong> (browse objects), <strong>Connections</strong>, <strong>Business Ontology</strong> (<code>PREVIEW</code>) and <strong>Internal Marketplace</strong></td>
+<td>Stage 12 (Horizon Catalog)</td>
+</tr>
+<tr>
+<td>Data sharing</td>
+<td>Publish data products and share with other accounts</td>
+<td>Stage 12 (Secure data sharing)</td>
+</tr>
+<tr>
+<td>AI Gateway</td>
+<td>One place to manage model access, spend and AI activity for Cortex AI</td>
+<td>The AI agents course, Stage 6 (MCP &amp; tools and AI Gateway)</td>
+</tr>
+<tr>
+<td>Governance &amp; security</td>
+<td>Permissions, data access monitoring and security policies, including the Trust Center</td>
+<td>Stage 8 (Governance); Trust Center in Stage 15</td>
+</tr>
+</tbody>
+</table>
+<h2>Manage</h2>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>What it is</th>
+<th>Where it is taught</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compute</td>
+<td>Warehouses, and compute pools</td>
+<td>Stage 1 (Warehouses and credits; adaptive warehouses); compute pools in Stage 17</td>
+</tr>
+<tr>
+<td>Postgres</td>
+<td>Snowflake Postgres instances</td>
+<td>Stage 17 (Snowflake Postgres)</td>
+</tr>
+<tr>
+<td>Admin</td>
+<td>Accounts, billing and terms, admin contacts and integrations</td>
+<td>Users and roles in SQL are in Stage 2 (Access control); credits and cost in Stage 1</td>
+</tr>
+</tbody>
+</table>
+<h2>Templates</h2>
+<p>A template is a guided walkthrough, shipped as a worksheet, a notebook or a Streamlit app, with sample data. Templates run in their own learning environment:</p>
+<table>
+<thead>
+<tr>
+<th>Object</th>
+<th>Name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Role</td>
+<td><code>SNOWFLAKE_LEARNING_ROLE</code></td>
+</tr>
+<tr>
+<td>Warehouse</td>
+<td><code>SNOWFLAKE_LEARNING_WH</code>, size X-Small, owned by <code>ACCOUNTADMIN</code></td>
+</tr>
+<tr>
+<td>Database</td>
+<td><code>SNOWFLAKE_LEARNING_DB</code></td>
+</tr>
+</tbody>
+</table>
+<p>The docs say standard usage costs apply to that warehouse, so a template that runs queries uses credits. The environment is separate from the course objects: nothing here uses <code>LEARN_WH</code> or <code>LEARN_SNOWFLAKE</code>. You can leave it alone. To opt out, an <code>ACCOUNTADMIN</code> runs this statement. The docs also give a longer script that drops the three objects:</p>
+<pre><code class="language-sql">SELECT SYSTEM$DISABLE_SNOWFLAKE_LEARNING_ENVIRONMENT();
+</code></pre>
+<p>Do not run it for the course. It is shown so you know the switch exists.</p>
+<h2>Two pages on their way out</h2>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>What the docs say</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Legacy Notebooks</td>
+<td>Creation stops on 2027-04-30 (on a new trial you cannot create one at all). Existing notebooks stop running on 2027-05-31. Notebooks in Workspaces replace them (Stage 10)</td>
+</tr>
+<tr>
+<td>Legacy Dashboards</td>
+<td>Creating dashboards stopped on 2026-04-20. Snowflake began to remove the pages on 2026-06-22. Snowflake Dashboards replace them, and the docs point to Streamlit apps for conversions (Stage 11)</td>
+</tr>
+</tbody>
+</table>
+<p>The Workspaces lesson already told you that Legacy Worksheets are gone. Legacy Dashboards go the same way.</p>
+<h2>Pages that need a word</h2>
+<ul>
+<li><strong>More tools.</strong> The docs pages checked for this lesson do not describe it. Open it in your account to see what it lists.</li>
+<li><strong>Business Ontology (<code>PREVIEW</code>).</strong> A layer of agreed business terms, such as &ldquo;net revenue&rdquo;, for the Catalog. It is in private preview, so most accounts do not have it. The course does not use it.</li>
+<li><strong>Consumer Hub.</strong> The docs do not describe it. The menu puts it next to Snowflake Marketplace and Provider Studio, so it is the consumer&rsquo;s side of the same area.</li>
+<li><strong>Catalog Explorer.</strong> The docs call it Horizon Catalog Explorer. It is in public preview and replaces Database Explorer. Stage 12 covers it.</li>
+<li><strong>Provider Studio.</strong> The docs name two places for it: under Data sharing and under Marketplace. A January 2026 release note says it is now under Marketplace, which is where the menu shows it.</li>
+</ul>
+<h2>What to do now</h2>
+<p>Nothing is graded here. If you want to see the menu in your account:</p>
+<ol>
+<li>Sign in to Snowsight as <code>ACCOUNTADMIN</code>.</li>
+<li>Open each group and compare it with the tables above. Note pages that are missing: the account may not show a preview page, or may not have it in your region.</li>
+<li>Open <strong>Monitoring &gt; Query history</strong> and find the statements you ran in Stage 0. Do not change anything.</li>
+</ol>
+<h2>Further reading</h2>
+<ul>
+<li>Snowsight navigation menu: https://docs.snowflake.com/en/user-guide/ui-snowsight-navigation</li>
+<li>Snowsight Templates: https://docs.snowflake.com/en/user-guide/ui-snowsight/snowsight-templates</li>
+<li>Deprecation of Legacy Worksheets and Dashboards (BCR-2260): https://docs.snowflake.com/en/release-notes/bcr-bundles/un-bundled/bcr-2260</li>
+<li>Disable Legacy Notebook creation: https://docs.snowflake.com/en/release-notes/bcr-bundles/un-bundled/bcr-disable-legacy-notebooks</li>
+<li>Horizon Catalog Explorer UI (preview), 2026-09-15: https://docs.snowflake.com/en/release-notes/2026/other/2026-09-15-horizon-catalog-explorer-ui</li>
+<li>Reorganized UI for listings, 2026-01-07: https://docs.snowflake.com/en/release-notes/2026/other/2026-01-07-listings-ui-reorganization</li>
+<li>The AI agents course: https://github.com/marks-mentorships/learn_ai_agents</li>
+</ul>
+</body>
+</html>

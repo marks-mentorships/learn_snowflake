@@ -70,7 +70,7 @@ The check runs this file, then downloads `dashboards/orders.dash` from the works
 
 A `.dash` file is a source file. Viewers open an **artifact**, a read-only published copy:
 
-1. In **Projects > Workspaces**, open `COURSE_WS`, then `dashboards/orders.dash`. The data comes from the marts, so check that each tile shows a number or a chart.
+1. In **Workspaces > Workspaces**, open `COURSE_WS`, then `dashboards/orders.dash`. The data comes from the marts, so check that each tile shows a number or a chart.
 2. Select **Publish artifact**, then **Create**.
 3. To let others see it, select **Share** and add a role or user as **Can view**. By default only the owner has access. Sharing needs the privilege `MANAGE ACCESS ON DASHBOARD ARTIFACTS`.
 
@@ -79,6 +79,33 @@ Dashboards run with **caller's rights**: each viewer's tile queries run with tha
 Deleting, renaming or moving the source `.dash` file can break the artifact's link.
 
 ![orders.dash is the source file in COURSE_WS; Publish artifact makes a read-only copy, and each viewer's tiles run with the viewer's own privileges, so a role with no grant on DBT_PROD sees an error in the tile.](../../images/stage11/snowflake_dashboards/dashboard_artifact.png)
+
+## Artifacts in Workspaces
+
+In the Snowsight menu, published dashboards, charts and reports are under **Workspaces > Artifacts** (marked `PREVIEW`; the docs call this group Projects). An artifact has a type: `DASHBOARD`, `CHART`, `REPORT`, `FILE` or `THREAD`. Artifacts have SQL commands:
+
+```sql
+SHOW ARTIFACTS;
+
+DESCRIBE ARTIFACT "<uuid>";
+```
+
+The `id` column of `SHOW ARTIFACTS` is a UUID. Grants name the artifact by that UUID, not by its title:
+
+```sql
+GRANT READ, WRITE ON ARTIFACT "<uuid>" TO ROLE <role>;
+REVOKE READ ON ARTIFACT "<uuid>" FROM ROLE <role>;
+```
+
+There is no `SHOW GRANTS ON ARTIFACT`. Read the recorded grants with a function:
+
+```sql
+SELECT SYSTEM$SHOW_ARTIFACT_GRANTS('<uuid>');
+```
+
+Sharing a dashboard through the **Share** button needs the account privilege `MANAGE ACCESS ON DASHBOARD ARTIFACTS`. Where Snowflake has switched on the new sharing behavior, it is granted to `PUBLIC` by default, and an administrator can revoke it and grant it to chosen roles. Sharing an artifact does not give anyone access to the tables behind it. These commands are read-along: the course publishes no artifact in a graded step, and the docs say admin SQL for artifacts is still rolling out, so a command may be missing in your account. `SHOW ARTIFACTS` can also leave out artifacts that a non-admin role cannot discover.
+
+Legacy Dashboards are deprecated. Snowflake stopped creating them on 2026-04-20 and began to remove them on 2026-06-22. A `.dash` file is the replacement.
 
 ## Common mistakes
 
@@ -99,4 +126,6 @@ Deleting, renaming or moving the source `.dash` file can break the artifact's li
 - Snowflake Dashboards: https://docs.snowflake.com/en/user-guide/snowflake-dashboards
 - Create and share a dashboard or HTML report: https://docs.snowflake.com/en/user-guide/snowflake-artifacts-create-share
 - Getting Started with Snowflake Dashboards (with `revenue_pulse.dash`): https://github.com/Snowflake-Labs/getting-started-with-snowflake-dashboards
+- Snowflake Artifacts: https://docs.snowflake.com/en/user-guide/snowflake-artifacts
+- Deprecation of Legacy Worksheets and Dashboards (BCR-2260): https://docs.snowflake.com/en/release-notes/bcr-bundles/un-bundled/bcr-2260
 - Work with files in a workspace using SQL: https://docs.snowflake.com/en/user-guide/ui-snowsight/workspaces-sql

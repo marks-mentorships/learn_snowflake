@@ -26,7 +26,7 @@ Two points trip people up before the first click.
 
 To create one in Snowsight:
 
-1. Open **Projects > Workspaces**, and in the Workspaces menu select **From Git repository**.
+1. Open **Workspaces > Workspaces**, and in the Workspaces menu select **From Git repository**.
 2. Paste the repository URL, for example `https://github.com/my-user/my-repo-name`.
 3. Pick an **API integration** that allows that URL. Creating one needs the `CREATE API INTEGRATION` privilege, which many accounts keep for admins. If someone else made it, your current role needs `USAGE` on it.
 4. Pick how to sign in: **OAuth2**, a **personal access token** stored in a secret, or **Public repository**. A public repository needs no sign-in, and you cannot push to it from the workspace.

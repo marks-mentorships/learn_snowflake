@@ -121,6 +121,44 @@ SELECT *
 );
 </code></pre>
 <p>The guess comes from the data it reads, so check the types before you rely on them. The course types the raw tables by hand.</p>
+<h2>Add data and Copy history in Snowsight</h2>
+<p>The course loads with SQL, but Snowsight has two pages for the same job.</p>
+<p><strong>Ingestion &gt; Add data.</strong> The docs path is <strong>Ingestion &gt; Add Data</strong>, then <strong>Load data into a Table</strong>. You can upload files from your computer, or add files from an existing stage. One upload takes up to 250 files, each up to 250 MB. For more or larger files, use the Snowflake CLI. For a new table the role needs <code>USAGE</code> on the database, <code>CREATE TABLE</code> on the schema, <code>USAGE</code> on the stage and <code>OWNERSHIP</code> of the table. For an existing table it needs <code>INSERT</code> on the table. The docs do not say that this page runs <code>COPY INTO</code>. It points to <code>COPY INTO &lt;table&gt;</code> for its format and error options. Use it for a one-off file. Use SQL for anything you repeat, because SQL goes in a file.</p>
+<p><strong>Ingestion &gt; Copy history.</strong> This page lists data loading for every table in the account: <code>COPY INTO</code> loads, Snowpipe loads and loads from the web interface. It covers 365 days. It needs a role with access to the <code>SNOWFLAKE</code> database, and its data can be up to 2 hours late.</p>
+<p>The SQL side is shorter. The <code>INFORMATION_SCHEMA.COPY_HISTORY</code> table function covers only 14 days and needs a table name and a start time. The per-table Copy History tab in <strong>Catalog &gt; Explorer</strong> covers the same 14 days, with very low delay.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Window</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Ingestion &gt; Copy history</strong> (whole account)</td>
+<td>365 days, up to 2 hours late</td>
+</tr>
+<tr>
+<td>Copy History tab on one table</td>
+<td>14 days</td>
+</tr>
+<tr>
+<td><code>INFORMATION_SCHEMA.COPY_HISTORY(...)</code></td>
+<td>14 days</td>
+</tr>
+<tr>
+<td><code>SNOWFLAKE.ACCOUNT_USAGE.COPY_HISTORY</code> view</td>
+<td>365 days</td>
+</tr>
+</tbody>
+</table>
+<p>A read-only example, which shows what loaded into <code>RAW_ORDERS</code> in the last 7 days:</p>
+<pre><code class="language-sql">SELECT file_name, row_count, row_parsed, status
+FROM TABLE(LEARN_SNOWFLAKE.INFORMATION_SCHEMA.COPY_HISTORY(
+  TABLE_NAME =&gt; 'LEARN_SNOWFLAKE.RAW.RAW_ORDERS',
+  START_TIME =&gt; DATEADD('day', -7, CURRENT_TIMESTAMP())));
+</code></pre>
+<p>Stage 17 (Ingestion beyond COPY) covers the other pages of the <strong>Ingestion</strong> group.</p>
 <h2>Common pitfalls</h2>
 <ul>
 <li><strong>Loading the whole stage.</strong> <code>FROM @LEARN_SNOWFLAKE.RAW.LANDING</code> reads every file, including <code>bad_orders.csv</code>. Name the file.</li>
@@ -135,5 +173,12 @@ SELECT *
 <li>Open <code>exercises/stage3/copy_errors.sql</code>. <code>PUT</code> <code>bad_orders.csv</code> and validate it. Press <code>v</code>: two errors.</li>
 <li>Open <code>exercises/stage3/infer_schema.sql</code>. Create <code>CSV_HEADER_FMT</code> and run <code>INFER_SCHEMA</code>. Press <code>v</code>: four columns.</li>
 </ol>
+<h2>Further reading</h2>
+<ul>
+<li>Load data using the web interface: https://docs.snowflake.com/en/user-guide/data-load-web-ui</li>
+<li>Monitor data loading activity by using Copy History: https://docs.snowflake.com/en/user-guide/data-load-monitor</li>
+<li>COPY_HISTORY table function: https://docs.snowflake.com/en/sql-reference/functions/copy_history</li>
+<li>COPY_HISTORY view (Account Usage): https://docs.snowflake.com/en/sql-reference/account-usage/copy_history</li>
+</ul>
 </body>
 </html>

@@ -82,12 +82,36 @@ Read it back with:
 SHOW PARAMETERS LIKE 'STATEMENT_TIMEOUT_IN_SECONDS' IN WAREHOUSE LEARN_WH_LOAD;
 ```
 
+## Adaptive warehouses
+
+A standard warehouse has a size. An **adaptive warehouse** has none. Snowflake sizes, scales and routes the queries for you. You do not set the size, multi-cluster settings, query acceleration or suspend and resume.
+
+```sql
+CREATE ADAPTIVE WAREHOUSE my_adaptive_wh;
+```
+
+Two properties are left:
+
+| Property | Meaning | Default |
+|---|---|---|
+| `MAX_QUERY_PERFORMANCE_LEVEL` | The most performance any one query can get, as a size from `XSMALL` to `X4LARGE` | `XLARGE` |
+| `QUERY_THROUGHPUT_MULTIPLIER` | How much query work can run at once. `0` means unlimited, otherwise 2 or more | 2 |
+
+Billing is per query, for the resources each query uses. You are not charged for creating an adaptive warehouse, and charges start with the first query. You can convert a standard warehouse with `ALTER WAREHOUSE ... SET WAREHOUSE_TYPE = 'ADAPTIVE'`, with no downtime.
+
+Adaptive warehouses became generally available on 2026-06-16, on AWS, in some regions. The warehouse docs also list select Azure and GCP regions and say Enterprise Edition or higher. The course keeps its warehouses standard, because Stage 1 teaches size, auto-suspend and credits, and those settings do not exist on an adaptive warehouse. Read this section, do not run it.
+
+## The Compute page
+
+In Snowsight, **Manage > Compute** lists your warehouses and compute pools. The docs say you can create a warehouse there and pick the Adaptive type, or create it with SQL. Compute pools are for containers and are not warehouses. Stage 17 (Apps and containers) covers them.
+
 ## Common pitfalls
 
 - **Sizing up to fix a slow query.** A bigger warehouse hides a missing filter. It does not remove it.
 - **A long auto-suspend.** A warehouse that waits 10 minutes before suspending bills for those 10 minutes after every burst of work.
 - **A monitor that is not attached.** It watches nothing.
 - **Leaving the timeout at the default.** One bad query can run for two days.
+- **Setting a size on an adaptive warehouse.** There is no size to set. Use `MAX_QUERY_PERFORMANCE_LEVEL`.
 
 ## Walkthrough
 
@@ -95,3 +119,9 @@ You will build `LEARN_WH_LOAD` in two exercises.
 
 1. Open `exercises/stage1/warehouse_sizing.sql`. Create the warehouse and set size, auto-suspend and auto-resume. Press `v`.
 2. After the next lesson, open `exercises/stage1/cost_guardrails.sql`. Attach `LEARN_MONITOR` and set the timeout. Press `v`.
+
+## Further reading
+
+- Adaptive warehouses: https://docs.snowflake.com/en/user-guide/warehouses-adaptive
+- Adaptive Compute general availability, 2026-06-16: https://docs.snowflake.com/en/release-notes/2026/other/2026-06-16-adaptive-compute-ga
+- Snowsight navigation menu: https://docs.snowflake.com/en/user-guide/ui-snowsight-navigation

@@ -30,7 +30,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <p><img alt="a Git workspace is a new workspace created from a repository, owned by you and not shared, while COURSE_WS cannot be connected so you copy its files in; pushing and pulling moves files, never tables." src="../../images/stage14/git_workspaces/git_workspace.png" /></p>
 <p>To create one in Snowsight:</p>
 <ol>
-<li>Open <strong>Projects &gt; Workspaces</strong>, and in the Workspaces menu select <strong>From Git repository</strong>.</li>
+<li>Open <strong>Workspaces &gt; Workspaces</strong>, and in the Workspaces menu select <strong>From Git repository</strong>.</li>
 <li>Paste the repository URL, for example <code>https://github.com/my-user/my-repo-name</code>.</li>
 <li>Pick an <strong>API integration</strong> that allows that URL. Creating one needs the <code>CREATE API INTEGRATION</code> privilege, which many accounts keep for admins. If someone else made it, your current role needs <code>USAGE</code> on it.</li>
 <li>Pick how to sign in: <strong>OAuth2</strong>, a <strong>personal access token</strong> stored in a secret, or <strong>Public repository</strong>. A public repository needs no sign-in, and you cannot push to it from the workspace.</li>

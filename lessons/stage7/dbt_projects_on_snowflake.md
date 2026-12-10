@@ -25,7 +25,7 @@ There are two places the files live in Snowflake:
 1. **The workspace.** `LEARN_SNOWFLAKE.WORK.COURSE_WS` from Stage 0 holds files you edit. You push the project into its folder `learn_dbt/` with the same `PUT` sequence as `hello.sql`.
 2. **The dbt project object.** `LEARN_SNOWFLAKE.WORK.LEARN_DBT` is a schema object with its own copy of the files. `CREATE DBT PROJECT` makes that copy; `EXECUTE DBT PROJECT` runs dbt on it. Editing the workspace afterwards does not change what the object runs until you deploy again.
 
-In Snowsight, open **Projects > Workspaces**, pick `COURSE_WS` and open the `learn_dbt` folder: Snowsight recognises a dbt project and shows a dbt toolbar where you can pick a profile and run `compile`, `run` or `build` from the browser. The object is under the `WORK` schema in the object explorer, with its run history.
+In Snowsight, open **Workspaces > Workspaces**, pick `COURSE_WS` and open the `learn_dbt` folder: Snowsight recognises a dbt project and shows a dbt toolbar where you can pick a profile and run `compile`, `run` or `build` from the browser. The object is under the `WORK` schema in the object explorer, with its run history.
 
 ![PUT copies learn_dbt into the workspace COURSE_WS, DEPLOY copies it into the dbt project object WORK.LEARN_DBT, and EXECUTE DBT PROJECT runs dbt 1.12.3 inside Snowflake to build DBT_PROD, by hand or from the suspended task DBT_NIGHTLY.](../../images/stage7/dbt_projects_on_snowflake/project_object.png)
 
@@ -176,7 +176,7 @@ ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;
 
 1. Open `exercises/stage7/learn_dbt/dbt_projects_profiles.yml` and compare it with `profiles.yml`.
 2. Open `exercises/stage7/dbt_project_object.sql`. Push the project, create and deploy the object, commit, and run `build --target prod`. Press `v`.
-3. In Snowsight, open **Projects > Workspaces > COURSE_WS > learn_dbt**, then open `LEARN_DBT` in the object explorer and look at its run history.
+3. In Snowsight, open **Workspaces > Workspaces > COURSE_WS > learn_dbt**, then open `LEARN_DBT` in the object explorer and look at its run history.
 4. Run `SHOW OBJECTS IN SCHEMA LEARN_SNOWFLAKE.DBT_PROD;` and read the `owner` column.
 5. Open `exercises/stage7/schedule_dbt.sql`. Create the task, run it once, press `v`. The checker waits for the run to finish.
 

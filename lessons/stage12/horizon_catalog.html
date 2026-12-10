@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Horizon Catalog</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Horizon Catalog</h1>
+<blockquote>
+<p><strong>Read along.</strong> This lesson has no exercise and no check. The SQL here only reads. Most of what the lesson describes needs an organization, an external catalog or a preview feature that a trial account may not have. Nothing here changes your account.</p>
+</blockquote>
+<p><strong>Horizon Catalog</strong> is Snowflake&rsquo;s name for the catalog and governance layer. In Snowsight it is a group in the left menu. Its <strong>Catalog</strong> page has four tabs, and this lesson takes them in turn. The other pages of the group are taught elsewhere: <strong>Data sharing</strong> in the lessons before this one, <strong>Governance &amp; security</strong> in Stage 8, and <strong>AI Gateway</strong> in the AI agents course.</p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>What it is for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Explorer</td>
+<td>Browse the databases, schemas and objects you can see</td>
+</tr>
+<tr>
+<td>Connections</td>
+<td>Bring in metadata from outside Snowflake</td>
+</tr>
+<tr>
+<td>Business Ontology (<code>PREVIEW</code>)</td>
+<td>Agreed business terms</td>
+</tr>
+<tr>
+<td>Internal Marketplace</td>
+<td>Find data products that your own organization published</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="the Catalog page of Horizon Catalog has four tabs, only Explorer is something you can use on a trial with read-only SQL, and the other three need an external catalog, a preview feature or an ORGADMIN." src="../../images/stage12/horizon_catalog/catalog_tabs.png" /></p>
+<h2>Explorer</h2>
+<p><strong>Catalog &gt; Explorer</strong> is where you browse objects: databases, schemas, tables, views and the rest. The docs call it the Horizon Catalog Explorer. It is in public preview and, since 2026-09-15, it replaces Database Explorer as the default way to browse. If you open a table in it you get the columns, descriptions, tags and contacts in one layout, and you can preview data, review access and check copy history without leaving the page.</p>
+<p>Two rules are the same as in the old explorer:</p>
+<ul>
+<li>You see only objects on which your active role has at least <code>USAGE</code>. Switch to <code>LEARN_READER</code> and the list gets shorter.</li>
+<li>Seeing an object is not the same as reading its rows. Reading rows needs <code>SELECT</code>, as it always did.</li>
+</ul>
+<p>While the preview runs, you can go back to the old explorer for the rest of your session. Select the info icon next to Horizon Catalog and turn off <strong>Show new catalog UI</strong>. The release note says the first release has no external metadata integrations for Horizon Catalog.</p>
+<p>The same list in SQL, read-only:</p>
+<pre><code class="language-sql">SHOW DATABASES;
+SHOW SCHEMAS IN DATABASE LEARN_SNOWFLAKE;
+</code></pre>
+<h2>Connections</h2>
+<p>The docs describe two different things that a &ldquo;connection&rdquo; to the outside can mean. Keep them apart.</p>
+<p><strong>Metadata connectors.</strong> The docs page on metadata access control says you configure, sync and remove a connector in <strong>Catalog &gt; Connections</strong>. A connector brings external objects, such as a Power BI dashboard or a Tableau workbook, into Horizon Catalog with their lineage. A connector is a schema-level object. The external objects it brings have no grants of their own and take access from the connector. To create one, a role needs the account privilege <code>MANAGE METADATA CONNECTORS</code>, <code>CREATE METADATA CONNECTOR</code> on the schema and <code>USAGE</code> on the database and a warehouse. The docs mark the page as a preview feature. You can list the connectors in your account:</p>
+<pre><code class="language-sql">SHOW METADATA CONNECTORS;
+</code></pre>
+<p><strong>Catalog-linked databases.</strong> In Stage 12 you made an Iceberg table whose catalog is Snowflake. A catalog-linked database goes the other way. It is a database connected to an external Iceberg REST catalog, or to the AWS Glue Data Catalog. Snowflake syncs it with the catalog, finds the namespaces and Iceberg tables, and registers them, so you do not create each table by hand. It needs a <strong>catalog integration</strong>, an account object that holds how to reach the catalog, and a way to read the files: vended credentials from the catalog, or an external volume. The create statement looks like this. It is shown for reading, and the course does not run it:</p>
+<pre><code class="language-sql">CREATE DATABASE my_linked_db
+  LINKED_CATALOG = (CATALOG = 'my_catalog_int');
+</code></pre>
+<p>Read-only checks on what you have:</p>
+<pre><code class="language-sql">SHOW CATALOG INTEGRATIONS;
+
+SELECT SYSTEM$CATALOG_LINK_STATUS('my_linked_db');
+</code></pre>
+<p>The second statement needs a catalog-linked database that exists. It tells you whether the link to the remote catalog worked and lists the tables that failed to sync. A catalog-linked database shows a link icon in Snowsight. A Snowflake engineering blog says Snowsight has a guided setup for the catalog integration, the volume and the database. The reference docs checked for this lesson document the SQL path, not that page, so treat the guided setup as unconfirmed.</p>
+<h2>Business Ontology</h2>
+<p>Business Ontology is a layer of agreed business terms, such as &ldquo;net revenue&rdquo;, for the catalog and for agents. It is in private preview: you need Snowflake to enable it for your account. The course does not use it.</p>
+<h2>Internal Marketplace</h2>
+<p>The Snowflake Marketplace is public. The <strong>Internal Marketplace</strong> is the same idea inside one organization: a curated place where teams find data products that other teams in the organization published. A product is an <strong>organizational listing</strong>. Its provider chooses which accounts and roles can find and use it.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Marketplace listing</th>
+<th>Organizational listing</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Audience</td>
+<td>Any Snowflake account, or accounts you name</td>
+<td>Accounts and roles in your own organization</td>
+</tr>
+<tr>
+<td>Consumer finds it in</td>
+<td><strong>Marketplace &gt; Snowflake Marketplace</strong></td>
+<td><strong>Catalog &gt; Internal Marketplace</strong></td>
+</tr>
+<tr>
+<td>Provider creates it in</td>
+<td><strong>Marketplace &gt; Provider Studio</strong></td>
+<td><strong>Data sharing &gt; Internal sharing</strong></td>
+</tr>
+<tr>
+<td>Needs</td>
+<td>A provider profile and review (see the listings lesson)</td>
+<td>An <code>ORGADMIN</code> role in the organization</td>
+</tr>
+</tbody>
+</table>
+<p>An <code>ORGADMIN</code> is the organization administrator, a role that exists above your accounts. The course uses one account and has no second account in the organization to share with, so it does not publish or get an organizational listing. The reference docs state no edition requirement. A Snowflake quickstart says Standard Edition does not support the Internal Marketplace and recommends Enterprise or higher. Plan for Enterprise.</p>
+<p>A role that creates an organizational listing needs <code>CREATE ORGANIZATION LISTING</code> or <code>CREATE LISTING</code> on the account, and the privileges to create the share. A consumer role that mounts a listing needs <code>IMPORT ORGANIZATION LISTING</code> and <code>CREATE DATABASE</code>.</p>
+<h3>Query it without mounting it</h3>
+<p>A consumer can query an organizational listing without creating a database from it. The listing has a <strong>Uniform Listing Locator</strong>, or ULL, with three parts:</p>
+<pre><code>ORGDATACLOUD$&lt;organization_profile_name&gt;$&lt;listing_name&gt;
+</code></pre>
+<p>A ULL takes the place of a database name in a query. In Snowsight, open the listing in <strong>Catalog &gt; Internal Marketplace</strong> and select <strong>Copy ULL</strong>. Copy it. Do not type it by hand.</p>
+<pre><code class="language-sql">SELECT * FROM ORGDATACLOUD$INTERNAL$MY_LISTING.my_schema.my_table;
+</code></pre>
+<p>The <code>INTERNAL</code> and <code>MY_LISTING</code> names above are the docs&rsquo; placeholders.</p>
+<h3>Find organizational listings with SQL</h3>
+<p><code>SHOW LISTINGS</code> lists the listings your role has <code>USAGE</code>, <code>MODIFY</code> or <code>OWNERSHIP</code> on. It has no filter for organizational listings. The <code>distribution</code> column says <code>EXTERNAL</code> or <code>ORGANIZATION</code>, so filter the result:</p>
+<pre><code class="language-sql">SHOW LISTINGS;
+
+SELECT &quot;name&quot;, &quot;distribution&quot;, &quot;uniform_listing_locator&quot;
+FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+WHERE &quot;distribution&quot; = 'ORGANIZATION';
+</code></pre>
+<p>On a trial account the result is probably empty. That is fine.</p>
+<h2>Which page do I open?</h2>
+<table>
+<thead>
+<tr>
+<th>You want to</th>
+<th>Open</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Look at a table&rsquo;s columns and tags</td>
+<td>Catalog &gt; Explorer</td>
+</tr>
+<tr>
+<td>See metadata from Tableau or Power BI</td>
+<td>Catalog &gt; Connections</td>
+</tr>
+<tr>
+<td>Read Iceberg tables that live in another catalog</td>
+<td>A catalog-linked database, made with SQL</td>
+</tr>
+<tr>
+<td>Use a dataset another team in your company published</td>
+<td>Catalog &gt; Internal Marketplace</td>
+</tr>
+<tr>
+<td>Publish a dataset to the rest of your company</td>
+<td>Data sharing &gt; Internal sharing</td>
+</tr>
+<tr>
+<td>Get a dataset from outside your company</td>
+<td>Marketplace &gt; Snowflake Marketplace</td>
+</tr>
+</tbody>
+</table>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Looking for Database Explorer.</strong> In the preview it is <strong>Catalog &gt; Explorer</strong>. The old explorer is behind the <strong>Show new catalog UI</strong> switch.</li>
+<li><strong>Reading an empty Explorer as &ldquo;no data&rdquo;.</strong> The explorer shows only what your active role can see.</li>
+<li><strong>Looking for organizational listings in Provider Studio.</strong> Since January 2026 they are under <strong>Data sharing &gt; Internal sharing</strong>.</li>
+<li><strong>Typing a ULL by hand.</strong> Copy it from the listing.</li>
+<li><strong>Expecting to try it with one account.</strong> An organizational listing needs a provider and a consumer account in the same organization, and an <code>ORGADMIN</code>.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>Horizon Catalog Explorer: https://docs.snowflake.com/en/user-guide/ui-snowsight-data</li>
+<li>Horizon Catalog Explorer UI (preview), 2026-09-15: https://docs.snowflake.com/en/release-notes/2026/other/2026-09-15-horizon-catalog-explorer-ui</li>
+<li>Metadata access control (Catalog &gt; Connections): https://docs.snowflake.com/en/user-guide/snowflake-horizon/connectors/access-control</li>
+<li>Use a catalog-linked database for Apache Iceberg tables: https://docs.snowflake.com/en/user-guide/tables-iceberg-catalog-linked-database</li>
+<li>SHOW CATALOG INTEGRATIONS: https://docs.snowflake.com/en/sql-reference/sql/show-catalog-integrations</li>
+<li>About organizational listings: https://docs.snowflake.com/en/user-guide/collaboration/listings/organizational/org-listing-about</li>
+<li>Create an organizational listing: https://docs.snowflake.com/en/user-guide/collaboration/listings/organizational/org-listing-create</li>
+<li>Reference organizational listings in queries: https://docs.snowflake.com/en/user-guide/collaboration/listings/organizational/org-listing-query</li>
+<li>SHOW LISTINGS: https://docs.snowflake.com/en/sql-reference/sql/show-listings</li>
+<li>Reorganized UI for listings, 2026-01-07: https://docs.snowflake.com/en/release-notes/2026/other/2026-01-07-listings-ui-reorganization</li>
+<li>Intra-company data sharing with the Internal Marketplace (Snowflake quickstart): https://www.snowflake.com/en/developers/guides/internal-marketplace-intra-org-sharing/</li>
+</ul>
+</body>
+</html>

@@ -4,7 +4,7 @@ Every statement you run is recorded. Query history tells you what ran, on which 
 
 ## Where to find it
 
-You can see query history in Snowsight, under Monitoring and then Query History. You can also read it with SQL. There are two sources.
+You can see query history in Snowsight, under Monitoring and then Query history. You can also read it with SQL. There are two sources.
 
 | Source | Delay | History | Needs |
 |---|---|---|---|

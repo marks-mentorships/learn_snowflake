@@ -231,7 +231,7 @@ def test_catch_up_workspace_upload_has_live_version_and_commit():
 
 def test_catch_up_sql_is_idempotent():
     for name in ("stage0", "stage1", "stage2", "stage3", "stage4", "stage5", "stage6", "stage7", "stage8", "stage9",
-                 "stage10", "stage11", "stage12", "stage13", "stage14"):
+                 "stage10", "stage11", "stage12", "stage13", "stage14", "stage15", "stage16", "stage17"):
         text = (ROOT / f"setup/catch_up/{name}.sql").read_text().upper()
         exempt = "VIEW|PROCEDURE" if name == "stage10" else "VIEW"
         without_views = re.sub(rf"CREATE\s+OR\s+REPLACE\s+({exempt})\b", "", text)
@@ -545,3 +545,53 @@ def test_lesson_only_stages_13_and_14_create_nothing():
         assert text.splitlines()[0].startswith("--") and f"{prev}.sql" in text.splitlines()[0], name
         assert "creates nothing" in text, name
         assert [" ".join(s.split()) for s in _split(name)] == ["SELECT 1;"], name
+
+
+def test_stage15_makes_the_log_table_alert_and_function_then_never_runs_or_resumes_them():
+    flat = [" ".join(s.split()) for s in _split("stage15")]
+    assert flat[:2] == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"]
+    work = "LEARN_SNOWFLAKE.WORK"
+    starts = [f"CREATE TABLE IF NOT EXISTS {work}.ALERT_LOG ", f"CREATE ALERT IF NOT EXISTS {work}.ORDERS_ALERT ",
+              f"ALTER ALERT {work}.ORDERS_ALERT SUSPEND;", f"CREATE FUNCTION IF NOT EXISTS {work}.LOG_ORDER_SIZE(",
+              f"ALTER FUNCTION {work}.LOG_ORDER_SIZE(NUMBER) SET LOG_LEVEL = INFO;",
+              f"ALTER FUNCTION {work}.LOG_ORDER_SIZE(NUMBER) SET TRACE_LEVEL = ON_EVENT;"]
+    assert len(flat) == 2 + len(starts)
+    assert all(s.startswith(p) for s, p in zip(flat[2:], starts))
+    assert not any("EXECUTE ALERT" in s.upper() or "RESUME" in s.upper() or "OR REPLACE" in s.upper() for s in flat)
+    header = (ROOT / "setup/catch_up/stage15.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage14.sql" in header
+
+
+def test_stage16_makes_views_models_and_tables_then_leaves_python_alone():
+    flat = [" ".join(s.split()) for s in _split("stage16")]
+    assert flat[:2] == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"]
+    work = "LEARN_SNOWFLAKE.WORK"
+    starts = [f"CREATE OR REPLACE VIEW {work}.DAILY_ORDER_TOTALS AS ",
+              f"CREATE SNOWFLAKE.ML.FORECAST IF NOT EXISTS {work}.ORDERS_FORECAST(",
+              f"CREATE TABLE IF NOT EXISTS {work}.ORDERS_FORECAST_RESULT AS ",
+              f"CREATE OR REPLACE VIEW {work}.ORDER_TOTALS_TRAIN AS ",
+              f"CREATE OR REPLACE VIEW {work}.ORDER_TOTALS_TEST AS ",
+              "EXECUTE IMMEDIATE $$ DECLARE found NUMBER; BEGIN SHOW SNOWFLAKE.ML.ANOMALY_DETECTION ",
+              f"CREATE TABLE IF NOT EXISTS {work}.ORDER_ANOMALIES AS "]
+    assert len(flat) == 2 + len(starts)
+    assert all(s.startswith(p) for s, p in zip(flat[2:], starts))
+    block = flat[7]
+    assert "CREATE SNOWFLAKE.ML.ANOMALY_DETECTION " in block and "OR REPLACE" not in block.upper()
+    assert "snowflake-ml-python" not in (ROOT / "setup/catch_up/stage16.sql").read_text().split("USE ROLE", 1)[1]
+    header = (ROOT / "setup/catch_up/stage16.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage15.sql" in header
+
+
+def test_stage17_makes_two_tables_a_stage_and_a_bundle_and_never_runs_the_bundle():
+    flat = [" ".join(s.split()) for s in _split("stage17")]
+    assert flat[:2] == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"]
+    work = "LEARN_SNOWFLAKE.WORK"
+    starts = [f"CREATE TABLE IF NOT EXISTS {work}.ORDERS_BY_STATUS AS ", f"CREATE TABLE IF NOT EXISTS {work}.ORDER_REPORT_RESULT AS ",
+              f"CREATE STAGE IF NOT EXISTS {work}.BUNDLES;",
+              "PUT file://setup/catch_up/files/order_report/main.py ", "PUT file://setup/catch_up/files/order_report/code_bundle.yml ",
+              f"CREATE CODE BUNDLE IF NOT EXISTS {work}.ORDER_REPORT FROM "]
+    assert len(flat) == 2 + len(starts)
+    assert all(s.startswith(p) for s, p in zip(flat[2:], starts))
+    assert not any("EXECUTE" in s.upper() or "OR REPLACE" in s.upper() for s in flat)
+    header = (ROOT / "setup/catch_up/stage17.sql").read_text().splitlines()[0]
+    assert header.startswith("--") and "stage16.sql" in header

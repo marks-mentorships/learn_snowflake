@@ -55,3 +55,31 @@ questions:
     explanation: |
       Files in a shared workspace are addressed as `snow://workspace/<database>.<schema>.<workspace>/versions/head/<path>`. You can `PUT` and `LIST` files at that path with SQL. A `PUT` needs a live version first (`ALTER WORKSPACE ... ADD LIVE VERSION FROM LAST`) and an `ALTER WORKSPACE ... COMMIT` after it to publish the file.
     related_item: workspaces
+
+  - id: stage0_05
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You run a Snowsight template. It works at once, with a role, a warehouse and a database you did not create. What are they called, and how does an ACCOUNTADMIN switch the environment off?"
+    options:
+      a: "LEARN_READER, LEARN_WH and LEARN_SNOWFLAKE; by dropping the database"
+      b: "SNOWFLAKE_LEARNING_ROLE, SNOWFLAKE_LEARNING_WH and SNOWFLAKE_LEARNING_DB; by revoking the role from every user"
+      c: "TEMPLATE_ROLE, TEMPLATE_WH and TEMPLATE_DB; by turning off Templates in the Admin page"
+      d: "SNOWFLAKE_LEARNING_ROLE, SNOWFLAKE_LEARNING_WH and SNOWFLAKE_LEARNING_DB; with SYSTEM$DISABLE_SNOWFLAKE_LEARNING_ENVIRONMENT()"
+    answer: d
+    explanation: |
+      Templates run in a learning environment of three objects: `SNOWFLAKE_LEARNING_ROLE`, `SNOWFLAKE_LEARNING_WH` (X-Small, owned by `ACCOUNTADMIN`, with standard usage costs) and `SNOWFLAKE_LEARNING_DB`. An `ACCOUNTADMIN` opts out with `SELECT SYSTEM$DISABLE_SNOWFLAKE_LEARNING_ENVIRONMENT();`. The `LEARN_*` objects belong to this course and have nothing to do with templates.
+    related_item: snowsight_map
+
+  - id: stage0_06
+    difficulty: hard
+    type: multiple_choice
+    prompt: "A task in your account runs EXECUTE NOTEBOOK on a Legacy Notebook every night. According to the Snowflake deprecation notice, when does that task stop working?"
+    options:
+      a: "On 2027-05-31, when Legacy Notebooks can no longer run. Creating new ones stops earlier, on 2027-04-30"
+      b: "On 2027-04-30, the day Snowflake stops creation, because existing notebooks stop with it"
+      c: "On 2026-06-22, with the removal of Legacy Dashboards, which share one deadline with notebooks"
+      d: "Never. Existing Legacy Notebooks keep running, and only creation of new ones ends"
+    answer: a
+    explanation: |
+      Snowflake disables the creation of Legacy Notebooks on 2027-04-30. From 2027-05-31 they can no longer be executed or edited, in Snowsight or through SQL, so a scheduled run or a task that calls `EXECUTE NOTEBOOK` stops. Legacy Dashboards have their own dates: creation stopped on 2026-04-20, and removal began on 2026-06-22. Notebooks in Workspaces replace Legacy Notebooks.
+    related_item: snowsight_map

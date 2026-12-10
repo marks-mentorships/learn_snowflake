@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Code bundles: run Python from a bundle</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Code bundles: run Python from a bundle</h1>
+<p>A <strong>code bundle</strong> packages code that is not SQL, such as Python, Java or Scala, as one object in a schema. You run it with <code>EXECUTE CODE BUNDLE</code>, and it runs on a warehouse or on a compute pool. It is a way to ship a small program and run it on Snowflake without a stored procedure or a container of your own.</p>
+<p>In Snowsight the page is <strong>Transformation &gt; Code bundles</strong>. The feature has been generally available since 2026-11-19. The docs list no trial limit.</p>
+<h2>A bundle is Python, not SQL</h2>
+<p>For a custom bundle on a warehouse, the entrypoint is a Python file or a Python function. The docs do not document a <code>.sql</code> entrypoint. So the SQL you write is the packaging and the call, and the work is in Python.</p>
+<p>The source of a bundle is a <strong>directory</strong> with a spec file named <code>code_bundle.yml</code> at its root. The course bundle has two files:</p>
+<pre><code>exercises/stage17/order_report/
+  code_bundle.yml
+  main.py
+</code></pre>
+<p>The smallest spec for Python on a warehouse:</p>
+<pre><code class="language-yaml">bundle:
+  type: custom
+  compute_type: warehouse
+  language: python
+  compute_options:
+    runtime_version: '3.11'
+</code></pre>
+<p>The entrypoint <code>main.py:run</code> is a function. Snowflake injects a Snowpark session when the code runs, so the code does not log in:</p>
+<pre><code class="language-python">from snowflake.snowpark.context import get_active_session
+
+def run() -&gt; str:
+    session = get_active_session()
+    ...
+    return &quot;99 orders&quot;
+</code></pre>
+<h2>Create it from a stage</h2>
+<pre><code class="language-sql">CREATE STAGE IF NOT EXISTS LEARN_SNOWFLAKE.WORK.BUNDLES;
+PUT file://exercises/stage17/order_report/main.py @LEARN_SNOWFLAKE.WORK.BUNDLES/order_report/ AUTO_COMPRESS = FALSE OVERWRITE = TRUE;
+PUT file://exercises/stage17/order_report/code_bundle.yml @LEARN_SNOWFLAKE.WORK.BUNDLES/order_report/ AUTO_COMPRESS = FALSE OVERWRITE = TRUE;
+
+CREATE OR REPLACE CODE BUNDLE LEARN_SNOWFLAKE.WORK.ORDER_REPORT
+  FROM '@LEARN_SNOWFLAKE.WORK.BUNDLES/order_report';
+</code></pre>
+<p>The <code>FROM</code> clause takes a stage path (an internal or temporary stage, not an external one) or a workspace path such as <code>'snow://workspace/"USER$"."PUBLIC"."my_private_workspace"/versions/live'</code>. The docs show whole workspaces as the workspace source and ask for a directory, so the course uses the stage form.</p>
+<p><code>CREATE CODE BUNDLE</code> also takes <code>IF NOT EXISTS</code> and <code>COMMENT</code>. A bundle is a snapshot: it keeps the files it was created from. If you fix <code>main.py</code> and <code>PUT</code> it again, the bundle still holds the old file. The exercise therefore uses <code>CREATE OR REPLACE</code>, so a re-run picks up your fix. <code>CREATE OR REPLACE</code> drops the grants on the bundle, and <code>COPY GRANTS</code> is not supported. The course grants nothing on the bundle, so nothing is lost. The catch-up file, which must not replace anything, uses <code>IF NOT EXISTS</code>.</p>
+<p><img alt="the folder order_report with code_bundle.yml and main.py is uploaded with PUT to the stage BUNDLES, CREATE CODE BUNDLE snapshots it as ORDER_REPORT, and EXECUTE CODE BUNDLE with ENTRYPOINT main.py:run returns a RETURN_VALUE and fills ORDER_REPORT_RESULT with 5 rows." src="../../images/stage17/code_bundles/bundle_flow.png" /></p>
+<h2>Run it</h2>
+<pre><code class="language-sql">EXECUTE CODE BUNDLE LEARN_SNOWFLAKE.WORK.ORDER_REPORT ENTRYPOINT = 'main.py:run';
+</code></pre>
+<p>The run is synchronous. It needs a current warehouse, and a role with <code>USAGE</code> on that warehouse. Other options: <code>ARGUMENTS = (...)</code>, <code>EXECUTION_NAME = '...'</code>, <code>WITH SPECIFICATION $$ yaml $$</code> and <code>INTO :var</code>. The docs say a bundle cannot run from a notebook cell.</p>
+<h3>What comes back: RETURN_VALUE</h3>
+<p>On 2026-11-19 the output changed. The statement now returns one row with one VARCHAR column, <code>RETURN_VALUE</code>. Before the change it returned a <code>status</code> and a <code>result</code> message, so code that read those columns breaks. The new value follows the entrypoint:</p>
+<table>
+<thead>
+<tr>
+<th>Entrypoint</th>
+<th><code>RETURN_VALUE</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>main.py:run</code>, returns a string</td>
+<td>The string as it is</td>
+</tr>
+<tr>
+<td><code>main.py:run</code>, returns anything else</td>
+<td>JSON text</td>
+</tr>
+<tr>
+<td><code>main.py</code> (a script, no <code>:run</code>)</td>
+<td><code>NULL</code></td>
+</tr>
+<tr>
+<td>A run that fails</td>
+<td>An error, and no row</td>
+</tr>
+</tbody>
+</table>
+<p>On a warehouse, the return-value limits of stored procedures apply. The exercise returns a string such as <code>99 orders</code>, and checks that the result has a <code>RETURN_VALUE</code> column. It also checks the table the code wrote.</p>
+<h2>Look at what exists</h2>
+<pre><code class="language-sql">SHOW CODE BUNDLES IN SCHEMA LEARN_SNOWFLAKE.WORK;
+</code></pre>
+<p>The columns are <code>created_on</code>, <code>name</code>, <code>database_name</code>, <code>schema_name</code>, <code>owner</code> and <code>comment</code>. The page for SHOW CODE BUNDLES documents no <code>LIKE</code> filter. So the exercise reads the result with <code>RESULT_SCAN</code> and filters on <code>"name"</code> itself. The table function <code>CODE_BUNDLE_HISTORY</code> (arguments <code>BUNDLE_NAME</code> and <code>RESULT_LIMIT</code>) lists past runs, and <strong>Monitoring &gt; Spark</strong> lists runs of <code>EXECUTE CODE BUNDLE</code> on its Batch Jobs tab (last lesson).</p>
+<h2>Privileges</h2>
+<p>The course runs as <code>ACCOUNTADMIN</code>, which owns the <code>WORK</code> schema. A role of your own needs, from the docs:</p>
+<pre><code class="language-sql">GRANT USAGE ON DATABASE LEARN_SNOWFLAKE TO ROLE &lt;role&gt;;
+GRANT USAGE ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE &lt;role&gt;;
+GRANT CREATE CODE BUNDLE ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE &lt;role&gt;;
+GRANT USAGE ON WAREHOUSE LEARN_WH TO ROLE &lt;role&gt;;
+GRANT USAGE ON CODE BUNDLE LEARN_SNOWFLAKE.WORK.ORDER_REPORT TO ROLE &lt;role&gt;;
+</code></pre>
+<p><code>MONITOR</code> on a bundle lets a role read its history. The code-bundle pages list <code>CREATE CODE BUNDLE</code> as a schema privilege. The GRANT reference page did not list it when this lesson was checked, so if a grant fails with an unknown privilege, read the error and the current docs. These statements are examples to read: the course adds no grants.</p>
+<h2>The exercise</h2>
+<p>Open <code>exercises/stage17/order_report/main.py</code> and <code>code_bundle.yml</code>. Each has one gap with a <code>TODO</code>. Fix both. Then open <code>exercises/stage17/code_bundle.sql</code>: create the stage, <code>PUT</code> the two files, create the bundle and run it, with <code>EXECUTE CODE BUNDLE</code> as the last statement. Press <code>v</code>: the run returns <code>RETURN_VALUE</code>, <code>ORDER_REPORT</code> is in <code>SHOW CODE BUNDLES</code>, and <code>ORDER_REPORT_RESULT</code> has 5 rows, one per order status.</p>
+<p><code>catch-up 17</code> builds the result table with SQL and creates the bundle from finished copies of the two files. It does not run the bundle.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Reading <code>status</code> and <code>result</code>.</strong> The output is <code>RETURN_VALUE</code> since 2026-11-19.</li>
+<li><strong>Running <code>main.py</code> as a script.</strong> Without <code>:run</code> the file runs but returns <code>NULL</code>. Use <code>ENTRYPOINT = 'main.py:run'</code>.</li>
+<li><strong>Fixing a file and not replacing the bundle.</strong> The bundle keeps its snapshot. Run the whole SQL file again: it does <code>PUT</code> and <code>CREATE OR REPLACE</code>.</li>
+<li><strong>Compressing the upload.</strong> Without <code>AUTO_COMPRESS = FALSE</code> the stage holds <code>main.py.gz</code>, and the bundle finds no entrypoint.</li>
+<li><strong>A spec file in a sub-folder.</strong> <code>code_bundle.yml</code> must be at the root of the directory you create the bundle from.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>Code bundles: https://docs.snowflake.com/en/developer-guide/code-bundles/code-bundles</li>
+<li>CREATE CODE BUNDLE: https://docs.snowflake.com/en/sql-reference/sql/create-code-bundle</li>
+<li>EXECUTE CODE BUNDLE: https://docs.snowflake.com/en/sql-reference/sql/execute-code-bundle</li>
+<li>SHOW CODE BUNDLES: https://docs.snowflake.com/en/sql-reference/sql/show-code-bundles</li>
+<li>The 2026-11-19 RETURN_VALUE change: https://docs.snowflake.com/en/release-notes/bcr-bundles/un-bundled/bcr-code-bundles-return-value</li>
+<li>Spark Monitoring UI: https://docs.snowflake.com/en/developer-guide/snowpark-connect/spark-monitoring-ui</li>
+</ul>
+</body>
+</html>

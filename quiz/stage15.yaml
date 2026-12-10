@@ -1,0 +1,113 @@
+topic: stage15
+questions:
+  - id: stage15_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "You create an alert with CREATE ALERT and do not run any other statement on it. What does the alert do, according to the docs?"
+    options:
+      a: It runs on its schedule at once, since the schedule starts when the alert is created
+      b: It is suspended and does not run on its schedule until you resume it with ALTER ALERT
+      c: It waits for its first EXECUTE ALERT call and then runs on its schedule from then on
+      d: It starts only after the owner role is granted the EXECUTE ALERT privilege on the account
+    answer: b
+    explanation: |
+      The docs say newly created or cloned alerts are suspended upon creation. A suspended alert costs nothing, and nothing runs until `ALTER ALERT ... RESUME`. It does not wait for an `EXECUTE ALERT` call before it can be resumed.
+    related_item: alerts
+
+  - id: stage15_02
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A suspended alert has a condition and an action. You run EXECUTE ALERT on it once. What is the alert's state afterwards?"
+    options:
+      a: "Suspended: EXECUTE ALERT runs the alert once and does not resume it, per the docs"
+      b: "Started, because running an alert once also starts its schedule for later runs"
+      c: "Dropped, because EXECUTE ALERT is a one-time run that deletes the alert once the action finishes"
+      d: "Suspended only when the condition was false, and started when the action ran"
+    answer: a
+    explanation: |
+      The EXECUTE ALERT page says the command runs a suspended alert without resuming it, so the alert stays suspended. That makes it the safe way to test an alert: you see the condition and the action work, and no schedule keeps running.
+    related_item: alerts
+
+  - id: stage15_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "An alert has IF (EXISTS (SELECT 1 FROM orders HAVING COUNT(*) > 50)) and the table holds 20 rows. What does a scheduled run do?"
+    options:
+      a: It runs the action once with a count of 20, since the condition query ran without an error
+      b: It marks the run CONDITION_FAILED, because the query returned no row to test
+      c: It records CONDITION_FALSE in the alert history and does not run the action at all
+      d: It runs the action only if the table also changed since the last run of the alert
+    answer: c
+    explanation: |
+      `HAVING COUNT(*) > 50` with no `GROUP BY` returns one row when the count is above 50 and no row otherwise. An alert fires when its condition returns at least one row. With 20 rows there is no row, so the run ends as `CONDITION_FALSE`, a healthy run, and the action does not run. `CONDITION_FAILED` is for a condition that raised an error.
+    related_item: alerts
+
+  - id: stage15_04
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You ran the alert exercise and the check reports no row in ALERT_LOG. The alert was created without an error. What is the most likely cause?"
+    options:
+      a: CREATE ALERT checks every name when it runs, so a typo would have stopped the statement
+      b: An alert can write only to a stage, so the INSERT into a table never runs at all
+      c: A suspended alert cannot be run with EXECUTE ALERT until its schedule has fired once
+      d: CREATE ALERT checks no names, so a typo shows only at run time, in ALERT_HISTORY rows
+    answer: d
+    explanation: |
+      The docs say `CREATE ALERT` does not validate the identifiers in the condition or the action. The error appears when the alert runs, in the `SQL_ERROR_MESSAGE` column of `INFORMATION_SCHEMA.ALERT_HISTORY` (the state is `CONDITION_FAILED` or `ACTION_FAILED`). The check also waits up to a minute, because the docs do not say that `EXECUTE ALERT` waits for the run to finish.
+    related_item: alert_on_orders
+
+  - id: stage15_05
+    difficulty: easy
+    type: multiple_choice
+    prompt: "A Python function calls logger.info(...), and you read the default event table. You find no rows. Nobody has set any parameter. Why?"
+    options:
+      a: The default event table stores only trace events, never log messages
+      b: Python logging works only in a stored procedure, never in a scalar function
+      c: LOG_LEVEL is OFF by default, so nothing is stored until you set a level
+      d: Log rows are written only to a table that the function's owner creates for them first
+    answer: c
+    explanation: |
+      The docs give `LOG_LEVEL` a default of `OFF`, which stores no logs. `ALTER FUNCTION ... SET LOG_LEVEL = INFO` turns them on for one function. The default event table, `SNOWFLAKE.TELEMETRY.EVENTS`, takes both logs and trace events, and a handler in either kind of object can log.
+    related_item: event_tables_and_logging
+
+  - id: stage15_06
+    difficulty: hard
+    type: multiple_choice
+    prompt: "You filter the event table with TIMESTAMP > DATEADD('hour', -1, CURRENT_TIMESTAMP()). Your session time zone is far from UTC and you miss rows. What is the fix?"
+    options:
+      a: "Use SYSDATE(), because TIMESTAMP is a TIMESTAMP_NTZ in UTC and SYSDATE() is UTC too"
+      b: "Use CURRENT_DATE(), which drops the time zone from the comparison"
+      c: "Run ALTER SESSION SET TIMEZONE = 'UTC' once and keep CURRENT_TIMESTAMP() for every other query"
+      d: "Cast TIMESTAMP to TIMESTAMP_LTZ first, so Snowflake reads it in the session time zone"
+    answer: a
+    explanation: |
+      The event-table `TIMESTAMP` column is `TIMESTAMP_NTZ` and holds UTC. `CURRENT_TIMESTAMP()` follows your session time zone, so the two can be hours apart. `SYSDATE()` returns the current time in UTC as `TIMESTAMP_NTZ`, so it compares without a conversion. Changing the session zone also fixes this one query, but it moves every other `CURRENT_TIMESTAMP()` too, so the course uses `SYSDATE()`.
+    related_item: log_from_udf
+
+  - id: stage15_07
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You call LOG_ORDER_SIZE and run the event-table query right away. It returns no rows. The levels are set. What should you do first?"
+    options:
+      a: Drop the function and create it again, since a function can lose its levels while it runs
+      b: Set TRACE_LEVEL = ALWAYS on the account, which makes Snowflake write the rows at once
+      c: Grant the EVENTS_ADMIN application role to the owner, since an empty result means a missing privilege
+      d: 'Wait a little and run it again: the docs say it can take several seconds for rows to be recorded'
+    answer: d
+    explanation: |
+      The Snowflake tutorial says it can take several seconds for log or trace data from handler code to be recorded in the event table, and tells you to retry. The docs give no upper limit for logs. For this reason the check waits and polls for up to 90 seconds, and a failed check tells you to wait and press v again.
+    related_item: log_from_udf
+
+  - id: stage15_08
+    difficulty: medium
+    type: multiple_choice
+    prompt: "In Snowsight, a teammate opens Performance explorer and every chart is empty, though the warehouses ran queries all week. What do the docs say could explain it?"
+    options:
+      a: Performance explorer shows only live activity, so a past week always looks empty
+      b: Their role has too few privileges, since an empty chart can mean no activity or no access
+      c: The page needs the Trust Center scanner package CIS Benchmarks turned on first of all
+      d: Performance explorer reads only a custom event table, which the account has not set up yet
+    answer: b
+    explanation: |
+      The docs say an empty chart can mean either no activity or insufficient privileges, and that the page uses all the roles granted to you. Full access comes from `ACCOUNTADMIN`, `IMPORTED PRIVILEGES` on the `SNOWFLAKE` database or the `PERFORMANCE_EXPLORER_USER` application role. The page shows a past window, not live activity, and it does not depend on the Trust Center or on an event table.
+    related_item: performance_and_trust

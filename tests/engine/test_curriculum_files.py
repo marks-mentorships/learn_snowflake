@@ -119,10 +119,10 @@ def test_a_quiz_shared_by_several_items_is_loaded_once():
     from quiz.loader import load_topics_for_items
 
     with_quiz = [it for it in CURRICULUM if it.quiz_path]
-    assert len(with_quiz) == 58
+    assert len(with_quiz) == 65
     topics = load_topics_for_items(with_quiz)
-    assert len(topics) == 15
-    assert [len(t.questions) for t in topics] == [4, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 6, 8, 8, 6]
+    assert len(topics) == 18
+    assert [len(t.questions) for t in topics] == [6, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 6, 10, 8, 6, 8, 8, 8]
 
 
 def _hint3_sql(item_id: str) -> str:
@@ -925,8 +925,21 @@ def test_stage12_quiz_does_not_make_the_correct_option_the_longest_every_time():
     qs = data["questions"]
     longest = sum(max(q["options"], key=lambda k: len(q["options"][k])) == q["answer"] for q in qs)
     shortest = sum(min(q["options"], key=lambda k: len(q["options"][k])) == q["answer"] for q in qs)
-    assert len(qs) == 8 and longest <= 2 and shortest <= 2
+    assert len(qs) == 10 and longest <= 2 and shortest <= 2
     assert {q["answer"] for q in qs} == {"a", "b", "c", "d"}
+
+
+def test_refresh_lessons_sit_in_stages_0_and_12_and_add_no_exercise():
+    stages = {s["id"]: s for s in yaml.safe_load((ROOT / "curriculum.yaml").read_text())["stages"]}
+    for stage_id, lesson, exercises in (("stage_0_orientation", "snowsight_map", 3), ("stage_12_sharing", "horizon_catalog", 1)):
+        items = stages[stage_id]["items"]
+        assert lesson in [it["id"] for it in items], lesson
+        assert sum(it["type"] == "exercise" for it in items) == exercises, stage_id
+    qs = yaml.safe_load((ROOT / "quiz/stage0.yaml").read_text())["questions"]
+    assert len(qs) == 6 and {q["answer"] for q in qs} == {"a", "b", "c", "d"}
+    for stage_id, lesson in (("stage_0_orientation", "snowsight_map"), ("stage_12_sharing", "horizon_catalog")):
+        quiz = "quiz/stage0.yaml" if stage_id.startswith("stage_0") else "quiz/stage12.yaml"
+        assert sum(q["related_item"] == lesson for q in yaml.safe_load((ROOT / quiz).read_text())["questions"]) == 2
 
 
 def test_lesson_only_stages_13_and_14_have_no_exercises_and_a_balanced_quiz():
@@ -946,3 +959,424 @@ def test_lesson_only_stages_13_and_14_have_no_exercises_and_a_balanced_quiz():
     for it in stages["stage_13_cortex_ai"]["items"]:
         text = (ROOT / it["file"].replace(".html", ".md")).read_text()
         assert "Do not run this on a trial without a card" in text, it["id"]
+
+
+# ---------------------------------------------------------------------------
+# Stage 15: observability
+# ---------------------------------------------------------------------------
+
+STAGE15 = ROOT / "exercises" / "stage15"
+WORK = "LEARN_SNOWFLAKE.WORK"
+
+
+def test_stage15_has_three_lessons_and_two_exercises_in_order():
+    stage = next(s for s in yaml.safe_load((ROOT / "curriculum.yaml").read_text())["stages"] if s["id"] == "stage_15_observability")
+    assert stage["title"] == "Stage 15 \u2014 Observability"
+    assert [(it["id"], it["type"]) for it in stage["items"]] == [
+        ("alerts", "lesson"), ("alert_on_orders", "exercise"),
+        ("event_tables_and_logging", "lesson"), ("log_from_udf", "exercise"),
+        ("performance_and_trust", "lesson")]
+    assert {it["quiz"] for it in stage["items"] if it["type"] == "exercise"} == {"quiz/stage15.yaml"}
+
+
+def test_alert_on_orders_rules_check_the_alert_its_state_and_the_logged_row():
+    rules = _rules("alert_on_orders")
+    where = f"SCHEMA {WORK}"
+    assert rules[0] == {"type": "run_file"}
+    assert rules[1] == {"type": "object_exists", "show": "ALERTS", "name": "ORDERS_ALERT", "in": where}
+    assert rules[2] == {"type": "object_property", "show": "ALERTS", "name": "ORDERS_ALERT", "in": where,
+                        "column": "state", "expected": "suspended"}
+    assert rules[3]["type"] == "query_value" and rules[3]["expected"] == "yes"
+    assert f"{WORK}.ALERT_LOG" in rules[3]["sql"] and rules[3]["wait_seconds"] > 0 and rules[3]["poll_seconds"] > 0
+    assert len(rules) == 4
+
+
+def test_log_from_udf_rules_wait_for_event_table_rows_and_compare_with_sysdate():
+    rules = _rules("log_from_udf")
+    assert rules[0] == {"type": "run_file"}
+    assert [r["type"] for r in rules[1:]] == ["query_value", "query_value"]
+    for rule, record_type in zip(rules[1:], ("LOG", "SPAN_EVENT")):
+        assert rule["expected"] == "yes" and rule["wait_seconds"] >= 90 and rule["poll_seconds"] > 0
+        sql = " ".join(rule["sql"].split())
+        assert "FROM SNOWFLAKE.TELEMETRY.EVENTS" in sql and f"RECORD_TYPE = '{record_type}'" in sql
+        assert "LIKE 'LOG_ORDER_SIZE%'" in sql and "SYSDATE()" in sql and "CURRENT_TIMESTAMP" not in sql
+        assert "COUNT(*) >= 1" in sql
+    assert "SCOPE['name'] = 'order_logger'" in rules[1]["sql"]
+
+
+def test_stage15_exercises_are_todo_scaffolds_that_start_as_accountadmin_on_learn_wh():
+    for name, todos in (("alert_on_orders", 4), ("log_from_udf", 4)):
+        text = (STAGE15 / f"{name}.sql").read_text()
+        lines = [ln for ln in text.splitlines() if not ln.startswith("--") and ln.strip()]
+        assert lines == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"], name
+        assert text.count("-- TODO:") == todos, name
+
+
+def test_alert_on_orders_hint3_creates_runs_once_and_suspends_without_resuming():
+    sql = _hint3_sql("alert_on_orders")
+    table = sql.index(f"CREATE TABLE IF NOT EXISTS {WORK}.ALERT_LOG")
+    create = sql.index(f"CREATE ALERT IF NOT EXISTS {WORK}.ORDERS_ALERT WAREHOUSE = LEARN_WH SCHEDULE = '60 MINUTE'")
+    run = sql.index(f"EXECUTE ALERT {WORK}.ORDERS_ALERT;")
+    suspend = sql.index(f"ALTER ALERT {WORK}.ORDERS_ALERT SUSPEND;")
+    assert table < create < run < suspend
+    assert "RESUME" not in sql and "OR REPLACE" not in sql
+    assert "HAVING COUNT(*) > 50" in sql and "LEARN_SNOWFLAKE.RAW.RAW_ORDERS" in sql
+
+
+def test_log_from_udf_hint3_sets_the_levels_after_the_create_then_calls_and_reads():
+    sql = _hint3_sql("log_from_udf")
+    create = sql.index(f"CREATE OR REPLACE FUNCTION {WORK}.LOG_ORDER_SIZE(AMOUNT NUMBER)")
+    log_level = sql.index(f"ALTER FUNCTION {WORK}.LOG_ORDER_SIZE(NUMBER) SET LOG_LEVEL = INFO;")
+    trace_level = sql.index(f"ALTER FUNCTION {WORK}.LOG_ORDER_SIZE(NUMBER) SET TRACE_LEVEL = ON_EVENT;")
+    call = sql.index(f"SELECT {WORK}.LOG_ORDER_SIZE(AMOUNT)")
+    read = sql.index("FROM SNOWFLAKE.TELEMETRY.EVENTS")
+    assert create < log_level < trace_level < call < read
+    assert "LIMIT 5;" in sql[call:read] and "SYSDATE()" in sql and "CURRENT_TIMESTAMP" not in sql
+    assert 'LOGGING.GETLOGGER("ORDER_LOGGER")' in sql and 'TELEMETRY.ADD_EVENT("SIZED_ORDER"' in sql
+
+
+def test_stage15_catch_up_matches_the_hints_and_leaves_the_alert_suspended():
+    text = (ROOT / "setup/catch_up/stage15.sql").read_text()
+    flat = " ".join(text.split())
+    header = text.splitlines()[0]
+    assert header.startswith("--") and "stage14.sql" in header
+    assert "OR REPLACE" not in flat.upper()
+    assert f"CREATE ALERT IF NOT EXISTS {WORK}.ORDERS_ALERT" in flat
+    assert flat.index(f"CREATE ALERT IF NOT EXISTS {WORK}.ORDERS_ALERT") < flat.index(f"ALTER ALERT {WORK}.ORDERS_ALERT SUSPEND;")
+    code = "\n".join(ln for ln in text.splitlines() if not ln.startswith("--")).upper()
+    assert "RESUME" not in code and "EXECUTE ALERT" not in code
+    assert f"CREATE FUNCTION IF NOT EXISTS {WORK}.LOG_ORDER_SIZE(amount NUMBER)" in flat
+    for stmt in (f"ALTER FUNCTION {WORK}.LOG_ORDER_SIZE(NUMBER) SET LOG_LEVEL = INFO;",
+                 f"ALTER FUNCTION {WORK}.LOG_ORDER_SIZE(NUMBER) SET TRACE_LEVEL = ON_EVENT;"):
+        assert stmt in flat
+    hint_alert = " ".join((ROOT / "hints/stage15/alert_on_orders.md").read_text().split("## Hint 3", 1)[1].split())
+    hint_udf = " ".join((ROOT / "hints/stage15/log_from_udf.md").read_text().split("## Hint 3", 1)[1].split())
+    for stmt in (f"CREATE TABLE IF NOT EXISTS {WORK}.ALERT_LOG (FIRED_AT TIMESTAMP_LTZ, ORDERS NUMBER);",
+                 "SCHEDULE = '60 MINUTE' IF (EXISTS (SELECT 1 FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS HAVING COUNT(*) > 50))"):
+        assert stmt in flat and stmt in hint_alert
+    handler = flat.split("AS $$", 1)[1].split("$$;", 1)[0].strip()
+    assert handler in hint_udf
+
+
+def test_stage15_quiz_has_eight_balanced_questions():
+    qs = yaml.safe_load((ROOT / "quiz/stage15.yaml").read_text())["questions"]
+    items = {it["id"] for it in _items()}
+    assert [q["id"] for q in qs] == [f"stage15_0{n}" for n in range(1, 9)]
+    assert sorted(q["answer"] for q in qs) == list("aabbccdd")
+    for q in qs:
+        sizes = {k: len(v) for k, v in q["options"].items()}
+        assert sorted(q["options"]) == ["a", "b", "c", "d"], q["id"]
+        assert min(sizes.values()) < sizes[q["answer"]] < max(sizes.values()), q["id"]
+        assert q["related_item"] in items, q["id"]
+
+
+def test_stage15_lessons_end_with_docs_links():
+    for name in ("alerts", "event_tables_and_logging", "performance_and_trust"):
+        text = (ROOT / f"lessons/stage15/{name}.md").read_text()
+        assert "## Further reading" in text and "https://docs.snowflake.com/" in text.split("## Further reading", 1)[1], name
+
+
+# ---------------------------------------------------------------------------
+# Stage 16: machine learning
+# ---------------------------------------------------------------------------
+
+STAGE16 = ROOT / "exercises" / "stage16"
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_stage16_has_three_lessons_and_three_exercises_in_order():
+    stage = next(s for s in yaml.safe_load((ROOT / "curriculum.yaml").read_text())["stages"] if s["id"] == "stage_16_machine_learning")
+    assert stage["title"] == "Stage 16 \u2014 Machine learning"
+    assert [(it["id"], it["type"]) for it in stage["items"]] == [
+        ("ml_functions", "lesson"), ("forecast_orders", "exercise"), ("detect_anomalies", "exercise"),
+        ("model_registry_and_experiments", "lesson"), ("register_model", "exercise"),
+        ("features_and_insights", "lesson")]
+    assert {it["quiz"] for it in stage["items"] if it["type"] == "exercise"} == {"quiz/stage16.yaml"}
+
+
+def test_forecast_orders_rules_check_the_model_its_14_rows_and_its_columns():
+    rules = _rules("forecast_orders")
+    assert rules[0] == {"type": "run_file"}
+    assert rules[1] == {"type": "object_exists", "show": "SNOWFLAKE.ML.FORECAST", "name": "ORDERS_FORECAST",
+                        "in": f"SCHEMA {WORK}"}
+    assert [r["type"] for r in rules] == ["run_file", "object_exists", "query_value", "query_value"]
+    assert f"FROM {WORK}.ORDERS_FORECAST_RESULT" in rules[2]["sql"] and rules[2]["expected"] == "14"
+    cols = _flat(rules[3]["sql"])
+    assert "COLUMN_NAME IN ('TS', 'FORECAST', 'LOWER_BOUND', 'UPPER_BOUND')" in cols and rules[3]["expected"] == "4"
+
+
+def test_detect_anomalies_rules_check_the_model_the_column_and_the_rows():
+    rules = _rules("detect_anomalies")
+    assert rules[0] == {"type": "run_file"}
+    assert rules[1] == {"type": "object_exists", "show": "SNOWFLAKE.ML.ANOMALY_DETECTION", "name": "ORDERS_ANOMALY",
+                        "in": f"SCHEMA {WORK}"}
+    assert [r["type"] for r in rules] == ["run_file", "object_exists", "query_value", "query_value"]
+    assert "TABLE_NAME = 'ORDER_ANOMALIES'" in _flat(rules[2]["sql"]) and "COLUMN_NAME = 'IS_ANOMALY'" in _flat(rules[2]["sql"])
+    assert rules[2]["expected"] == "1"
+    assert "COUNT(*) >= 100" in rules[3]["sql"] and rules[3]["expected"] == "yes"
+
+
+def test_register_model_rules_run_the_script_isolated_and_check_model_experiment_and_run():
+    rules = _rules("register_model")
+    assert rules[0] == {"type": "python_script", "isolated": True}
+    where = f"SCHEMA {WORK}"
+    assert rules[1] == {"type": "object_exists", "show": "MODELS", "name": "ORDER_MODEL", "in": where}
+    assert rules[2] == {"type": "object_exists", "show": "EXPERIMENTS", "name": "ORDER_EXPERIMENT", "in": where}
+    assert rules[3] == {"type": "object_text", "show": "EXPERIMENTS", "name": "ORDER_EXPERIMENT", "in": where,
+                        "column": "runs", "contains": "run_"}
+    assert len(rules) == 4
+
+
+def test_stage16_sql_exercises_are_todo_scaffolds_that_start_as_accountadmin_on_learn_wh():
+    for name, todos in (("forecast_orders", 3), ("detect_anomalies", 5)):
+        text = (STAGE16 / f"{name}.sql").read_text()
+        lines = [ln for ln in text.splitlines() if not ln.startswith("--") and ln.strip()]
+        assert lines == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"], name
+        assert text.count("-- TODO:") == todos, name
+
+
+def test_forecast_orders_hint3_makes_the_view_then_the_model_then_the_14_row_table():
+    sql = _flat(_hint3_sql("forecast_orders"))
+    view = sql.index(f"CREATE OR REPLACE VIEW {WORK}.DAILY_ORDER_TOTALS AS")
+    model = sql.index(f"CREATE SNOWFLAKE.ML.FORECAST IF NOT EXISTS {WORK}.ORDERS_FORECAST(")
+    table = sql.index(f"CREATE OR REPLACE TABLE {WORK}.ORDERS_FORECAST_RESULT AS")
+    assert view < model < table
+    assert "O_ORDERDATE::TIMESTAMP_NTZ AS TS, SUM(O_TOTALPRICE) AS TOTAL" in sql
+    assert "FROM SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.ORDERS GROUP BY O_ORDERDATE;" in sql
+    assert f"INPUT_DATA => TABLE({WORK}.DAILY_ORDER_TOTALS), TIMESTAMP_COLNAME => 'TS', TARGET_COLNAME => 'TOTAL');" in sql
+    assert f"TABLE({WORK}.ORDERS_FORECAST!FORECAST(FORECASTING_PERIODS => 14))" in sql
+    assert "LEARN_SNOWFLAKE.RAW" not in sql
+
+
+def test_detect_anomalies_hint3_splits_by_date_trains_unlabeled_and_detects_on_the_later_days():
+    sql = _flat(_hint3_sql("detect_anomalies"))
+    order = [sql.index(s) for s in (
+        f"CREATE OR REPLACE VIEW {WORK}.DAILY_ORDER_TOTALS AS", f"CREATE OR REPLACE VIEW {WORK}.ORDER_TOTALS_TRAIN AS",
+        f"CREATE OR REPLACE VIEW {WORK}.ORDER_TOTALS_TEST AS",
+        f"CREATE OR REPLACE SNOWFLAKE.ML.ANOMALY_DETECTION {WORK}.ORDERS_ANOMALY(",
+        f"CREATE OR REPLACE TABLE {WORK}.ORDER_ANOMALIES AS")]
+    assert order == sorted(order)
+    assert "WHERE TS < '1998-01-01'::TIMESTAMP_NTZ;" in sql and "WHERE TS >= '1998-01-01'::TIMESTAMP_NTZ;" in sql
+    assert f"INPUT_DATA => TABLE({WORK}.ORDER_TOTALS_TRAIN), TIMESTAMP_COLNAME => 'TS', TARGET_COLNAME => 'TOTAL', LABEL_COLNAME => '');" in sql
+    assert f"{WORK}.ORDERS_ANOMALY!DETECT_ANOMALIES( INPUT_DATA => TABLE({WORK}.ORDER_TOTALS_TEST)" in sql
+
+
+def test_register_model_is_an_isolated_pep723_script_and_the_course_env_stays_without_the_package():
+    scaffold = (STAGE16 / "register_model.py").read_text()
+    meta = _script_metadata(scaffold)
+    assert meta["requires-python"] == ">=3.11,<3.13"
+    assert any(d.startswith("snowflake-ml-python") for d in meta["dependencies"])
+    assert any(d.startswith("scikit-learn") for d in meta["dependencies"])
+    assert 'os.environ.get("SNOWFLAKE_CONNECTION", "learn")' in scaffold and "raise NotImplementedError" in scaffold
+    assert scaffold.count("# TODO:") == 1
+    compile(scaffold, "register_model.py", "exec")
+    for name in ("pyproject.toml", "uv.lock"):
+        assert "snowflake-ml-python" not in (ROOT / name).read_text(), name
+
+    solution = _hint3_blocks("register_model", "python")[0]
+    assert _script_metadata(solution) == meta
+    compile(solution, "register_model.py", "exec")
+    for piece in ('Registry(session=session, database_name="LEARN_SNOWFLAKE", schema_name="WORK")',
+                  'model_name="ORDER_MODEL"', 'version_name="V" + stamp', 'target_platforms=["WAREHOUSE"]',
+                  'exp.set_experiment("ORDER_EXPERIMENT")', 'exp.start_run("run_" + stamp)', "exp.log_param(", "exp.log_metric(",
+                  'session.use_database("LEARN_SNOWFLAKE")', 'session.use_schema("WORK")', "session.close()"):
+        assert piece in solution, piece
+    assert "NotImplementedError" not in solution and "conda_dependencies" not in solution
+
+
+def test_stage16_catch_up_matches_the_hints_and_trains_each_model_once():
+    text = (ROOT / "setup/catch_up/stage16.sql").read_text()
+    flat = _flat(text)
+    header = text.splitlines()[0]
+    assert header.startswith("--") and "stage15.sql" in header
+    code = _flat("\n".join(ln for ln in text.splitlines() if not ln.startswith("--")))
+    assert "register_model.py" in text
+    # Only views are replaced; the models and tables are created once.
+    assert re.sub(r"CREATE OR REPLACE VIEW", "", code.upper()).count("OR REPLACE") == 0
+    assert f"CREATE SNOWFLAKE.ML.FORECAST IF NOT EXISTS {WORK}.ORDERS_FORECAST(" in flat
+    assert f"CREATE TABLE IF NOT EXISTS {WORK}.ORDERS_FORECAST_RESULT AS" in flat
+    assert f"SHOW SNOWFLAKE.ML.ANOMALY_DETECTION LIKE 'ORDERS_ANOMALY' IN SCHEMA {WORK};" in flat
+    assert flat.index("SHOW SNOWFLAKE.ML.ANOMALY_DETECTION") < flat.index("IF (found = 0) THEN CREATE SNOWFLAKE.ML.ANOMALY_DETECTION")
+    assert f"CREATE TABLE IF NOT EXISTS {WORK}.ORDER_ANOMALIES AS" in flat
+    for name in ("forecast_orders", "detect_anomalies"):
+        hint = _flat(_hint3_sql(name))
+        for stmt in re.findall(r"CREATE OR REPLACE VIEW [^;]+;", hint):
+            assert stmt in flat, stmt
+    forecast_hint = _flat(_hint3_sql("forecast_orders"))
+    anomaly_hint = _flat(_hint3_sql("detect_anomalies"))
+    assert forecast_hint.split("CREATE SNOWFLAKE.ML.FORECAST IF NOT EXISTS", 1)[1].split(";", 1)[0] in flat
+    assert anomaly_hint.split("CREATE OR REPLACE SNOWFLAKE.ML.ANOMALY_DETECTION", 1)[1].split(";", 1)[0] in flat
+    assert anomaly_hint.split("CREATE OR REPLACE TABLE", 1)[1].split(" AS ", 1)[1] in flat
+
+
+def test_stage16_quiz_has_eight_balanced_questions():
+    qs = yaml.safe_load((ROOT / "quiz/stage16.yaml").read_text())["questions"]
+    items = {it["id"] for it in _items()}
+    assert [q["id"] for q in qs] == [f"stage16_0{n}" for n in range(1, 9)]
+    assert sorted(q["answer"] for q in qs) == list("aabbccdd")
+    for q in qs:
+        sizes = {k: len(v) for k, v in q["options"].items()}
+        assert sorted(q["options"]) == ["a", "b", "c", "d"], q["id"]
+        assert min(sizes.values()) < sizes[q["answer"]] < max(sizes.values()), q["id"]
+        assert q["related_item"] in items, q["id"]
+
+
+def test_stage16_lessons_end_with_docs_links_and_carry_drawings():
+    for name in ("ml_functions", "model_registry_and_experiments", "features_and_insights"):
+        text = (ROOT / f"lessons/stage16/{name}.md").read_text()
+        assert "## Further reading" in text and "https://docs.snowflake.com/" in text.split("## Further reading", 1)[1], name
+        assert "![" in text, name
+        assert "Machine learning >" in text, name
+
+
+# ---------------------------------------------------------------------------
+# Stage 17: beyond SQL
+# ---------------------------------------------------------------------------
+
+STAGE17 = ROOT / "exercises" / "stage17"
+
+
+def test_stage17_has_five_lessons_and_two_exercises_in_order():
+    stage = next(s for s in yaml.safe_load((ROOT / "curriculum.yaml").read_text())["stages"] if s["id"] == "stage_17_beyond_sql")
+    assert stage["title"] == "Stage 17 \u2014 Beyond SQL"
+    assert [(it["id"], it["type"]) for it in stage["items"]] == [
+        ("snowpark_connect_for_spark", "lesson"), ("spark_on_snowflake", "exercise"),
+        ("code_bundles", "lesson"), ("code_bundle", "exercise"),
+        ("postgres", "lesson"), ("ingestion_beyond_copy", "lesson"), ("apps_and_containers", "lesson")]
+    assert {it["quiz"] for it in stage["items"] if it["type"] == "exercise"} == {"quiz/stage17.yaml"}
+
+
+def test_spark_and_code_bundle_checks_use_the_group_count_from_the_seed_data():
+    statuses = {r["status"] for r in _csv("raw_orders")}
+    total = len(_csv("raw_orders"))
+    assert (len(statuses), total) == (5, 99)
+    spark = _rules("spark_on_snowflake")
+    assert spark[0] == {"type": "python_script", "isolated": True}
+    assert [r["type"] for r in spark] == ["python_script", "query_value", "query_value"]
+    assert f"FROM {WORK}.ORDERS_BY_STATUS" in spark[1]["sql"] and spark[1]["expected"] == str(len(statuses))
+    assert "SUM(ORDERS)" in spark[2]["sql"] and spark[2]["expected"] == str(total)
+    bundle = _rules("code_bundle")
+    assert [r["type"] for r in bundle] == ["run_file", "last_result", "query_value", "query_value"]
+    assert bundle[1] == {"type": "last_result", "columns": ["RETURN_VALUE"], "min_rows": 1}
+    shown = _flat(bundle[2]["sql"])
+    assert f"SHOW CODE BUNDLES IN SCHEMA {WORK};" in shown and "\"name\" = 'ORDER_REPORT'" in shown
+    assert bundle[2]["expected"] == "yes"
+    assert f"FROM {WORK}.ORDER_REPORT_RESULT" in bundle[3]["sql"] and bundle[3]["expected"] == str(len(statuses))
+
+
+def test_spark_exercise_is_an_isolated_pep723_script_and_the_course_env_stays_without_the_package():
+    scaffold = (STAGE17 / "spark_on_snowflake.py").read_text()
+    meta = _script_metadata(scaffold)
+    assert meta["requires-python"] == ">=3.11,<3.13"
+    assert meta["dependencies"] == ["snowpark-connect[jdk]", "pyspark==3.5.6"]
+    assert 'os.environ.get("SNOWFLAKE_CONNECTION", "learn")' in scaffold and "raise NotImplementedError" in scaffold
+    assert scaffold.count("# TODO:") == 1
+    compile(scaffold, "spark_on_snowflake.py", "exec")
+    for name in ("pyproject.toml", "uv.lock"):
+        assert "snowpark-connect" not in (ROOT / name).read_text(), name
+
+    solution = _hint3_blocks("spark_on_snowflake", "python")[0]
+    assert _script_metadata(solution) == meta
+    compile(solution, "spark_on_snowflake.py", "exec")
+    assert solution.index("from snowflake import snowpark_connect") < solution.index("from pyspark")
+    for piece in ('spark.table("LEARN_SNOWFLAKE.RAW.RAW_ORDERS")', 'F.count("*").alias("ORDERS")',
+                  '.write.mode("overwrite").saveAsTable("LEARN_SNOWFLAKE.WORK.ORDERS_BY_STATUS")', "spark.stop()"):
+        assert piece in solution, piece
+    assert "NotImplementedError" not in solution
+
+
+def test_code_bundle_scaffold_ships_two_files_with_one_gap_each_and_a_sql_todo_file():
+    sql = (STAGE17 / "code_bundle.sql").read_text()
+    lines = [ln for ln in sql.splitlines() if not ln.startswith("--") and ln.strip()]
+    assert lines == ["USE ROLE ACCOUNTADMIN;", "USE WAREHOUSE LEARN_WH;"]
+    assert sql.count("-- TODO:") == 4
+    main_py = (STAGE17 / "order_report" / "main.py").read_text()
+    compile(main_py, "main.py", "exec")
+    assert main_py.count("# TODO:") == 1 and "raise NotImplementedError" in main_py
+    spec = yaml.safe_load((STAGE17 / "order_report" / "code_bundle.yml").read_text())
+    assert spec["bundle"]["compute_type"] is None
+    assert {k: v for k, v in spec["bundle"].items() if k != "compute_type"} == {
+        "type": "custom", "language": "python", "compute_options": {"runtime_version": "3.11"}}
+
+
+def test_code_bundle_hint3_puts_both_files_then_replaces_the_bundle_and_runs_it_last():
+    sql = _flat(_hint3_sql("code_bundle"))
+    stage = sql.index(f"CREATE STAGE IF NOT EXISTS {WORK}.BUNDLES;")
+    puts = [m.start() for m in re.finditer(r"\bPUT FILE://", sql)]
+    create = sql.index(f"CREATE OR REPLACE CODE BUNDLE {WORK}.ORDER_REPORT FROM '@{WORK}.BUNDLES/ORDER_REPORT'")
+    run = sql.index(f"EXECUTE CODE BUNDLE {WORK}.ORDER_REPORT ENTRYPOINT = 'MAIN.PY:RUN'")
+    assert len(puts) == 2 and stage < min(puts) and max(puts) < create < run
+    assert sql.count("AUTO_COMPRESS = FALSE OVERWRITE = TRUE") == 2
+    assert sql.endswith("ENTRYPOINT = 'MAIN.PY:RUN';")
+    assert "LEARN_SNOWFLAKE.RAW" not in sql
+
+    main_py = _hint3_blocks("code_bundle", "python")[0]
+    compile(main_py, "main.py", "exec")
+    assert 'save_as_table("LEARN_SNOWFLAKE.WORK.ORDER_REPORT_RESULT", mode="overwrite")' in main_py
+    assert "NotImplementedError" not in main_py and "get_active_session()" in main_py
+    spec = yaml.safe_load(_hint3_blocks("code_bundle", "yaml")[0])
+    assert spec == {"bundle": {"type": "custom", "compute_type": "warehouse", "language": "python",
+                               "compute_options": {"runtime_version": "3.11"}}}
+    assert (ROOT / "setup/catch_up/files/order_report/main.py").read_text().rstrip().endswith('return f"{total} orders"')
+
+
+def test_stage17_catch_up_matches_the_hints_and_creates_the_bundle_only_if_missing():
+    text = (ROOT / "setup/catch_up/stage17.sql").read_text()
+    code = _flat("\n".join(ln for ln in text.splitlines() if not ln.startswith("--")))
+    assert text.splitlines()[0].startswith("--") and "stage16.sql" in text.splitlines()[0]
+    assert "OR REPLACE" not in code.upper()
+    for table in ("ORDERS_BY_STATUS", "ORDER_REPORT_RESULT"):
+        assert (f"CREATE TABLE IF NOT EXISTS {WORK}.{table} AS SELECT STATUS, COUNT(*) AS ORDERS "
+                "FROM LEARN_SNOWFLAKE.RAW.RAW_ORDERS GROUP BY STATUS;") in code
+    assert f"CREATE CODE BUNDLE IF NOT EXISTS {WORK}.ORDER_REPORT FROM '@{WORK}.BUNDLES/order_report';" in code
+    assert "EXECUTE CODE BUNDLE" not in code
+    # The catch-up uploads finished copies, not the exercise scaffold with its gaps.
+    assert "PUT file://setup/catch_up/files/order_report/main.py" in code and "exercises/stage17" not in code
+    spec = yaml.safe_load((ROOT / "setup/catch_up/files/order_report/code_bundle.yml").read_text())
+    assert spec == yaml.safe_load(_hint3_blocks("code_bundle", "yaml")[0])
+    hint_main = _hint3_blocks("code_bundle", "python")[0]
+    assert (ROOT / "setup/catch_up/files/order_report/main.py").read_text().split('"""', 2)[2].strip() == hint_main.strip()
+
+
+def test_stage17_quiz_has_eight_balanced_questions():
+    qs = yaml.safe_load((ROOT / "quiz/stage17.yaml").read_text())["questions"]
+    items = {it["id"] for it in _items()}
+    assert [q["id"] for q in qs] == [f"stage17_0{n}" for n in range(1, 9)]
+    assert sorted(q["answer"] for q in qs) == list("aabbccdd")
+    for q in qs:
+        sizes = {k: len(v) for k, v in q["options"].items()}
+        assert sorted(q["options"]) == ["a", "b", "c", "d"], q["id"]
+        assert min(sizes.values()) < sizes[q["answer"]] < max(sizes.values()), q["id"]
+        assert q["related_item"] in items, q["id"]
+
+
+def test_stage17_lessons_end_with_docs_links_carry_drawings_and_use_live_menu_labels():
+    labels = {"snowpark_connect_for_spark": "Monitoring > Spark", "code_bundles": "Transformation > Code bundles",
+              "postgres": "Manage > Postgres", "ingestion_beyond_copy": "Ingestion > Openflow",
+              "apps_and_containers": "Monitoring > Services & jobs"}
+    for name, label in labels.items():
+        text = (ROOT / f"lessons/stage17/{name}.md").read_text()
+        assert "## Further reading" in text and "https://docs.snowflake.com/" in text.split("## Further reading", 1)[1], name
+        assert "![" in text, name
+        assert label in text, name
+    spark = (ROOT / "lessons/stage17/snowpark_connect_for_spark.md").read_text()
+    assert "https://github.com/marks-mentorships/learn_spark" in spark and "3.10 to 3.12" in spark
+    assert "RETURN_VALUE" in (ROOT / "lessons/stage17/code_bundles.md").read_text()
+
+
+def test_phase6_lessons_each_show_existing_drawings_with_alt_text():
+    lessons = ["stage0/snowsight_map", "stage12/horizon_catalog", "stage15/alerts", "stage15/event_tables_and_logging",
+               "stage15/performance_and_trust", "stage16/ml_functions", "stage16/model_registry_and_experiments",
+               "stage16/features_and_insights", "stage17/snowpark_connect_for_spark", "stage17/code_bundles",
+               "stage17/ingestion_beyond_copy", "stage17/postgres", "stage17/apps_and_containers"]
+    for lesson in lessons:
+        text = (ROOT / f"lessons/{lesson}.md").read_text()
+        found = re.findall(r"!\[([^\]]+)\]\(\.\./\.\./(images/[^)]+\.png)\)", text)
+        assert found, lesson
+        for alt, path in found:
+            assert (ROOT / path).is_file(), path
+            assert path.startswith(f"images/{lesson}/"), path
+            assert len(alt.split()) >= 8, path

@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Model Registry and Experiments</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Model Registry and Experiments</h1>
+<p>An ML function trains a model for you. Often you train the model yourself, with scikit-learn or another library, and you still want Snowflake to keep it: stored, versioned, and callable from SQL. The <strong>Model Registry</strong> does that. <strong>Experiments</strong> keep a record of each training run, with the parameters you tried and the scores you got.</p>
+<p>Both come from one Python package, <code>snowflake-ml-python</code>. In Snowsight they are <strong>Machine learning &gt; Models</strong> and <strong>Machine learning &gt; Experiments</strong>. The docs list the Registry as generally available from version 1.5.0 of the package, and Experiments need version 1.19.0 or later. As with the ML functions, the docs do not list a card requirement for either.</p>
+<h2>The package stays out of the course environment</h2>
+<p><code>snowflake-ml-python</code> needs a version of <code>snowflake-connector-python</code> older than 5, and the course environment pins version 5. So the package is not in <code>pyproject.toml</code>. The exercise is a script with its own dependencies, written at the top of the file as inline metadata:</p>
+<pre><code class="language-python"># /// script
+# requires-python = &quot;&gt;=3.11,&lt;3.13&quot;
+# dependencies = [
+#     &quot;snowflake-ml-python&gt;=2.12&quot;,
+#     &quot;scikit-learn&gt;=1.6,&lt;1.10&quot;,
+#     &quot;pandas&quot;,
+# ]
+# ///
+</code></pre>
+<p><code>uv run --script exercises/stage16/register_model.py</code> reads that block, builds a separate environment, and runs the script in it. This is the same way the Stage 10 Snowpark exercise runs. The first run downloads the packages, so it needs the network.</p>
+<h2>Log a model in the Registry</h2>
+<pre><code class="language-python">from snowflake.ml.registry import Registry
+
+registry = Registry(session=session, database_name=&quot;LEARN_SNOWFLAKE&quot;, schema_name=&quot;WORK&quot;)
+registry.log_model(
+    model,
+    model_name=&quot;ORDER_MODEL&quot;,
+    version_name=&quot;V20261210_101500&quot;,
+    sample_input_data=X_train.head(10),
+    target_platforms=[&quot;WAREHOUSE&quot;],
+)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>model_name</code>, <code>version_name</code></td>
+<td>A model has many versions. The docs say the combination of name and version must be unique in the schema.</td>
+</tr>
+<tr>
+<td><code>sample_input_data</code></td>
+<td>A few rows of input. Snowflake reads the column names and types from them (the signature), and needs them for most model types.</td>
+</tr>
+<tr>
+<td><code>target_platforms</code></td>
+<td>Where the model may run: <code>WAREHOUSE</code>, <code>SNOWPARK_CONTAINER_SERVICES</code>, or both. Outside Container Runtime the default is both.</td>
+</tr>
+<tr>
+<td><code>conda_dependencies</code></td>
+<td>Package names the model needs. For built-in model types such as scikit-learn the docs say the versions are picked up from your environment, so the exercise leaves it out.</td>
+</tr>
+</tbody>
+</table>
+<p>The exercise passes <code>target_platforms=["WAREHOUSE"]</code>. Containers run on a compute pool, which a trial cannot use (Stage 17 covers compute pools), and the docs say <code>log_model</code> fails when <code>WAREHOUSE</code> is listed and the model cannot run in a warehouse.</p>
+<p>The docs do not say what <code>log_model</code> does with a version name that exists already. So the exercise builds a new name from the clock on every run, <code>V</code> plus the date and time. A second run adds a second version, and <code>SHOW MODELS</code> lists them in <code>versions</code>.</p>
+<p>A model in the Registry is a schema object, like a table:</p>
+<pre><code class="language-sql">SHOW MODELS LIKE 'ORDER_MODEL' IN SCHEMA LEARN_SNOWFLAKE.WORK;
+</code></pre>
+<p>The columns are <code>created_on</code>, <code>name</code>, <code>model_type</code>, <code>database_name</code>, <code>schema_name</code>, <code>owner</code>, <code>comment</code>, <code>versions</code>, <code>default_version_name</code> and <code>aliases</code>. To create one, a role needs <code>CREATE MODEL</code> on the schema, or owns the schema.</p>
+<p>The docs say model methods run on the session&rsquo;s warehouse. The exercise does not call the model: logging is the lesson.</p>
+<h2>Experiments</h2>
+<p>An experiment groups <strong>runs</strong>. A run is one attempt: the parameters you set, the metrics you measured, and optionally the model you made.</p>
+<pre><code class="language-python">from snowflake.ml.experiment import ExperimentTracking
+
+exp = ExperimentTracking(session=session)
+exp.set_experiment(&quot;ORDER_EXPERIMENT&quot;)
+with exp.start_run(&quot;run_20261210_101500&quot;):
+    exp.log_param(&quot;model&quot;, &quot;LinearRegression&quot;)
+    exp.log_metric(&quot;r2&quot;, 0.97)
+</code></pre>
+<ul>
+<li><code>set_experiment</code> opens the experiment, and creates it if it is missing. It works in the session&rsquo;s current database and schema, which is why the script runs <code>USE DATABASE</code> and <code>USE SCHEMA</code> first.</li>
+<li><code>ExperimentTracking</code> is a singleton and has one active run at a time.</li>
+<li>The <code>with</code> block ends the run as <code>FINISHED</code>, or as <code>FAILED</code> if the code inside raises. The docs say a run in a final state cannot be changed or resumed, so every attempt gets a new run name.</li>
+<li><code>log_param</code> and <code>log_metric</code> take a name and a value. A metric can also take a <code>step</code>.</li>
+</ul>
+<p>Experiments are schema objects too. SQL shows them:</p>
+<pre><code class="language-sql">SHOW EXPERIMENTS LIKE 'ORDER_EXPERIMENT' IN SCHEMA LEARN_SNOWFLAKE.WORK;
+</code></pre>
+<p>The columns are <code>created_on</code>, <code>name</code>, <code>database_name</code>, <code>schema_name</code>, <code>owner</code> and <code>runs</code>. <code>runs</code> lists the run names as a JSON array. The exercise reads it to find its run. You can also create one in SQL with <code>CREATE EXPERIMENT IF NOT EXISTS &lt;name&gt;</code>. A role needs <code>CREATE EXPERIMENT</code> on the schema. In Snowsight, <strong>Machine learning &gt; Experiments</strong> compares runs side by side.</p>
+<p>To clean up, <code>exp.delete_run("&lt;name&gt;")</code> and <code>exp.delete_experiment("&lt;name&gt;")</code> remove one run or the whole experiment.</p>
+<p><img alt="register_model.py runs in its own uv environment, fits a scikit-learn model on the daily totals, stores it as ORDER_MODEL in the Registry with a new version each run, and records one run with its parameter and metrics in ORDER_EXPERIMENT." src="../../images/stage16/model_registry_and_experiments/script_to_registry.png" /></p>
+<h2>Privileges</h2>
+<p>The course runs as <code>ACCOUNTADMIN</code>. A role of your own needs, from the docs:</p>
+<pre><code class="language-sql">GRANT USAGE ON DATABASE LEARN_SNOWFLAKE TO ROLE &lt;role&gt;;
+GRANT USAGE ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE &lt;role&gt;;
+GRANT CREATE MODEL ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE &lt;role&gt;;
+GRANT CREATE EXPERIMENT ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE &lt;role&gt;;
+</code></pre>
+<p>It also needs <code>USAGE</code> on the warehouse. These statements are examples to read: the course adds no grants.</p>
+<h2>A note on catch-up</h2>
+<p><code>catch-up 16</code> rebuilds the SQL half of this stage. It cannot run Python, so it does not recreate <code>ORDER_MODEL</code> or <code>ORDER_EXPERIMENT</code>. If you used <code>catch-up</code> on a new account, run <code>register_model.py</code> again.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Running the script with <code>python</code>.</strong> The package lives only in the script&rsquo;s own environment. Use <code>uv run --script</code>.</li>
+<li><strong>Logging the same version name twice.</strong> The name must be unique. Use a new one.</li>
+<li><strong>Not setting a database and schema before <code>set_experiment</code>.</strong> It needs them to know where to create the experiment.</li>
+<li><strong>Expecting <code>log_param</code> to record the model.</strong> A run records parameters and metrics. The model goes into the Registry with <code>log_model</code>.</li>
+<li><strong>Targeting containers on a trial.</strong> Use <code>target_platforms=["WAREHOUSE"]</code>.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>Model Registry: https://docs.snowflake.com/en/developer-guide/snowflake-ml/model-registry/overview</li>
+<li>Experiments: https://docs.snowflake.com/en/developer-guide/snowflake-ml/experiments</li>
+<li>SHOW MODELS: https://docs.snowflake.com/en/sql-reference/sql/show-models</li>
+<li>SHOW EXPERIMENTS: https://docs.snowflake.com/en/sql-reference/sql/show-experiments</li>
+<li>CREATE EXPERIMENT: https://docs.snowflake.com/en/sql-reference/sql/create-experiment</li>
+<li>GRANT privilege: https://docs.snowflake.com/en/sql-reference/sql/grant-privilege</li>
+</ul>
+</body>
+</html>

@@ -62,6 +62,6 @@ LIST @LEARN_SNOWFLAKE.WORK.APPS;
 
 If a `PUT` says the file does not exist, you ran from another folder. Change to the course folder and verify again.
 
-If the check says the app has no live version, open Snowsight, go to **Projects > Streamlit**, and open `ORDERS_APP` with `ACCOUNTADMIN`: the owner opening an app without a live version adds one. Then verify again.
+If the check says the app has no live version, open Snowsight, go to **Workspaces > Streamlit**, and open `ORDERS_APP` with `ACCOUNTADMIN`: the owner opening an app without a live version adds one. Then verify again.
 
 If the run fails on the `FROM` path or `RUNTIME_NAME`, check the spelling of `SYSTEM$WAREHOUSE_RUNTIME`; the course app uses the warehouse runtime.

@@ -130,7 +130,7 @@ The SQL the app's code runs, such as the count of `LEARN_SNOWFLAKE.DBT_PROD.ORDE
 
 1. Open `exercises/stage11/orders_app.sql`. Write the four steps.
 2. Press `v`. The check lists `@LEARN_SNOWFLAKE.WORK.APPS`, then reads `DESCRIBE STREAMLIT` for the main file, runtime, warehouse and live version. Run the file twice to see the guard work.
-3. Optional, ungraded: in Snowsight, open **Projects > Streamlit** and `ORDERS_APP`. The first load starts the warehouse. Close the tab afterwards.
+3. Optional, ungraded: in Snowsight, open **Workspaces > Streamlit** and `ORDERS_APP`. The first load starts the warehouse. Close the tab afterwards.
 
 ## Further reading
 

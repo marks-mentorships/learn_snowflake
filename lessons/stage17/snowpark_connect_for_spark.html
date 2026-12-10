@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Snowpark Connect: Spark code on Snowflake</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Snowpark Connect: Spark code on Snowflake</h1>
+<p>You know SQL, and you know Snowpark. Plenty of teams also have <strong>PySpark</strong> code: DataFrame jobs written against Apache Spark. <strong>Snowpark Connect for Spark</strong> lets that code run on Snowflake instead. You keep the PySpark API, and Snowflake runs the work in your warehouse. There is no Spark cluster to size, start or pay for.</p>
+<p>If you want to learn Spark itself, the sibling course <strong>learn_spark</strong> does that: https://github.com/marks-mentorships/learn_spark. This lesson assumes you can read a PySpark DataFrame and shows only the Snowflake side.</p>
+<h2>How it works</h2>
+<p>Snowpark Connect uses Spark Connect, the client-server design of Spark 3.4 and later. Your code is the <strong>client</strong>. Each DataFrame step is sent to a <strong>server</strong> that translates it to Snowflake SQL, and your warehouse runs that SQL. Tables you read and write are ordinary Snowflake tables.</p>
+<table>
+<thead>
+<tr>
+<th>Spark</th>
+<th>On Snowflake</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>spark.table("DB.SCHEMA.T")</code></td>
+<td>Reads the Snowflake table</td>
+</tr>
+<tr>
+<td><code>spark.sql("SELECT ...")</code></td>
+<td>Runs the SQL in Snowflake</td>
+</tr>
+<tr>
+<td><code>df.write.saveAsTable("DB.SCHEMA.T")</code></td>
+<td>Creates a Snowflake table</td>
+</tr>
+<tr>
+<td>The cluster</td>
+<td>Your warehouse</td>
+</tr>
+</tbody>
+</table>
+<p>The docs give no cost line for Snowpark Connect and no trial limit. The compute is your warehouse, so the cost is the warehouse&rsquo;s credits while the queries run.</p>
+<p><img alt="PySpark code on your laptop is the client, Snowpark Connect turns each DataFrame step into SQL, your warehouse runs it, and the result is the table ORDERS_BY_STATUS with 5 rows that add up to 99 orders, with no Spark cluster." src="../../images/stage17/snowpark_connect_for_spark/spark_client_server.png" /></p>
+<h2>Run it from your laptop</h2>
+<p>The package is <code>snowpark-connect</code>. The docs install it with <code>pip install 'snowpark-connect[jdk]'</code> and <code>pip install pyspark==3.5.6</code>.</p>
+<pre><code class="language-python">from snowflake import snowpark_connect  # import this before pyspark
+
+spark = snowpark_connect.init_spark_session(
+    connection_parameters={&quot;connection_name&quot;: &quot;learn&quot;}
+)
+orders = spark.table(&quot;LEARN_SNOWFLAKE.RAW.RAW_ORDERS&quot;)
+orders.groupBy(&quot;STATUS&quot;).count().show()
+spark.stop()
+</code></pre>
+<ul>
+<li>With no arguments, <code>init_spark_session()</code> uses the default connection in <code>~/.snowflake/connections.toml</code>. The <code>connection_name</code> form picks a named block, here your <code>[learn]</code> block.</li>
+<li>The warehouse, database and schema come from the connection entry. Your <code>[learn]</code> block may not point at <code>LEARN_SNOWFLAKE.WORK</code>, so use three-part table names.</li>
+<li>Import <code>snowpark_connect</code> before any <code>pyspark</code> import.</li>
+</ul>
+<h3>Python and Java</h3>
+<p>The server needs a JVM. The <code>[jdk]</code> extra installs a bundled JDK, so you install no Java yourself. The docs say only that Java and Python must have the same CPU architecture.</p>
+<p>The package supports <strong>Python 3.10 to 3.12</strong>. It does not work with 3.13 or later.</p>
+<h3>Why the exercise is a separate script</h3>
+<p><code>snowpark-connect</code> needs a version of <code>snowflake-connector-python</code> older than 5, and the course environment pins version 5. So the package is not in <code>pyproject.toml</code>. The exercise is a script with its own dependencies in inline metadata at the top of the file:</p>
+<pre><code class="language-python"># /// script
+# requires-python = &quot;&gt;=3.11,&lt;3.13&quot;
+# dependencies = [
+#     &quot;snowpark-connect[jdk]&quot;,
+#     &quot;pyspark==3.5.6&quot;,
+# ]
+# ///
+</code></pre>
+<p><code>uv run --script exercises/stage17/spark_on_snowflake.py</code> builds a separate environment from that block. The line <code>requires-python</code> makes uv pick Python 3.11 or 3.12 for this script, and uv downloads one if you have none. This is the same way the Stage 10 Snowpark exercise and the Stage 16 model exercise run.</p>
+<p><strong>The first run is slow.</strong> uv downloads about 80 packages and a JDK. Pressing <code>v</code> runs the script with a 5 minute limit, and the first run may not fit in it. So run the script by hand once, then press <code>v</code>:</p>
+<pre><code class="language-bash">uv run --script exercises/stage17/spark_on_snowflake.py
+</code></pre>
+<p>Later runs use uv&rsquo;s cache. The script signs in with your <code>[learn]</code> block. Expect one extra MFA approval, as in Stage 10.</p>
+<h2>Watch it: Monitoring &gt; Spark</h2>
+<p>In Snowsight, go to <strong>Monitoring &gt; Spark</strong>. The page has two tabs:</p>
+<table>
+<thead>
+<tr>
+<th>Tab</th>
+<th>What it lists</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Batch Jobs</td>
+<td>Runs of <code>snowpark-submit</code> and runs of <code>EXECUTE CODE BUNDLE</code> (next lesson). Each shows duration, submitter and status. A run&rsquo;s details show the command, its queries, logs and a trace.</td>
+</tr>
+<tr>
+<td>Spark Sessions</td>
+<td>Client sessions: your laptop, a Snowflake Notebook, a workspace. Each shows its start time, owner and session ID, and the queries the session sent, with a link to the Query Profile for each.</td>
+</tr>
+</tbody>
+</table>
+<p>The docs call this the Spark Monitoring UI. It lists queries and their SQL. It is not the open-source Spark UI with jobs and stages. Logs appear only when <code>LOG_LEVEL</code> is not <code>OFF</code> for the account or database that matches your event table (Stage 15). The page reads the table function <code>GET_SPARK_APPLICATION_HISTORY</code>, which you can also query. The docs do not say if the page is in preview.</p>
+<p>After the exercise, open <strong>Spark Sessions</strong> and find your laptop&rsquo;s session. Each <code>spark.table</code>, <code>groupBy</code> and <code>saveAsTable</code> step shows up as a query you can open in Query Profile.</p>
+<h2>The exercise</h2>
+<p>Open <code>exercises/stage17/spark_on_snowflake.py</code>. Read <code>RAW_ORDERS</code>, count the orders per status, and save the result as <code>LEARN_SNOWFLAKE.WORK.ORDERS_BY_STATUS</code> with the columns <code>STATUS</code> and <code>ORDERS</code>. <code>RAW</code> is only read. Run the script by hand, then press <code>v</code>: 5 rows that add up to 99 orders.</p>
+<p><code>catch-up 17</code> rebuilds <code>ORDERS_BY_STATUS</code> with SQL. It cannot run Spark. To run the script again, use <code>uv run --script</code>.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Running the script with <code>python</code>.</strong> The package lives only in the script&rsquo;s own environment. Use <code>uv run --script</code>.</li>
+<li><strong>Python 3.13 or later.</strong> The package does not support it. Keep the <code>requires-python</code> line as it is.</li>
+<li><strong>Importing <code>pyspark</code> first.</strong> Import <code>snowpark_connect</code> before any <code>pyspark</code> import.</li>
+<li><strong>Using a short table name.</strong> Your connection&rsquo;s schema may not be <code>LEARN_SNOWFLAKE.WORK</code>. Write all three parts.</li>
+<li><strong>Pressing <code>v</code> before the first run.</strong> The download may take longer than the check allows. Run the script by hand once first.</li>
+<li><strong>Expecting a Spark cluster.</strong> There is none. Your warehouse runs the SQL, and you pay its credits.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>Snowpark Connect for Spark overview: https://docs.snowflake.com/en/developer-guide/snowpark-connect/snowpark-connect-overview</li>
+<li>Run from a local IDE: https://docs.snowflake.com/en/developer-guide/snowpark-connect/snowpark-connect-local-ide</li>
+<li>Snowpark Connect reference: https://docs.snowflake.com/en/developer-guide/snowpark-connect/snowpark-connect-reference</li>
+<li>Snowpark Connect tutorial: https://docs.snowflake.com/en/developer-guide/snowpark-connect/snowpark-connect-tutorial</li>
+<li>Spark Monitoring UI: https://docs.snowflake.com/en/developer-guide/snowpark-connect/spark-monitoring-ui</li>
+<li>The <code>snowpark-connect</code> package on PyPI: https://pypi.org/project/snowpark-connect/</li>
+<li>The learn_spark course: https://github.com/marks-mentorships/learn_spark</li>
+</ul>
+</body>
+</html>

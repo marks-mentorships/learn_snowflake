@@ -108,6 +108,11 @@ stages:
               workspace: LEARN_SNOWFLAKE.WORK.COURSE_WS
               path: hello.sql
 
+      - id: snowsight_map
+        title: "A map of Snowsight"
+        type: lesson
+        file: lessons/stage0/snowsight_map.html
+
   - id: stage_1_compute_cost
     title: "Stage 1 — Compute and cost"
     items:
@@ -1616,6 +1621,11 @@ stages:
                 SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_ICEBERG
               expected: "99"
 
+      - id: horizon_catalog
+        title: "Horizon Catalog"
+        type: lesson
+        file: lessons/stage12/horizon_catalog.html
+
   - id: stage_13_cortex_ai
     title: "Stage 13 — Cortex AI"
     items:
@@ -1657,3 +1667,289 @@ stages:
         type: lesson
         file: lessons/stage14/dcm_projects.html
         quiz: quiz/stage14.yaml
+
+  - id: stage_15_observability
+    title: "Stage 15 — Observability"
+    items:
+      - id: alerts
+        title: "Alerts"
+        type: lesson
+        file: lessons/stage15/alerts.html
+
+      - id: alert_on_orders
+        title: "Create an alert and run it once"
+        type: exercise
+        lesson:   lessons/stage15/alerts.html
+        exercise: exercises/stage15/alert_on_orders.sql
+        original: originals/stage15/alert_on_orders.sql
+        hints:    hints/stage15/alert_on_orders.md
+        quiz:     quiz/stage15.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: ALERTS
+              name: ORDERS_ALERT
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: object_property
+              show: ALERTS
+              name: ORDERS_ALERT
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: state
+              expected: suspended
+            - type: query_value
+              name: the alert action ran and logged a row
+              wait_seconds: 60
+              poll_seconds: 5
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT IFF(COUNT(*) >= 1, 'yes', 'no') FROM LEARN_SNOWFLAKE.WORK.ALERT_LOG
+              expected: "yes"
+
+      - id: event_tables_and_logging
+        title: "Event tables, logging and tracing"
+        type: lesson
+        file: lessons/stage15/event_tables_and_logging.html
+
+      - id: log_from_udf
+        title: "Log and trace from a Python UDF"
+        type: exercise
+        lesson:   lessons/stage15/event_tables_and_logging.html
+        exercise: exercises/stage15/log_from_udf.sql
+        original: originals/stage15/log_from_udf.sql
+        hints:    hints/stage15/log_from_udf.md
+        quiz:     quiz/stage15.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: query_value
+              name: LOG_ORDER_SIZE wrote a log row to the event table
+              wait_seconds: 90
+              poll_seconds: 5
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT IFF(COUNT(*) >= 1, 'yes', 'no') FROM SNOWFLAKE.TELEMETRY.EVENTS
+                WHERE RECORD_TYPE = 'LOG' AND SCOPE['name'] = 'order_logger'
+                AND RESOURCE_ATTRIBUTES['snow.executable.name'] LIKE 'LOG_ORDER_SIZE%'
+                AND TIMESTAMP > DATEADD('hour', -1, SYSDATE())
+              expected: "yes"
+            - type: query_value
+              name: LOG_ORDER_SIZE wrote a trace event to the event table
+              wait_seconds: 90
+              poll_seconds: 5
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT IFF(COUNT(*) >= 1, 'yes', 'no') FROM SNOWFLAKE.TELEMETRY.EVENTS
+                WHERE RECORD_TYPE = 'SPAN_EVENT'
+                AND RESOURCE_ATTRIBUTES['snow.executable.name'] LIKE 'LOG_ORDER_SIZE%'
+                AND TIMESTAMP > DATEADD('hour', -1, SYSDATE())
+              expected: "yes"
+
+      - id: performance_and_trust
+        title: "Performance explorer and the Trust Center"
+        type: lesson
+        file: lessons/stage15/performance_and_trust.html
+
+  - id: stage_16_machine_learning
+    title: "Stage 16 — Machine learning"
+    items:
+      - id: ml_functions
+        title: "ML functions: Forecast and Anomaly Detection"
+        type: lesson
+        file: lessons/stage16/ml_functions.html
+
+      - id: forecast_orders
+        title: "Forecast daily order totals"
+        type: exercise
+        lesson:   lessons/stage16/ml_functions.html
+        exercise: exercises/stage16/forecast_orders.sql
+        original: originals/stage16/forecast_orders.sql
+        hints:    hints/stage16/forecast_orders.md
+        quiz:     quiz/stage16.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: SNOWFLAKE.ML.FORECAST
+              name: ORDERS_FORECAST
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: query_value
+              name: ORDERS_FORECAST_RESULT has 14 rows, one per forecast day
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_FORECAST_RESULT
+              expected: "14"
+            - type: query_value
+              name: ORDERS_FORECAST_RESULT has the columns TS, FORECAST, LOWER_BOUND and UPPER_BOUND
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = 'WORK' AND TABLE_NAME = 'ORDERS_FORECAST_RESULT'
+                AND COLUMN_NAME IN ('TS', 'FORECAST', 'LOWER_BOUND', 'UPPER_BOUND')
+              expected: "4"
+
+      - id: detect_anomalies
+        title: "Detect anomalies in daily order totals"
+        type: exercise
+        lesson:   lessons/stage16/ml_functions.html
+        exercise: exercises/stage16/detect_anomalies.sql
+        original: originals/stage16/detect_anomalies.sql
+        hints:    hints/stage16/detect_anomalies.md
+        quiz:     quiz/stage16.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: SNOWFLAKE.ML.ANOMALY_DETECTION
+              name: ORDERS_ANOMALY
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: query_value
+              name: ORDER_ANOMALIES has an IS_ANOMALY column
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = 'WORK' AND TABLE_NAME = 'ORDER_ANOMALIES'
+                AND COLUMN_NAME = 'IS_ANOMALY'
+              expected: "1"
+            - type: query_value
+              name: ORDER_ANOMALIES has at least 100 rows, one per test day
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT IFF(COUNT(*) >= 100, 'yes', 'no') FROM LEARN_SNOWFLAKE.WORK.ORDER_ANOMALIES
+              expected: "yes"
+
+      - id: model_registry_and_experiments
+        title: "Model Registry and Experiments"
+        type: lesson
+        file: lessons/stage16/model_registry_and_experiments.html
+
+      - id: register_model
+        title: "Register a model and log an experiment run"
+        type: exercise
+        lesson:   lessons/stage16/model_registry_and_experiments.html
+        exercise: exercises/stage16/register_model.py
+        original: originals/stage16/register_model.py
+        hints:    hints/stage16/register_model.md
+        quiz:     quiz/stage16.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: python_script
+              isolated: true
+            - type: object_exists
+              show: MODELS
+              name: ORDER_MODEL
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: object_exists
+              show: EXPERIMENTS
+              name: ORDER_EXPERIMENT
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: object_text
+              show: EXPERIMENTS
+              name: ORDER_EXPERIMENT
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: runs
+              contains: run_
+
+      - id: features_and_insights
+        title: "Feature Store, Classification and Top Insights"
+        type: lesson
+        file: lessons/stage16/features_and_insights.html
+
+  - id: stage_17_beyond_sql
+    title: "Stage 17 — Beyond SQL"
+    items:
+      - id: snowpark_connect_for_spark
+        title: "Snowpark Connect: Spark code on Snowflake"
+        type: lesson
+        file: lessons/stage17/snowpark_connect_for_spark.html
+
+      - id: spark_on_snowflake
+        title: "Run a PySpark job on Snowflake"
+        type: exercise
+        lesson:   lessons/stage17/snowpark_connect_for_spark.html
+        exercise: exercises/stage17/spark_on_snowflake.py
+        original: originals/stage17/spark_on_snowflake.py
+        hints:    hints/stage17/spark_on_snowflake.md
+        quiz:     quiz/stage17.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: python_script
+              isolated: true
+            - type: query_value
+              name: ORDERS_BY_STATUS has 5 rows, one per order status
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_BY_STATUS
+              expected: "5"
+            - type: query_value
+              name: ORDERS_BY_STATUS counts all 99 orders
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT SUM(ORDERS) FROM LEARN_SNOWFLAKE.WORK.ORDERS_BY_STATUS
+              expected: "99"
+
+      - id: code_bundles
+        title: "Code bundles: run Python from a bundle"
+        type: lesson
+        file: lessons/stage17/code_bundles.html
+
+      - id: code_bundle
+        title: "Create and run a code bundle"
+        type: exercise
+        lesson:   lessons/stage17/code_bundles.html
+        exercise: exercises/stage17/code_bundle.sql
+        original: originals/stage17/code_bundle.sql
+        hints:    hints/stage17/code_bundle.md
+        quiz:     quiz/stage17.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: last_result
+              columns: [RETURN_VALUE]
+              min_rows: 1
+            - type: query_value
+              name: SHOW CODE BUNDLES lists ORDER_REPORT in LEARN_SNOWFLAKE.WORK
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                SHOW CODE BUNDLES IN SCHEMA LEARN_SNOWFLAKE.WORK;
+                SELECT IFF(COUNT(*) >= 1, 'yes', 'no') FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+                WHERE "name" = 'ORDER_REPORT'
+              expected: "yes"
+            - type: query_value
+              name: ORDER_REPORT_RESULT has 5 rows, one per order status
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDER_REPORT_RESULT
+              expected: "5"
+
+      - id: postgres
+        title: "Snowflake Postgres"
+        type: lesson
+        file: lessons/stage17/postgres.html
+
+      - id: ingestion_beyond_copy
+        title: "Ingestion beyond COPY"
+        type: lesson
+        file: lessons/stage17/ingestion_beyond_copy.html
+
+      - id: apps_and_containers
+        title: "Apps and containers on Snowflake"
+        type: lesson
+        file: lessons/stage17/apps_and_containers.html
