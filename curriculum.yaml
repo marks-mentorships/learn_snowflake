@@ -1856,3 +1856,90 @@ stages:
         title: "Feature Store, Classification and Top Insights"
         type: lesson
         file: lessons/stage16/features_and_insights.html
+
+  - id: stage_17_beyond_sql
+    title: "Stage 17 — Beyond SQL"
+    items:
+      - id: snowpark_connect_for_spark
+        title: "Snowpark Connect: Spark code on Snowflake"
+        type: lesson
+        file: lessons/stage17/snowpark_connect_for_spark.html
+
+      - id: spark_on_snowflake
+        title: "Run a PySpark job on Snowflake"
+        type: exercise
+        lesson:   lessons/stage17/snowpark_connect_for_spark.html
+        exercise: exercises/stage17/spark_on_snowflake.py
+        original: originals/stage17/spark_on_snowflake.py
+        hints:    hints/stage17/spark_on_snowflake.md
+        quiz:     quiz/stage17.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: python_script
+              isolated: true
+            - type: query_value
+              name: ORDERS_BY_STATUS has 5 rows, one per order status
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_BY_STATUS
+              expected: "5"
+            - type: query_value
+              name: ORDERS_BY_STATUS counts all 99 orders
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT SUM(ORDERS) FROM LEARN_SNOWFLAKE.WORK.ORDERS_BY_STATUS
+              expected: "99"
+
+      - id: code_bundles
+        title: "Code bundles: run Python from a bundle"
+        type: lesson
+        file: lessons/stage17/code_bundles.html
+
+      - id: code_bundle
+        title: "Create and run a code bundle"
+        type: exercise
+        lesson:   lessons/stage17/code_bundles.html
+        exercise: exercises/stage17/code_bundle.sql
+        original: originals/stage17/code_bundle.sql
+        hints:    hints/stage17/code_bundle.md
+        quiz:     quiz/stage17.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: last_result
+              columns: [RETURN_VALUE]
+              min_rows: 1
+            - type: query_value
+              name: SHOW CODE BUNDLES lists ORDER_REPORT in LEARN_SNOWFLAKE.WORK
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                SHOW CODE BUNDLES IN SCHEMA LEARN_SNOWFLAKE.WORK;
+                SELECT IFF(COUNT(*) >= 1, 'yes', 'no') FROM TABLE(RESULT_SCAN(LAST_QUERY_ID()))
+                WHERE "name" = 'ORDER_REPORT'
+              expected: "yes"
+            - type: query_value
+              name: ORDER_REPORT_RESULT has 5 rows, one per order status
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDER_REPORT_RESULT
+              expected: "5"
+
+      - id: postgres
+        title: "Snowflake Postgres"
+        type: lesson
+        file: lessons/stage17/postgres.html
+
+      - id: ingestion_beyond_copy
+        title: "Ingestion beyond COPY"
+        type: lesson
+        file: lessons/stage17/ingestion_beyond_copy.html
+
+      - id: apps_and_containers
+        title: "Apps and containers on Snowflake"
+        type: lesson
+        file: lessons/stage17/apps_and_containers.html

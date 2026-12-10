@@ -1,0 +1,8 @@
+# The spec of the code bundle ORDER_REPORT. It must sit at the root of the bundle folder.
+# Task: set compute_type so the bundle runs on your warehouse. The docs name the value.
+bundle:
+  type: custom
+  compute_type:   # TODO: the compute type for a warehouse
+  language: python
+  compute_options:
+    runtime_version: '3.11'

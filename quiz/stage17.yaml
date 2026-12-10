@@ -1,0 +1,113 @@
+topic: stage17
+questions:
+  - id: stage17_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "The Spark exercise is a script with PEP 723 metadata that runs with uv run --script, not a file in the course environment. Why?"
+    options:
+      a: "snowpark-connect needs a connector older than 5, and the course pins version 5"
+      b: "Spark code must run in a fresh environment each time, because the session cannot be reused"
+      c: "uv cannot install a package that has a Java dependency into a shared project"
+      d: "The checker only runs scripts that have inline metadata at the top of the file"
+    answer: a
+    explanation: |
+      Every `snowpark-connect` version asks for `snowflake-connector-python` below version 5, and the course pins version 5, so adding the package would break the lock. The script's own environment avoids the conflict. The Stage 10 and Stage 16 scripts work the same way.
+    related_item: spark_on_snowflake
+
+  - id: stage17_02
+    difficulty: easy
+    type: multiple_choice
+    prompt: "An Openflow connector must read from a database on a private network, and your security team will not open an inbound firewall port. Which tool fits?"
+    options:
+      a: "The data connectivity proxy: an agent next to the data that connects out on port 443"
+      b: "A Zero-Copy connector, which reads the database in place"
+      c: "SnowConvert AI, which moves the data as it converts the code"
+      d: "COPY INTO from an external stage that points at the database host directly, with no agent"
+    answer: a
+    explanation: |
+      The data connectivity proxy exists for this case: Snowflake reaches private data without inbound ports, through an agent you run that connects out on port 443. Zero-Copy connectors are for data held by SAP, Salesforce or Workday. SnowConvert AI converts code. `COPY INTO` reads files, not a database host.
+    related_item: ingestion_beyond_copy
+
+  - id: stage17_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "Your script calls spark.table(...).groupBy(...).agg(...).write.saveAsTable(...) through Snowpark Connect. Where does the work run?"
+    options:
+      a: "On a Spark cluster that Snowflake starts for the script, which you pay for by the hour"
+      b: "In your warehouse: each step is sent to Snowflake as SQL, and the result is a table"
+      c: "On your laptop, which pulls every row through the connection and writes the table back"
+      d: "On a compute pool, because Snowpark Connect needs Snowpark Container Services"
+    answer: b
+    explanation: |
+      Snowpark Connect splits Spark into a client and a server. Your PySpark code is the client, and the server turns each step into Snowflake SQL that your warehouse runs. There is no Spark cluster, and the cost is the warehouse's credits.
+    related_item: snowpark_connect_for_spark
+
+  - id: stage17_04
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You run EXECUTE CODE BUNDLE ... ENTRYPOINT = 'main.py:run' and run() returns the string '99 orders'. What does the statement return?"
+    options:
+      a: "Two columns, status and result, as it did before 2026-11-19"
+      b: "One row with one VARCHAR column, RETURN_VALUE, that holds 99 orders"
+      c: "One row with the column RETURN_VALUE set to NULL, because only scripts return text"
+      d: "No rows, because a bundle writes its output to the event table only"
+    answer: b
+    explanation: |
+      Since 2026-11-19 the output is one row with one VARCHAR column, `RETURN_VALUE`. A function entrypoint such as `main.py:run` returns its string as it is. A script entrypoint (`main.py` without `:run`) returns `NULL`, and a failed run returns an error and no row.
+    related_item: code_bundles
+
+  - id: stage17_05
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A code bundle is a snapshot of its files. You fix main.py and PUT it again, but CREATE CODE BUNDLE IF NOT EXISTS would keep the old code. What does the exercise do?"
+    options:
+      a: "It drops the stage first, because a bundle follows the stage it was created from"
+      b: "It adds a new version of the bundle with ALTER CODE BUNDLE ... ADD VERSION"
+      c: "CREATE OR REPLACE CODE BUNDLE, so the bundle is built again from the new files"
+      d: "It runs the file twice, because the second CREATE reads the staged files again"
+    answer: c
+    explanation: |
+      The bundle keeps the files it was created from, so `IF NOT EXISTS` would leave the old `main.py` in place. `CREATE OR REPLACE` builds it again from the staged files. It drops grants on the bundle, and the course grants nothing on it. The catch-up file, which must not replace objects, uses `IF NOT EXISTS`.
+    related_item: code_bundle
+
+  - id: stage17_06
+    difficulty: hard
+    type: multiple_choice
+    prompt: "The code bundle exercise ends with EXECUTE CODE BUNDLE, and the checker reads the last statement's result. Which check does that make possible?"
+    options:
+      a: "That the result lists every row of ORDER_REPORT_RESULT, one per status"
+      b: "That the result has the columns status and result, to prove the old format is gone"
+      c: "That the result has the bundle's name in a column called NAME"
+      d: "That the result has a RETURN_VALUE column and at least one row"
+    answer: d
+    explanation: |
+      The rule `last_result` looks at the last statement of the file. For `EXECUTE CODE BUNDLE` that is one row with the column `RETURN_VALUE`. The rows of `ORDER_REPORT_RESULT` are a table the code wrote, so a separate check counts them.
+    related_item: code_bundle
+
+  - id: stage17_07
+    difficulty: medium
+    type: multiple_choice
+    prompt: "Snowflake Postgres has no exercise in the course. What is the reason the lesson gives?"
+    options:
+      a: "Postgres cannot be reached from a script, so there is nothing for the checker to read"
+      b: "Postgres instances need a Snowflake edition that no trial account has"
+      c: "An instance bills hourly for compute and for allocated storage, queried or not"
+      d: "An instance is billed per query, and a trial has no query allowance left after Stage 16"
+    answer: c
+    explanation: |
+      The docs bill an instance per instance: compute in credits per hour by size, plus storage on the allocated gigabytes, plus data transfer. A running instance spends a small trial balance. The docs do not say what is billed while an instance is stopped, nor whether a trial can create one.
+    related_item: postgres
+
+  - id: stage17_08
+    difficulty: hard
+    type: multiple_choice
+    prompt: "A Snowpark Container Services compute pool sits with no service running. In which states does the docs say it is billed?"
+    options:
+      a: "Only ACTIVE, since an idle pool runs no containers"
+      b: "Only while it is STARTING, since that is when nodes are provisioned"
+      c: "Never, until a service runs on it, since billing follows services"
+      d: "IDLE, ACTIVE, STOPPING and RESIZING, but not STARTING or SUSPENDED"
+    answer: d
+    explanation: |
+      A pool is billed in the `IDLE`, `ACTIVE`, `STOPPING` and `RESIZING` states, and not in `STARTING` or `SUSPENDED`. An idle pool with no service still costs credits, so you set `AUTO_SUSPEND` to let it suspend.
+    related_item: apps_and_containers

@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Ingestion beyond COPY</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Ingestion beyond COPY</h1>
+<blockquote>
+<p><strong>Read along.</strong> This lesson has no exercise and no check. Nothing here is run by the course. For each tool, the lesson says what it is, when you would use it, and why you cannot try it on the trial account you use here.</p>
+</blockquote>
+<p>In Stage 3 you loaded files with <code>PUT</code> and <code>COPY INTO</code>, and you saw the <strong>Ingestion &gt; Add data</strong> and <strong>Ingestion &gt; Copy history</strong> pages. That covers files. Most company data is not in files: it sits in SaaS tools, in databases, on private networks, or in another vendor&rsquo;s platform. The <strong>Ingestion</strong> menu has four more pages for those cases.</p>
+<table>
+<thead>
+<tr>
+<th>Menu page</th>
+<th>What it is for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ingestion &gt; Openflow</td>
+<td>Connectors that move data from many sources into Snowflake</td>
+</tr>
+<tr>
+<td>Ingestion &gt; Data connectivity proxy</td>
+<td>A safe route from Snowflake to a private network</td>
+</tr>
+<tr>
+<td>Ingestion &gt; Zero-Copy</td>
+<td>Query another platform&rsquo;s data in place, with no copy</td>
+</tr>
+<tr>
+<td>Ingestion &gt; Migrations</td>
+<td>Convert code from another warehouse to Snowflake SQL</td>
+</tr>
+</tbody>
+</table>
+<h2>Openflow</h2>
+<p><strong>Openflow</strong> is a managed integration service built on Apache NiFi. The docs describe it as a service that connects any data source and any destination, for structured and unstructured data, in batch and streaming modes, with change data capture (CDC) replication and near real-time ingestion.</p>
+<ul>
+<li><strong>Where it runs.</strong> Two ways. In <strong>BYOC</strong> (bring your own cloud) the data plane runs in your own cloud account, and Snowflake manages the control plane (AWS commercial regions). In the <strong>Snowflake deployment</strong> it runs on Snowpark Container Services inside Snowflake, so it needs a compute pool (AWS, Azure and GCP commercial regions, with some exceptions).</li>
+<li><strong>Connectors.</strong> The docs list, among others: Google Drive, Google BigQuery, HubSpot, Jira Cloud, Kafka, Kinesis Data Streams, MongoDB, MySQL, Oracle, PostgreSQL, Salesforce Bulk API, SharePoint, Shopify, Slack, SQL Server and Workday.</li>
+<li><strong>Cost.</strong> In BYOC you pay your cloud for compute, infrastructure and storage. In the Snowflake deployment you pay for uptime and compute through the compute pool.</li>
+<li><strong>When to use it.</strong> A source has a connector and you want a managed pipeline: a database replicated by CDC, a SaaS tool on a schedule, a Kafka topic.</li>
+<li><strong>Why not on your trial.</strong> The trial page lists Snowflake Openflow as not available for trial accounts. The Openflow docs say to contact your Snowflake account team to enable it.</li>
+</ul>
+<h2>Data connectivity proxy</h2>
+<p>Some data sits on a private network: on premises, or in a VPC with no public address. The <strong>data connectivity proxy</strong> lets Snowflake reach it without opening inbound firewall ports. You run a lightweight agent next to the data. The agent makes one outbound connection on port 443.</p>
+<ul>
+<li><strong>What you need.</strong> A Linux host (kernel 5.x or later) with Docker or another OCI-compatible container runtime, at least 1 vCPU and 512 MB of memory, outbound access on port 443, and network access to the data source. Kubernetes is not required. The role needs <code>CREATE DATA CONNECTIVITY PROXY</code>, which <code>ACCOUNTADMIN</code> has.</li>
+<li><strong>How it connects.</strong> You create the proxy object, generate a bootstrap token, deploy the agent, and check with <code>DESCRIBE</code>. A network rule in <code>DATA_CONNECTIVITY_PROXY_EGRESS</code> mode names the host and port that must go through the proxy.</li>
+<li><strong>Where it works.</strong> The docs say it is available on AWS, Azure and Google Cloud in Standard, Enterprise and Business Critical editions, and it is currently for use with Openflow.</li>
+<li><strong>When to use it.</strong> An Openflow connector must read from a private database, and your security team will not open a port.</li>
+<li><strong>Why not on your trial.</strong> It exists for Openflow, which a trial lacks. It also needs a Linux host with a private data source behind it, which this course does not have. The page does not state a trial limit of its own.</li>
+</ul>
+<h2>Zero-Copy connectors</h2>
+<p>A zero-copy connector lets you query another platform&rsquo;s data from Snowflake without copying it. The data stays where it is. There is no pipeline to build and no second copy to pay for or to keep in step. The docs say Snowflake contacts the source on each <code>SELECT</code> for the Workday connector, so queries return fresh data. Access is governed in Snowflake like other data.</p>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>What the docs describe</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SAP Business Data Cloud (BDC)</td>
+<td>Two offerings. <strong>SAP Snowflake</strong> is for new customers: Snowflake runs inside SAP BDC as a certified solution extension. <strong>BDC Connect for Snowflake</strong> is for existing Snowflake customers: it shares SAP BDC data products into their account without duplicating the data. Generally available in AWS, Azure and GCP commercial regions, and not in VPS, government regions or China.</td>
+</tr>
+<tr>
+<td>Salesforce Data Cloud</td>
+<td>You create a Zero-Copy connector in Snowflake and get an Enrollment ID. A Salesforce admin uses it to create a Data Share Target, links data shares to it, and you query the data in Snowflake. The docs still use the name Data Cloud.</td>
+</tr>
+<tr>
+<td>Workday Data Cloud</td>
+<td>An account admin creates a Zero-Copy connector and signs in to the Workday tenant. The data appears in a catalog-linked database, and each Workday namespace is a schema. A release note dated 2026-10-07 announces general availability.</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>When to use it.</strong> The data belongs to a system you license, and a copy would be stale, large or hard to govern.</li>
+<li><strong>Why not on your trial.</strong> Each connector needs the other side: an SAP BDC tenant, a Salesforce Data Cloud org or a Workday tenant, with that vendor&rsquo;s license and an admin on that side. The course has none of them. The trial page does not list Zero-Copy as blocked, so the limit is the missing partner system, not the trial.</li>
+</ul>
+<h2>Migrations and SnowConvert AI</h2>
+<p><strong>SnowConvert AI</strong> helps you move code from another data platform to Snowflake. It analyzes your existing SQL code and converts it to Snowflake SQL. The docs list as sources: Teradata, Oracle, SQL Server, Sybase IQ, Redshift, Azure Synapse, Spark SQL, Databricks SQL, BigQuery, PostgreSQL, Vertica, Hive and IBM DB2. The Snowsight page is <strong>Ingestion &gt; Migrations</strong>.</p>
+<ul>
+<li><strong>When to use it.</strong> You have a warehouse full of stored procedures and views written in another dialect, and you do not want to rewrite them by hand.</li>
+<li><strong>Why not on your trial.</strong> The course has no source warehouse to convert. The overview page does not say how to obtain the tool or what it costs, so this lesson does not say either. It does say that Snowflake recommends the Snowflake AIM Agent for Data Warehouses for migration projects.</li>
+</ul>
+<h2>Choosing</h2>
+<table>
+<thead>
+<tr>
+<th>Your data</th>
+<th>Reach for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Files in a stage or a bucket</td>
+<td><code>COPY INTO</code> (Stage 3), or Snowpipe</td>
+</tr>
+<tr>
+<td>A SaaS tool, a database, a stream</td>
+<td>An Openflow connector</td>
+</tr>
+<tr>
+<td>A database on a private network</td>
+<td>Openflow with the data connectivity proxy</td>
+</tr>
+<tr>
+<td>Data in SAP, Salesforce or Workday</td>
+<td>A Zero-Copy connector</td>
+</tr>
+<tr>
+<td>SQL code written for another warehouse</td>
+<td>SnowConvert AI under Migrations</td>
+</tr>
+</tbody>
+</table>
+<h2>Further reading</h2>
+<ul>
+<li>Openflow: https://docs.snowflake.com/en/user-guide/data-integration/openflow/about</li>
+<li>Openflow with the data connectivity proxy: https://docs.snowflake.com/en/user-guide/data-integration/openflow/setup-openflow-spcs-dcp</li>
+<li>Data connectivity proxy: https://docs.snowflake.com/en/user-guide/data-connectivity-proxy</li>
+<li>SAP zero-copy integration: https://docs.snowflake.com/en/user-guide/data-integration/zero-copy/about-sap-snowflake</li>
+<li>Salesforce Data Cloud zero-copy integration: https://docs.snowflake.com/en/user-guide/data-integration/zero-copy/about-salesforce-datacloud</li>
+<li>Workday Data Cloud zero-copy integration: https://docs.snowflake.com/en/user-guide/data-integration/zero-copy/about-workday-datacloud</li>
+<li>Workday Data Cloud release note: https://docs.snowflake.com/en/release-notes/2026/other/2026-10-07-workday-data-cloud-zerocopy-ga</li>
+<li>SnowConvert AI: https://docs.snowflake.com/en/migrations/snowconvert-docs/overview</li>
+<li>Trial accounts: https://docs.snowflake.com/en/user-guide/admin-trial-account</li>
+</ul>
+</body>
+</html>

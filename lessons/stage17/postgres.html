@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Snowflake Postgres</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>Snowflake Postgres</h1>
+<blockquote>
+<p><strong>Read along.</strong> This lesson has no exercise and no check. The SQL below is an example to read. Nothing here is run by the course.</p>
+</blockquote>
+<p>Everything in the course so far is an analytical database: it is built to scan many rows and aggregate them. An application that serves users does the opposite. It reads and writes a few rows at a time, many times a second, and each call must be fast. That workload is <strong>OLTP</strong>, and the usual database for it is Postgres.</p>
+<p><strong>Snowflake Postgres</strong> lets you create and run Postgres instances from Snowflake. The docs say each instance runs a Postgres server on a dedicated, Snowflake-managed virtual machine, and you connect with any standard Postgres client. The docs position it as a transactional database for operational applications with high-concurrency reads and writes and low latency. Pooling is built in with PgBouncer. Existing Postgres tools, ORMs and SQL clients should work without code changes. Major versions 16, 17 and 18 are available, on AWS and Microsoft Azure in many regions (not Google Cloud).</p>
+<p>In Snowsight the page is <strong>Manage &gt; Postgres</strong>.</p>
+<h2>What you gain</h2>
+<p>Your application&rsquo;s database and your analytics sit in one platform: one account, one set of roles and one bill. The Postgres tables stay Postgres tables. They are not Snowflake tables, so you still load their data into Snowflake to analyze it with the tools from the earlier stages.</p>
+<h2>What it costs</h2>
+<p>An instance is billed per instance, not per query, for as long as it exists. That is the reason this stage has no Postgres exercise. A trial account has a fixed credit balance, and an always-on instance spends it while you read.</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>How it is billed, from the docs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Compute</td>
+<td>Credits per hour, by the instance size (<code>COMPUTE_FAMILY</code>). The sizes come in three tiers: burstable, standard and memory-optimized.</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>On the storage you <strong>allocate</strong> (<code>STORAGE_SIZE_GB</code>, from 10 to 65,535 GB), at a flat monthly rate per TB. Storage is billed apart from compute.</td>
+</tr>
+<tr>
+<td>Data transfer</td>
+<td>Billed as well.</td>
+</tr>
+</tbody>
+</table>
+<p>The credit and storage rates are in the Service Consumption Table, and the docs pages do not repeat the numbers. The pages also do not say what is billed while an instance is stopped, and they do not say if a trial can create an instance. So the rule for you: do not create one to try it out. If you do, look up the rates first and drop the instance when you finish.</p>
+<p>Usage shows up in two views: <code>POSTGRES_COMPUTE_USAGE_HISTORY</code> and <code>POSTGRES_STORAGE_USAGE_HISTORY</code>.</p>
+<h2>What creating one looks like</h2>
+<p>Read this, do not run it:</p>
+<pre><code class="language-sql">CREATE POSTGRES INSTANCE my_postgres
+  COMPUTE_FAMILY = 'STANDARD_S'
+  STORAGE_SIZE_GB = 50
+  AUTHENTICATION_AUTHORITY = POSTGRES;
+</code></pre>
+<ul>
+<li>A role needs the account privilege <code>CREATE POSTGRES INSTANCE</code>. By default only <code>ACCOUNTADMIN</code> has it.</li>
+<li>The statement returns credentials for the instance&rsquo;s access roles. They cannot be fetched again, so you save them when you get them.</li>
+<li>A new instance accepts no connections until you attach a network policy with <code>ALTER POSTGRES INSTANCE</code>.</li>
+<li>Then you connect with <code>psql</code> or any Postgres client, as you would to any Postgres server.</li>
+</ul>
+<h2>When to choose it</h2>
+<table>
+<thead>
+<tr>
+<th>You need</th>
+<th>Use</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Aggregate millions of rows, join large tables</td>
+<td>A Snowflake table and a warehouse</td>
+</tr>
+<tr>
+<td>A web app that updates single rows all day</td>
+<td>Snowflake Postgres, or your own Postgres</td>
+</tr>
+<tr>
+<td>A Streamlit or reporting app on Snowflake data</td>
+<td>Snowflake tables, as in Stage 11</td>
+</tr>
+</tbody>
+</table>
+<h2>Further reading</h2>
+<ul>
+<li>Snowflake Postgres: https://docs.snowflake.com/en/user-guide/snowflake-postgres/about</li>
+<li>Postgres cost: https://docs.snowflake.com/en/user-guide/snowflake-postgres/postgres-cost</li>
+<li>CREATE POSTGRES INSTANCE: https://docs.snowflake.com/en/sql-reference/sql/create-postgres-instance</li>
+</ul>
+</body>
+</html>
