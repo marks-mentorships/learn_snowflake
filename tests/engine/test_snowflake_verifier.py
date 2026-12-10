@@ -197,6 +197,52 @@ def test_query_value_uses_last_statement(tmp_path):
     assert "42" in result.tests[0].message
 
 
+class QueryValueSequence(FakeConnection):
+    """Answers the query containing `EVENTS` with the next value in `values`, repeating the last one."""
+
+    def __init__(self, values: list):
+        super().__init__()
+        self.values = list(values)
+
+    def execute_string(self, sql_text: str, remove_comments: bool = False):
+        if "EVENTS" not in sql_text:
+            return super().execute_string(sql_text, remove_comments)
+        self.executed.append(sql_text.strip())
+        value = self.values.pop(0) if len(self.values) > 1 else self.values[0]
+        return [FakeCursor(["N"], [(value,)])]
+
+
+def test_query_value_wait_seconds_polls_until_value_matches(tmp_path, clock):
+    conn = QueryValueSequence([0, 0, 3])
+    rule = {"type": "query_value", "sql": "SELECT COUNT(*) FROM EVENTS", "expected": 3,
+            "wait_seconds": 30, "poll_seconds": 5}
+    result = run(tmp_path, [rule], conn)
+    assert result.passed, result.tests
+    assert len([s for s in conn.executed if "EVENTS" in s]) == 3
+    assert clock.sleeps == [5, 5]
+
+
+def test_query_value_wait_seconds_timeout_names_last_value(tmp_path, clock):
+    conn = QueryValueSequence([0])
+    rule = {"type": "query_value", "sql": "SELECT COUNT(*) FROM EVENTS", "expected": 3,
+            "wait_seconds": 12, "poll_seconds": 5}
+    result = run(tmp_path, [rule], conn)
+    assert not result.passed
+    message = result.failed_tests[0].message
+    assert "expected 3" in message and "got 0" in message
+    assert "press v again" in message.lower()
+    assert sum(clock.sleeps) == 12
+
+
+def test_query_value_without_wait_seconds_runs_once(tmp_path, clock):
+    conn = QueryValueSequence([0])
+    rule = {"type": "query_value", "sql": "SELECT COUNT(*) FROM EVENTS", "expected": 3}
+    result = run(tmp_path, [rule], conn)
+    assert not result.passed
+    assert len([s for s in conn.executed if "EVENTS" in s]) == 1
+    assert clock.sleeps == []
+
+
 def test_last_result_checks_columns_and_rows(tmp_path):
     sql = "SELECT region, total FROM WORK.SALES;"
     conn = FakeConnection({"FROM WORK.SALES": (["REGION", "TOTAL"], [("EU", 1), ("US", 2)])})

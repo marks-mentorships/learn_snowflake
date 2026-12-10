@@ -18,7 +18,10 @@ Rule types:
     the first row of the last statement equals `expected`. With `as_role`, the
     session first switches to that role (`USE ROLE`, then `USE SECONDARY ROLES
     NONE`, so only that role applies) and afterwards, even if the query fails,
-    goes back to the primary and secondary roles it started with.
+    goes back to the primary and secondary roles it started with. With
+    `wait_seconds` (default 0, one run) the query is repeated every
+    `poll_seconds` (default 5) until it matches or the time is up, for data that
+    arrives late, such as event-table rows.
   - last_result: the last `run_file` result has every name in `columns`
     (case-insensitive) and at least `min_rows` rows.
   - workspace_file_exists: `LIST 'snow://workspace/{workspace}/versions/head/'`
@@ -337,22 +340,29 @@ def _check_query_value(ctx: CheckContext, rule: dict) -> list[TestResult]:
     label = rule.get("name") or f"query returns {expected}"
     role = rule.get("as_role")
     as_role = f" as {role}" if role else ""
-    try:
-        if role:
-            with _acting_as(ctx.conn, role):
+    wait, poll = float(rule.get("wait_seconds", 0)), float(rule.get("poll_seconds", 5))
+    deadline = _clock() + wait
+    while True:
+        try:
+            if role:
+                with _acting_as(ctx.conn, role):
+                    _, rows = _run(ctx.conn, rule["sql"])
+            else:
                 _, rows = _run(ctx.conn, rule["sql"])
-        else:
-            _, rows = _run(ctx.conn, rule["sql"])
-    except Exception as e:
-        if not role:
-            raise
-        return [TestResult(name=label, passed=False, message=f"the query failed as {role}: {e}")]
+        except Exception as e:
+            if not role:
+                raise
+            return [TestResult(name=label, passed=False, message=f"the query failed as {role}: {e}")]
+        if rows and _same(rows[0][0], expected):
+            return [TestResult(name=label, passed=True)]
+        remaining = deadline - _clock()
+        if remaining <= 0:
+            break
+        _sleep(min(poll, remaining))
+    waited = f" after {wait:g} s. Give it a minute, then press v again" if wait else ""
     if not rows:
-        return [TestResult(name=label, passed=False, message=f"expected {expected!r} but the query returned no rows{as_role}")]
-    actual = rows[0][0]
-    if _same(actual, expected):
-        return [TestResult(name=label, passed=True)]
-    return [TestResult(name=label, passed=False, message=f"expected {expected!r}, got {actual!r}{as_role}")]
+        return [TestResult(name=label, passed=False, message=f"expected {expected!r} but the query returned no rows{as_role}{waited}")]
+    return [TestResult(name=label, passed=False, message=f"expected {expected!r}, got {rows[0][0]!r}{as_role}{waited}")]
 
 
 def _check_last_result(ctx: CheckContext, rule: dict) -> list[TestResult]:
