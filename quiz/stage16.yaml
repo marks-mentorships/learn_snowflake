@@ -1,0 +1,113 @@
+topic: stage16
+questions:
+  - id: stage16_01
+    difficulty: easy
+    type: multiple_choice
+    prompt: "You train a forecast model on a view of daily totals. Which type must the timestamp column have, according to the CREATE SNOWFLAKE.ML.FORECAST docs?"
+    options:
+      a: TIMESTAMP_NTZ, so a DATE column is cast with ::TIMESTAMP_NTZ in the view
+      b: DATE, since the data has one row per day
+      c: VARCHAR in ISO format, since the function parses the text itself and picks the step
+      d: Any type that sorts correctly, because the function converts it before training
+    answer: a
+    explanation: |
+      The create page lists only `TIMESTAMP_NTZ` for the timestamp column, which is why the view casts `O_ORDERDATE::TIMESTAMP_NTZ`. The target column must be numeric.
+    related_item: ml_functions
+
+  - id: stage16_02
+    difficulty: medium
+    type: multiple_choice
+    prompt: "The forecast exercise uses CREATE SNOWFLAKE.ML.FORECAST IF NOT EXISTS. You run the file a second time. What happens to the model?"
+    options:
+      a: It is kept and nothing is trained again, because models cannot be changed
+      b: It is trained again on the same view, and the old model is dropped first
+      c: It learns from the rows added since the first run and keeps the old rows too
+      d: The statement fails with an error, because the model already exists in the schema
+    answer: a
+    explanation: |
+      Models are immutable. `IF NOT EXISTS` keeps the old one, so the second run pays nothing to train. To train on changed data you drop the model with `DROP SNOWFLAKE.ML.FORECAST` and run the file again.
+    related_item: forecast_orders
+
+  - id: stage16_03
+    difficulty: medium
+    type: multiple_choice
+    prompt: "The anomaly exercise trains on the days before 1998-01-01 and detects on the days from 1998-01-01. Why two separate views?"
+    options:
+      a: A view can hold only one model, so each model needs its own view
+      b: The docs require the days you test to come after the days you trained on
+      c: The model reads training rows faster from a view that holds fewer rows than the table
+      d: DETECT_ANOMALIES can only read a view that has no rows in common with TPCH
+    answer: b
+    explanation: |
+      The test timestamps must be later than the training timestamps. Splitting the series by date makes the two views and keeps them apart.
+    related_item: detect_anomalies
+
+  - id: stage16_04
+    difficulty: medium
+    type: multiple_choice
+    prompt: "You have no rows that are marked as known anomalies. What do you pass as LABEL_COLNAME in CREATE SNOWFLAKE.ML.ANOMALY_DETECTION?"
+    options:
+      a: NULL, which turns the label off
+      b: An empty string, which trains the model without labels
+      c: The name of the target column, so the model labels its own values
+      d: Nothing, because the argument is optional and the model skips it
+    answer: b
+    explanation: |
+      `LABEL_COLNAME` is a required argument. It names a Boolean column of known anomalies. With none, pass `''` and the model trains without labels.
+    related_item: detect_anomalies
+
+  - id: stage16_05
+    difficulty: medium
+    type: multiple_choice
+    prompt: "A role that is not ACCOUNTADMIN and does not own LEARN_SNOWFLAKE.WORK must create a forecast model there. Which grant is the one that allows it?"
+    options:
+      a: GRANT CREATE TABLE ON SCHEMA, because a model is stored as a table
+      b: GRANT SELECT ON ALL TABLES IN SCHEMA, which lets the role read the data it trains on
+      c: GRANT CREATE SNOWFLAKE.ML.FORECAST ON SCHEMA, plus USAGE on database and schema
+      d: GRANT USAGE ON ACCOUNT, which covers every object type the role may create
+    answer: c
+    explanation: |
+      The docs name the schema privilege `CREATE SNOWFLAKE.ML.FORECAST`, together with `USAGE` on the database and schema. The role needs `SELECT` on the training data and `USAGE` on a warehouse as well, but they do not allow creating the model.
+    related_item: ml_functions
+
+  - id: stage16_06
+    difficulty: medium
+    type: multiple_choice
+    prompt: "register_model.py logs a model with a version name built from the clock. Why not use a fixed name such as V1?"
+    options:
+      a: A fixed name is rejected, because version names must start with a date
+      b: Snowflake keeps only the newest version of a model, so a fixed name would overwrite the older one
+      c: The name and version must be unique in the schema, and a repeat run would reuse one
+      d: The warehouse caches the version name and fails the next run that uses it
+    answer: c
+    explanation: |
+      The docs say the combination of model name and version name must be unique in the schema, and they do not say what a repeat does. A new name on every run avoids the question, and the script can run again.
+    related_item: register_model
+
+  - id: stage16_07
+    difficulty: hard
+    type: multiple_choice
+    prompt: "In register_model.py the training code logs params and metrics inside `with exp.start_run(...)`. What does leaving the with block do to the run?"
+    options:
+      a: It leaves the run paused, so the next call to start_run resumes it
+      b: It deletes the run, because only runs that logged a model are kept in the experiment
+      c: It keeps the run open until you call exp.delete_run on it
+      d: It ends the run as FINISHED, or FAILED if the code inside raised an error
+    answer: d
+    explanation: |
+      The `with` block ends the run. A run in a final state (`FINISHED`, `FAILED` or `CANCELLED`) cannot be changed or resumed, so each attempt gets its own run name.
+    related_item: model_registry_and_experiments
+
+  - id: stage16_08
+    difficulty: hard
+    type: multiple_choice
+    prompt: "Why is register_model.py a script with inline metadata run by uv run --script, and not code in the course environment?"
+    options:
+      a: Scripts run faster than code that uses the course environment
+      b: Snowflake requires the Registry to be called from a script file and not from a module
+      c: scikit-learn cannot be installed next to the Snowpark package that the course already uses
+      d: snowflake-ml-python needs a connector older than 5, and the course environment pins 5
+    answer: d
+    explanation: |
+      `snowflake-ml-python` needs `snowflake-connector-python` older than version 5, and the course pins version 5. The script's own environment holds the older connector, and the course environment stays as it is.
+    related_item: register_model

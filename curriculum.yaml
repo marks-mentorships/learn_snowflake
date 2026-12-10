@@ -1744,3 +1744,115 @@ stages:
         title: "Performance explorer and the Trust Center"
         type: lesson
         file: lessons/stage15/performance_and_trust.html
+
+  - id: stage_16_machine_learning
+    title: "Stage 16 — Machine learning"
+    items:
+      - id: ml_functions
+        title: "ML functions: Forecast and Anomaly Detection"
+        type: lesson
+        file: lessons/stage16/ml_functions.html
+
+      - id: forecast_orders
+        title: "Forecast daily order totals"
+        type: exercise
+        lesson:   lessons/stage16/ml_functions.html
+        exercise: exercises/stage16/forecast_orders.sql
+        original: originals/stage16/forecast_orders.sql
+        hints:    hints/stage16/forecast_orders.md
+        quiz:     quiz/stage16.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: SNOWFLAKE.ML.FORECAST
+              name: ORDERS_FORECAST
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: query_value
+              name: ORDERS_FORECAST_RESULT has 14 rows, one per forecast day
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.WORK.ORDERS_FORECAST_RESULT
+              expected: "14"
+            - type: query_value
+              name: ORDERS_FORECAST_RESULT has the columns TS, FORECAST, LOWER_BOUND and UPPER_BOUND
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = 'WORK' AND TABLE_NAME = 'ORDERS_FORECAST_RESULT'
+                AND COLUMN_NAME IN ('TS', 'FORECAST', 'LOWER_BOUND', 'UPPER_BOUND')
+              expected: "4"
+
+      - id: detect_anomalies
+        title: "Detect anomalies in daily order totals"
+        type: exercise
+        lesson:   lessons/stage16/ml_functions.html
+        exercise: exercises/stage16/detect_anomalies.sql
+        original: originals/stage16/detect_anomalies.sql
+        hints:    hints/stage16/detect_anomalies.md
+        quiz:     quiz/stage16.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: run_file
+            - type: object_exists
+              show: SNOWFLAKE.ML.ANOMALY_DETECTION
+              name: ORDERS_ANOMALY
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: query_value
+              name: ORDER_ANOMALIES has an IS_ANOMALY column
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT COUNT(*) FROM LEARN_SNOWFLAKE.INFORMATION_SCHEMA.COLUMNS
+                WHERE TABLE_SCHEMA = 'WORK' AND TABLE_NAME = 'ORDER_ANOMALIES'
+                AND COLUMN_NAME = 'IS_ANOMALY'
+              expected: "1"
+            - type: query_value
+              name: ORDER_ANOMALIES has at least 100 rows, one per test day
+              sql: >-
+                USE ROLE ACCOUNTADMIN;
+                USE WAREHOUSE LEARN_WH;
+                SELECT IFF(COUNT(*) >= 100, 'yes', 'no') FROM LEARN_SNOWFLAKE.WORK.ORDER_ANOMALIES
+              expected: "yes"
+
+      - id: model_registry_and_experiments
+        title: "Model Registry and Experiments"
+        type: lesson
+        file: lessons/stage16/model_registry_and_experiments.html
+
+      - id: register_model
+        title: "Register a model and log an experiment run"
+        type: exercise
+        lesson:   lessons/stage16/model_registry_and_experiments.html
+        exercise: exercises/stage16/register_model.py
+        original: originals/stage16/register_model.py
+        hints:    hints/stage16/register_model.md
+        quiz:     quiz/stage16.yaml
+        verifier: snowflake
+        snowflake_checks:
+          rules:
+            - type: python_script
+              isolated: true
+            - type: object_exists
+              show: MODELS
+              name: ORDER_MODEL
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: object_exists
+              show: EXPERIMENTS
+              name: ORDER_EXPERIMENT
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+            - type: object_text
+              show: EXPERIMENTS
+              name: ORDER_EXPERIMENT
+              in: SCHEMA LEARN_SNOWFLAKE.WORK
+              column: runs
+              contains: run_
+
+      - id: features_and_insights
+        title: "Feature Store, Classification and Top Insights"
+        type: lesson
+        file: lessons/stage16/features_and_insights.html

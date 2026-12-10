@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>ML functions: Forecast and Anomaly Detection</title>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;max-width:860px;margin:48px auto;padding:0 24px;color:#1a1a1a;line-height:1.6}
+h1,h2,h3{margin-top:2em}code{background:#f0f0f0;padding:2px 6px;border-radius:4px;font-size:.9em}
+pre{background:#f0f0f0;padding:16px;border-radius:6px;overflow-x:auto}pre code{background:none;padding:0}
+img{max-width:100%;border-radius:6px;margin:16px auto;display:block}
+blockquote{border-left:4px solid #ccc;margin:0;padding:4px 16px;color:#555}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8px 12px;text-align:left}th{background:#f0f0f0}</style>
+</head>
+<body>
+<h1>ML functions: Forecast and Anomaly Detection</h1>
+<p>An <strong>ML function</strong> is machine learning you run from SQL. You give it a table, it trains a model on it, and you ask the model questions with a <code>SELECT</code>. You write no Python and manage no model files. This lesson covers the two time-series functions, Forecast and Anomaly Detection. The next lessons cover the Model Registry, Experiments, Classification, Top Insights and the Feature Store.</p>
+<p>In Snowsight the page for these functions is <strong>Machine learning &gt; Functions</strong>. The course uses SQL, so you can see exactly what each step does.</p>
+<h2>Cost and cards</h2>
+<p>ML functions run on your warehouse. The docs say training runs on the warehouse that runs the call, so you pay its credits while the model trains. The trained model is stored in your schema, and the docs say unused models add storage cost, so you delete the ones you no longer need. The data here is small: about 2,400 daily rows. A 100,000-row series takes about 400 seconds on an <code>XSMALL</code> warehouse with evaluation off, so for this course <code>LEARN_WH</code> is enough. For large data the docs recommend a Snowpark-optimized warehouse.</p>
+<p>About trial accounts: the docs do not list a card requirement for ML functions, the Registry or Experiments. They say Snowflake ML features are not AI features, and the trial page says AI features are disabled until you add a card. The docs do not state this for trials in so many words, so if a statement in this stage fails with a message about a card or about features being disabled, read the message in full and press v again after you have fixed what it names.</p>
+<h2>The data</h2>
+<p>Both exercises use one series, the daily total of <code>O_TOTALPRICE</code> in the sample table <code>SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.ORDERS</code>. The sample dates run from 1992-01-01 to 1998-08-02. One row per day, two columns:</p>
+<pre><code class="language-sql">CREATE OR REPLACE VIEW LEARN_SNOWFLAKE.WORK.DAILY_ORDER_TOTALS AS
+  SELECT O_ORDERDATE::TIMESTAMP_NTZ AS TS, SUM(O_TOTALPRICE) AS TOTAL
+  FROM SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.ORDERS
+  GROUP BY O_ORDERDATE;
+</code></pre>
+<p>Two rules from the docs shape that view. The timestamp column must be <code>TIMESTAMP_NTZ</code>, which is why the date is cast. The target must be numeric. A series needs at least 12 rows.</p>
+<h2>Forecast</h2>
+<pre><code class="language-sql">CREATE SNOWFLAKE.ML.FORECAST IF NOT EXISTS LEARN_SNOWFLAKE.WORK.ORDERS_FORECAST(
+  INPUT_DATA =&gt; TABLE(LEARN_SNOWFLAKE.WORK.DAILY_ORDER_TOTALS),
+  TIMESTAMP_COLNAME =&gt; 'TS',
+  TARGET_COLNAME =&gt; 'TOTAL');
+</code></pre>
+<p>This trains a model and stores it as an object, <code>ORDERS_FORECAST</code>, in the schema. The model is called a forecast instance. Training happens in this statement and takes a minute or two here.</p>
+<p>You ask the model for a forecast with its <code>FORECAST</code> method:</p>
+<pre><code class="language-sql">SELECT * FROM TABLE(LEARN_SNOWFLAKE.WORK.ORDERS_FORECAST!FORECAST(FORECASTING_PERIODS =&gt; 14));
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>SERIES</code></td>
+<td>The series name, for data that holds several series.</td>
+</tr>
+<tr>
+<td><code>TS</code></td>
+<td>The forecast timestamp, one per period.</td>
+</tr>
+<tr>
+<td><code>FORECAST</code></td>
+<td>The predicted value.</td>
+</tr>
+<tr>
+<td><code>LOWER_BOUND</code>, <code>UPPER_BOUND</code></td>
+<td>The prediction interval. The default interval is 0.95.</td>
+</tr>
+</tbody>
+</table>
+<p>The exercise saves the result with <code>CREATE OR REPLACE TABLE ... AS SELECT * FROM TABLE(...)</code>, so the forecast stays after the model is gone.</p>
+<p>Models are <strong>immutable</strong>: you cannot add data to one. To change the training data, drop the model and train a new one. That is why the exercise uses <code>IF NOT EXISTS</code>: a re-run keeps the model it has, and does not pay to train again.</p>
+<pre><code class="language-sql">SHOW SNOWFLAKE.ML.FORECAST LIKE 'ORDERS_FORECAST' IN SCHEMA LEARN_SNOWFLAKE.WORK;
+DROP SNOWFLAKE.ML.FORECAST LEARN_SNOWFLAKE.WORK.ORDERS_FORECAST;
+</code></pre>
+<p><code>SHOW</code> has the columns <code>created_on</code>, <code>name</code>, <code>database_name</code>, <code>schema_name</code>, <code>current_version</code>, <code>comment</code> and <code>owner</code>. The check in the exercise uses it.</p>
+<p>A forecast of daily order totals from a sample table is a demo: the sample data has no real business behind it. The shape of the work is what carries over to your own tables.</p>
+<h2>Anomaly Detection</h2>
+<p>Forecast asks what comes next. Anomaly Detection asks which days in a stretch of data are not what the model expected.</p>
+<pre><code class="language-sql">CREATE OR REPLACE SNOWFLAKE.ML.ANOMALY_DETECTION LEARN_SNOWFLAKE.WORK.ORDERS_ANOMALY(
+  INPUT_DATA =&gt; TABLE(LEARN_SNOWFLAKE.WORK.ORDER_TOTALS_TRAIN),
+  TIMESTAMP_COLNAME =&gt; 'TS',
+  TARGET_COLNAME =&gt; 'TOTAL',
+  LABEL_COLNAME =&gt; '');
+</code></pre>
+<p><code>LABEL_COLNAME</code> is required. It names a Boolean column that marks days you already know were anomalies. With no such column you pass an empty string, and the model trains without labels.</p>
+<pre><code class="language-sql">SELECT * FROM TABLE(LEARN_SNOWFLAKE.WORK.ORDERS_ANOMALY!DETECT_ANOMALIES(
+  INPUT_DATA =&gt; TABLE(LEARN_SNOWFLAKE.WORK.ORDER_TOTALS_TEST),
+  TIMESTAMP_COLNAME =&gt; 'TS',
+  TARGET_COLNAME =&gt; 'TOTAL'));
+</code></pre>
+<p>You train on one set of days and detect on another, and the docs require the detection timestamps to come after the training timestamps. That is why the exercise makes two views: the days before 1998-01-01 to train on, and the days from 1998-01-01 on to judge.</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TS</code>, <code>Y</code></td>
+<td>The day and its real value.</td>
+</tr>
+<tr>
+<td><code>FORECAST</code>, <code>LOWER_BOUND</code>, <code>UPPER_BOUND</code></td>
+<td>What the model expected for the day, and the range around it.</td>
+</tr>
+<tr>
+<td><code>IS_ANOMALY</code></td>
+<td>Whether the model flags the day as an anomaly.</td>
+</tr>
+<tr>
+<td><code>PERCENTILE</code>, <code>DISTANCE</code></td>
+<td>Further measures of how far the value is from what the model expected.</td>
+</tr>
+</tbody>
+</table>
+<p>The create page for Anomaly Detection documents <code>OR REPLACE</code> and does not mention <code>IF NOT EXISTS</code>, so the exercise retrains on every run. On 2,200 rows that costs little. The catch-up file checks with <code>SHOW</code> first, so it trains only once.</p>
+<h2>Privileges</h2>
+<p>The course runs as <code>ACCOUNTADMIN</code>, which owns the <code>WORK</code> schema, so it needs no extra grant. A role of your own needs, from the docs:</p>
+<pre><code class="language-sql">GRANT USAGE ON DATABASE LEARN_SNOWFLAKE TO ROLE &lt;role&gt;;
+GRANT USAGE ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE &lt;role&gt;;
+GRANT CREATE SNOWFLAKE.ML.FORECAST ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE &lt;role&gt;;
+GRANT CREATE SNOWFLAKE.ML.ANOMALY_DETECTION ON SCHEMA LEARN_SNOWFLAKE.WORK TO ROLE &lt;role&gt;;
+</code></pre>
+<p>It also needs <code>USAGE</code> on the warehouse and <code>SELECT</code> on the table it trains on. To call a model that someone else owns, a role needs <code>USAGE</code> on the model. These statements are examples to read: the course adds no grants.</p>
+<h2>Common mistakes</h2>
+<ul>
+<li><strong>Forgetting the cast.</strong> A <code>DATE</code> column is not accepted as the timestamp. Cast it to <code>TIMESTAMP_NTZ</code>.</li>
+<li><strong>Expecting IF NOT EXISTS to pick up new data.</strong> A forecast model is immutable. Drop it and train again.</li>
+<li><strong>Testing on days that overlap the training days.</strong> The test timestamps must come after the training timestamps.</li>
+<li><strong>Forgetting <code>LABEL_COLNAME</code>.</strong> It is required. Use an empty string when you have no labels.</li>
+<li><strong>Leaving unused models around.</strong> They cost storage. Drop what you no longer need.</li>
+</ul>
+<h2>Further reading</h2>
+<ul>
+<li>Forecasting: https://docs.snowflake.com/en/user-guide/ml-functions/forecasting</li>
+<li>Anomaly detection: https://docs.snowflake.com/en/user-guide/ml-functions/anomaly-detection</li>
+<li>CREATE SNOWFLAKE.ML.FORECAST: https://docs.snowflake.com/en/sql-reference/classes/forecast/commands/create-forecast</li>
+<li>SHOW SNOWFLAKE.ML.FORECAST: https://docs.snowflake.com/en/sql-reference/classes/forecast/commands/show-forecast</li>
+<li>CREATE SNOWFLAKE.ML.ANOMALY_DETECTION: https://docs.snowflake.com/en/sql-reference/classes/anomaly-detection/commands/create-anomaly-detection</li>
+<li>SHOW SNOWFLAKE.ML.ANOMALY_DETECTION: https://docs.snowflake.com/en/sql-reference/classes/anomaly-detection/commands/show-anomaly-detection</li>
+<li>Opting out of AI features (ML features are not AI features): https://docs.snowflake.com/en/user-guide/snowflake-cortex/opting-out</li>
+<li>Trial accounts: https://docs.snowflake.com/en/user-guide/admin-trial-account</li>
+</ul>
+</body>
+</html>
