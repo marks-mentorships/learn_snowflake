@@ -51,6 +51,8 @@ A zero-copy connector lets you query another platform's data from Snowflake with
 - **When to use it.** You have a warehouse full of stored procedures and views written in another dialect, and you do not want to rewrite them by hand.
 - **Why not on your trial.** The course has no source warehouse to convert. The overview page does not say how to obtain the tool or what it costs, so this lesson does not say either. It does say that Snowflake recommends the Snowflake AIM Agent for Data Warehouses for migration projects.
 
+![files use COPY INTO and run on a trial, while SaaS and database sources, private networks, SAP, Salesforce or Workday, and other warehouses' SQL each have their own tool that a trial account cannot run.](../../images/stage17/ingestion_beyond_copy/which_tool.png)
+
 ## Choosing
 
 | Your data | Reach for |

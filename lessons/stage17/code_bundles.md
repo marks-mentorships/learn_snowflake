@@ -53,6 +53,8 @@ The `FROM` clause takes a stage path (an internal or temporary stage, not an ext
 
 `CREATE CODE BUNDLE` also takes `IF NOT EXISTS` and `COMMENT`. A bundle is a snapshot: it keeps the files it was created from. If you fix `main.py` and `PUT` it again, the bundle still holds the old file. The exercise therefore uses `CREATE OR REPLACE`, so a re-run picks up your fix. `CREATE OR REPLACE` drops the grants on the bundle, and `COPY GRANTS` is not supported. The course grants nothing on the bundle, so nothing is lost. The catch-up file, which must not replace anything, uses `IF NOT EXISTS`.
 
+![the folder order_report with code_bundle.yml and main.py is uploaded with PUT to the stage BUNDLES, CREATE CODE BUNDLE snapshots it as ORDER_REPORT, and EXECUTE CODE BUNDLE with ENTRYPOINT main.py:run returns a RETURN_VALUE and fills ORDER_REPORT_RESULT with 5 rows.](../../images/stage17/code_bundles/bundle_flow.png)
+
 ## Run it
 
 ```sql

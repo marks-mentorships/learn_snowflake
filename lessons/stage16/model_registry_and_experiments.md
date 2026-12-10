@@ -86,6 +86,8 @@ The columns are `created_on`, `name`, `database_name`, `schema_name`, `owner` an
 
 To clean up, `exp.delete_run("<name>")` and `exp.delete_experiment("<name>")` remove one run or the whole experiment.
 
+![register_model.py runs in its own uv environment, fits a scikit-learn model on the daily totals, stores it as ORDER_MODEL in the Registry with a new version each run, and records one run with its parameter and metrics in ORDER_EXPERIMENT.](../../images/stage16/model_registry_and_experiments/script_to_registry.png)
+
 ## Privileges
 
 The course runs as `ACCOUNTADMIN`. A role of your own needs, from the docs:

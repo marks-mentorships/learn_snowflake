@@ -63,6 +63,8 @@ def size(amount):
 - `add_event(name, attributes)` adds a point to the current span. `set_span_attribute(key, value)` adds a key to the span itself. Attributes are text.
 - A scalar function runs its handler once per row, so a call on 1,000 rows writes 1,000 log lines and 1,000 trace events.
 
+![the Python function LOG_ORDER_SIZE writes a log line and a trace event only because LOG_LEVEL and TRACE_LEVEL are set, the rows land in SNOWFLAKE.TELEMETRY.EVENTS after a short delay, and you filter them by SCOPE name and a UTC time.](../../images/stage15/event_tables_and_logging/udf_to_events.png)
+
 ## Reading the rows
 
 ```sql

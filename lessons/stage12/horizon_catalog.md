@@ -11,6 +11,8 @@
 | Business Ontology (`PREVIEW`) | Agreed business terms |
 | Internal Marketplace | Find data products that your own organization published |
 
+![the Catalog page of Horizon Catalog has four tabs, only Explorer is something you can use on a trial with read-only SQL, and the other three need an external catalog, a preview feature or an ORGADMIN.](../../images/stage12/horizon_catalog/catalog_tabs.png)
+
 ## Explorer
 
 **Catalog > Explorer** is where you browse objects: databases, schemas, tables, views and the rest. The docs call it the Horizon Catalog Explorer. It is in public preview and, since 2026-09-15, it replaces Database Explorer as the default way to browse. If you open a table in it you get the columns, descriptions, tags and contacts in one layout, and you can preview data, review access and check copy history without leaving the page.

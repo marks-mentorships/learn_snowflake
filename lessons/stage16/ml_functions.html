@@ -68,6 +68,7 @@ DROP SNOWFLAKE.ML.FORECAST LEARN_SNOWFLAKE.WORK.ORDERS_FORECAST;
 </code></pre>
 <p><code>SHOW</code> has the columns <code>created_on</code>, <code>name</code>, <code>database_name</code>, <code>schema_name</code>, <code>current_version</code>, <code>comment</code> and <code>owner</code>. The check in the exercise uses it.</p>
 <p>A forecast of daily order totals from a sample table is a demo: the sample data has no real business behind it. The shape of the work is what carries over to your own tables.</p>
+<p><img alt="a view of daily TPCH order totals trains the forecast model ORDERS_FORECAST on LEARN_WH, and calling its FORECAST method for 14 periods gives the 14 rows saved in ORDERS_FORECAST_RESULT." src="../../images/stage16/ml_functions/forecast_flow.png" /></p>
 <h2>Anomaly Detection</h2>
 <p>Forecast asks what comes next. Anomaly Detection asks which days in a stretch of data are not what the model expected.</p>
 <pre><code class="language-sql">CREATE OR REPLACE SNOWFLAKE.ML.ANOMALY_DETECTION LEARN_SNOWFLAKE.WORK.ORDERS_ANOMALY(
@@ -110,6 +111,7 @@ DROP SNOWFLAKE.ML.FORECAST LEARN_SNOWFLAKE.WORK.ORDERS_FORECAST;
 </tbody>
 </table>
 <p>The create page for Anomaly Detection documents <code>OR REPLACE</code> and does not mention <code>IF NOT EXISTS</code>, so the exercise retrains on every run. On 2,200 rows that costs little. The catch-up file checks with <code>SHOW</code> first, so it trains only once.</p>
+<p><img alt="the daily totals are split at 1998-01-01, the days before train ORDERS_ANOMALY with no labels, DETECT_ANOMALIES judges the later days, and the result table ORDER_ANOMALIES has an IS_ANOMALY column." src="../../images/stage16/ml_functions/anomaly_split.png" /></p>
 <h2>Privileges</h2>
 <p>The course runs as <code>ACCOUNTADMIN</code>, which owns the <code>WORK</code> schema, so it needs no extra grant. A role of your own needs, from the docs:</p>
 <pre><code class="language-sql">GRANT USAGE ON DATABASE LEARN_SNOWFLAKE TO ROLE &lt;role&gt;;

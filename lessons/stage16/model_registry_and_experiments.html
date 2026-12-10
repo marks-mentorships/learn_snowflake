@@ -92,6 +92,7 @@ with exp.start_run(&quot;run_20261210_101500&quot;):
 </code></pre>
 <p>The columns are <code>created_on</code>, <code>name</code>, <code>database_name</code>, <code>schema_name</code>, <code>owner</code> and <code>runs</code>. <code>runs</code> lists the run names as a JSON array. The exercise reads it to find its run. You can also create one in SQL with <code>CREATE EXPERIMENT IF NOT EXISTS &lt;name&gt;</code>. A role needs <code>CREATE EXPERIMENT</code> on the schema. In Snowsight, <strong>Machine learning &gt; Experiments</strong> compares runs side by side.</p>
 <p>To clean up, <code>exp.delete_run("&lt;name&gt;")</code> and <code>exp.delete_experiment("&lt;name&gt;")</code> remove one run or the whole experiment.</p>
+<p><img alt="register_model.py runs in its own uv environment, fits a scikit-learn model on the daily totals, stores it as ORDER_MODEL in the Registry with a new version each run, and records one run with its parameter and metrics in ORDER_EXPERIMENT." src="../../images/stage16/model_registry_and_experiments/script_to_registry.png" /></p>
 <h2>Privileges</h2>
 <p>The course runs as <code>ACCOUNTADMIN</code>. A role of your own needs, from the docs:</p>
 <pre><code class="language-sql">GRANT USAGE ON DATABASE LEARN_SNOWFLAKE TO ROLE &lt;role&gt;;

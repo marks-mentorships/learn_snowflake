@@ -14,6 +14,8 @@ Three course names appear below. "This course" is learn_snowflake. "The AI agent
 | Automations | A prompt that repeats on a schedule and runs in a Snowflake sandbox | The AI agents course, Stage 0 (Cortex Code in Snowflake) |
 | Search | Finds objects by name from anywhere | Nothing to learn: type a name. You only see objects your active role can see |
 
+![each group in the Snowsight left menu is taught in a named stage of this course, and the AI group is mostly taught in the sibling AI agents course.](../../images/stage0/snowsight_map/menu_to_stages.png)
+
 ## Work with data
 
 ### Workspaces

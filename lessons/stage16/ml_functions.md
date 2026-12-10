@@ -60,6 +60,8 @@ DROP SNOWFLAKE.ML.FORECAST LEARN_SNOWFLAKE.WORK.ORDERS_FORECAST;
 
 A forecast of daily order totals from a sample table is a demo: the sample data has no real business behind it. The shape of the work is what carries over to your own tables.
 
+![a view of daily TPCH order totals trains the forecast model ORDERS_FORECAST on LEARN_WH, and calling its FORECAST method for 14 periods gives the 14 rows saved in ORDERS_FORECAST_RESULT.](../../images/stage16/ml_functions/forecast_flow.png)
+
 ## Anomaly Detection
 
 Forecast asks what comes next. Anomaly Detection asks which days in a stretch of data are not what the model expected.
@@ -91,6 +93,8 @@ You train on one set of days and detect on another, and the docs require the det
 | `PERCENTILE`, `DISTANCE` | Further measures of how far the value is from what the model expected. |
 
 The create page for Anomaly Detection documents `OR REPLACE` and does not mention `IF NOT EXISTS`, so the exercise retrains on every run. On 2,200 rows that costs little. The catch-up file checks with `SHOW` first, so it trains only once.
+
+![the daily totals are split at 1998-01-01, the days before train ORDERS_ANOMALY with no labels, DETECT_ANOMALIES judges the later days, and the result table ORDER_ANOMALIES has an IS_ANOMALY column.](../../images/stage16/ml_functions/anomaly_split.png)
 
 ## Privileges
 

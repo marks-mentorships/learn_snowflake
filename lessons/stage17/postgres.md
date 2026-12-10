@@ -12,6 +12,8 @@ In Snowsight the page is **Manage > Postgres**.
 
 Your application's database and your analytics sit in one platform: one account, one set of roles and one bill. The Postgres tables stay Postgres tables. They are not Snowflake tables, so you still load their data into Snowflake to analyze it with the tools from the earlier stages.
 
+![an application that reads and writes single rows all day uses a Snowflake Postgres instance, analytics over many rows uses a Snowflake table and a warehouse, the Postgres data must be loaded into Snowflake to analyze it, and an instance bills per hour even when idle, so the course has no exercise for it.](../../images/stage17/postgres/oltp_vs_analytics.png)
+
 ## What it costs
 
 An instance is billed per instance, in credits per hour of compute plus allocated storage, not per query. That is the reason this stage has no Postgres exercise. A trial account has a fixed credit balance, and an always-on instance spends it while you read.

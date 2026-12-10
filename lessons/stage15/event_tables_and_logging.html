@@ -93,6 +93,7 @@ def size(amount):
 <li><code>add_event(name, attributes)</code> adds a point to the current span. <code>set_span_attribute(key, value)</code> adds a key to the span itself. Attributes are text.</li>
 <li>A scalar function runs its handler once per row, so a call on 1,000 rows writes 1,000 log lines and 1,000 trace events.</li>
 </ul>
+<p><img alt="the Python function LOG_ORDER_SIZE writes a log line and a trace event only because LOG_LEVEL and TRACE_LEVEL are set, the rows land in SNOWFLAKE.TELEMETRY.EVENTS after a short delay, and you filter them by SCOPE name and a UTC time." src="../../images/stage15/event_tables_and_logging/udf_to_events.png" /></p>
 <h2>Reading the rows</h2>
 <pre><code class="language-sql">SELECT TIMESTAMP, VALUE AS MESSAGE, RECORD['severity_text'] AS SEVERITY
 FROM SNOWFLAKE.TELEMETRY.EVENTS

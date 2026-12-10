@@ -56,6 +56,8 @@ In Snowsight, packages are under **Work with data > Workspaces > App packages**.
 
 **Apps > App gallery** is the menu page for apps in your account. The docs pages checked for this lesson describe the consumer side without this name: a consumer finds apps under **Marketplace > Snowflake Marketplace**, or in a private listing, and the docs say installed apps appear under Catalog > Apps. They also say all human users must have MFA before an app can be installed. No docs page checked for this lesson names the App gallery, so open it in your own account to see what it lists.
 
+![a Streamlit app runs on a trial, while App Runtime and Snowpark Container Services are not available on one, a compute pool bills while it is idle, and a Native App is something you ship to other accounts, so the course only reads about the last three.](../../images/stage17/apps_and_containers/choosing_a_tool.png)
+
 ## Choosing
 
 | You want | Reach for |

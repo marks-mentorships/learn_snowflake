@@ -15,6 +15,7 @@ Sign-up choices that matter:
 - Choose **AWS** as the cloud. The course is written and tested on AWS. Pick the region closest to you.
 - You cannot change the edition or the cloud later.
 - Add a credit card before you reach Stage 13 (Cortex AI). AI features on a trial need a card on file. Adding a card does not charge it by itself. Your trial credits are used first.
+- The Stage 16 ML functions, Model Registry and Experiments are not AI features, and the docs list no card requirement for them. They have not been tried on a trial yet. If a Stage 16 statement fails with a message about a card or about disabled features, add a card and press `v` again.
 
 ## Prerequisites
 
@@ -115,6 +116,17 @@ uv run --script exercises/stage10/customer_ltv.py
 
 `uv` builds a separate environment for the script, with Snowpark and connector 4.x, and ignores the course's `pyproject.toml`. The first run downloads Snowpark and its dependencies into uv's cache, so it needs the network and takes a little longer; later runs reuse the cache. `uv run python exercises/stage10/customer_ltv.py` uses the course environment instead and fails with `ModuleNotFoundError: snowflake.snowpark`. The script signs in with your `[learn]` block, so you change nothing in `connections.toml`. Because connector 4 caches the MFA token separately from connector 5, expect one extra MFA approval on the first run.
 
+**7. Isolated scripts (Stages 16 and 17).**
+
+Two more exercises are Python scripts that run in their own uv environment, the same way as Stage 10, because their packages need connector 4 and the course pins connector 5:
+
+```bash
+uv run --script exercises/stage16/register_model.py        # snowflake-ml-python, scikit-learn, pandas
+uv run --script exercises/stage17/spark_on_snowflake.py    # snowpark-connect, pyspark
+```
+
+`register_model` needs Python 3.11 or 3.12. `snowpark-connect` supports Python 3.10 to 3.12 only, so the script asks for 3.11 to 3.12, and uv downloads a matching Python if you have none. Always start them with `uv run --script`, never `python`. The first run of each downloads its packages, and the Spark one also a JDK (about 80 packages in all), so it needs the network and takes minutes. Run `spark_on_snowflake.py` by hand once before you press `v`, because the check gives up after 5 minutes. Both scripts sign in with your `[learn]` block, and each adds an extra MFA approval on the first run.
+
 ## Running
 
 ```bash
@@ -187,11 +199,13 @@ That rebuilds `DBT_DEV`. Run "Run dbt against a cloned CI schema" again for `DBT
 
 `catch-up 11` creates the stage `APPS`, uploads the Streamlit files and creates `ORDERS_APP` on the warehouse runtime, adds its live version only if it has none, and pushes the solved dashboard from `setup/catch_up/files/orders.dash` (not your exercise file) to `COURSE_WS` as `dashboards/orders.dash`, last. It builds no dbt schemas, so the app and the dashboard show errors until `DBT_PROD` exists: after `catch-up 7`, run the two dbt Projects on Snowflake exercises again first, as above. If it stops between `ADD LIVE VERSION` and `COMMIT`, run `ALTER WORKSPACE LEARN_SNOWFLAKE.WORK.COURSE_WS COMMIT;` and run it again. `catch-up 12` creates the Iceberg table `ORDERS_ICEBERG` on Snowflake storage and copies `RAW_ORDERS` into it only while it is empty, so a second run keeps 99 rows; it only reads `RAW`. Stages 13 and 14 create nothing, so `catch-up 13` and `catch-up 14` add only a `SELECT 1` after `catch-up 12`.
 
+`catch-up 15` creates `ALERT_LOG`, the alert `ORDERS_ALERT` and the function `LOG_ORDER_SIZE` with its log and trace levels, each only if missing. The alert stays suspended and is never executed, and the function is never called, so the event table gets no rows. `catch-up 16` replaces the three order-total views, then trains the forecast model `ORDERS_FORECAST` and the anomaly model `ORDERS_ANOMALY` on `LEARN_WH` and saves `ORDERS_FORECAST_RESULT` (14 rows) and `ORDER_ANOMALIES`. Training takes a few minutes in all, and a second run trains nothing. It reads `SNOWFLAKE_SAMPLE_DATA`, so create that database first if your account lacks it. It cannot run Python, so run `register_model.py` again to get `ORDER_MODEL` and `ORDER_EXPERIMENT` back. `catch-up 17` builds `ORDERS_BY_STATUS` and `ORDER_REPORT_RESULT` (5 rows each, 99 orders in all) with SQL, `PUT`s the two finished bundle files into the stage `BUNDLES` and creates the code bundle `ORDER_REPORT` if it is missing, without running it. Run it from the course folder so the `PUT` paths resolve. It cannot run Spark, so use `uv run --script exercises/stage17/spark_on_snowflake.py` to run that exercise again. Postgres, ingestion and apps and containers are lessons only and create nothing.
+
 ## How exercises work
 
 Each item is a lesson or an exercise. For a lesson, press `l` to read it, then `n` to move on. For an exercise, read the lesson, then edit the SQL file the CLI points you at, such as `exercises/stage0/course_setup.sql`. Press `v`. The checker runs your file against your account, then reads the objects it made and compares each setting. Fix any failure and press `v` again. Press `n` once every check passes.
 
-The course keeps what it creates in a few named objects: database `LEARN_SNOWFLAKE` with schema `WORK`, warehouses `LEARN_WH` and `LEARN_WH_LOAD`, role `LEARN_ROLE`, resource monitor `LEARN_MONITOR`, and the shared workspace `LEARN_SNOWFLAKE.WORK.COURSE_WS`. Stage 2 adds the read-only role `LEARN_READER`, the service user `LEARN_SVC` and the schema `LEARN_SNOWFLAKE.RAW`. Stage 3 adds the file format `CSV_FMT`, the stage `LANDING` and the tables `RAW_CUSTOMERS` (100 rows), `RAW_ORDERS` (99) and `RAW_PAYMENTS` (113) in `RAW`. Stage 4 adds `RAW.ORDER_EVENTS` (117 events in one `VARIANT` column) and the view `WORK.LATEST_ORDER_STATUS`. Stage 5 adds `WORK.ORDERS_TT` (95 rows), `WORK.ORDERS_RESTORED` (99, retention 7 days), the transient table `WORK.SCRATCH` and the schema `RAW_DEV`, a clone of `RAW` with 89 orders. Stage 6 adds `ORDERS_SRC`, the stream `ORDERS_STREAM`, `ORDERS_CURRENT`, the tasks `APPLY_ORDERS`, `GRAPH_ROOT` and `GRAPH_CHILD`, and the dynamic tables `CUSTOMER_ORDER_COUNTS` (62 rows) and `CUSTOMER_SCD2` (8 rows, 5 current) in `WORK`. Stage 7 adds the role `LEARN_TRANSFORMER`, the service user `LEARN_DBT`, the dbt schemas `DBT_DEV`, `DBT_CI` and `DBT_PROD`, the dbt project object `WORK.LEARN_DBT` and the task `WORK.DBT_NIGHTLY`. Stage 8 adds `CUSTOMERS_PII` (100 rows), `ORDERS_GOV` (99) and the mapping table `STATUS_ACCESS` in `WORK`, the masking policies `EMAIL_MASK` and `PII_TAG_MASK`, the row access policy `ORDERS_BY_STATUS` and the tag `PII`, and gives `LEARN_READER` `USAGE` on `WORK` and `SELECT` on those two tables. Stage 9 copies the TPC-H orders from `SNOWFLAKE_SAMPLE_DATA` into `WORK.ORDERS_SAMPLE` (1,500,000 rows), clusters it by `O_ORDERDATE` with Automatic Clustering suspended, and adds search optimization on `O_CUSTKEY`; query acceleration is only estimated. Stage 10 adds the Python function `WORK.ORDER_SIZE`, the Python procedure `WORK.BUILD_PAYMENT_TOTALS` and the tables `WORK.PAYMENT_TOTALS` (4 rows) and `WORK.CUSTOMER_LTV` (62 rows), and puts `notebooks/explore_orders.ipynb` in `COURSE_WS`. Its Snowpark script runs in its own environment with `uv run --script exercises/stage10/customer_ltv.py`, because Snowpark needs connector 4 and the course uses connector 5. Stage 11 adds the internal stage `WORK.APPS`, the Streamlit app `WORK.ORDERS_APP` and `dashboards/orders.dash` in `COURSE_WS`. Stage 12 adds the Iceberg table `WORK.ORDERS_ICEBERG` (99 rows). Stages 13 and 14 add nothing. The database drop in `reset` removes all of these, and no stage after 7 adds a user, a role or a grant to `LEARN_READER`.
+The course keeps what it creates in a few named objects: database `LEARN_SNOWFLAKE` with schema `WORK`, warehouses `LEARN_WH` and `LEARN_WH_LOAD`, role `LEARN_ROLE`, resource monitor `LEARN_MONITOR`, and the shared workspace `LEARN_SNOWFLAKE.WORK.COURSE_WS`. Stage 2 adds the read-only role `LEARN_READER`, the service user `LEARN_SVC` and the schema `LEARN_SNOWFLAKE.RAW`. Stage 3 adds the file format `CSV_FMT`, the stage `LANDING` and the tables `RAW_CUSTOMERS` (100 rows), `RAW_ORDERS` (99) and `RAW_PAYMENTS` (113) in `RAW`. Stage 4 adds `RAW.ORDER_EVENTS` (117 events in one `VARIANT` column) and the view `WORK.LATEST_ORDER_STATUS`. Stage 5 adds `WORK.ORDERS_TT` (95 rows), `WORK.ORDERS_RESTORED` (99, retention 7 days), the transient table `WORK.SCRATCH` and the schema `RAW_DEV`, a clone of `RAW` with 89 orders. Stage 6 adds `ORDERS_SRC`, the stream `ORDERS_STREAM`, `ORDERS_CURRENT`, the tasks `APPLY_ORDERS`, `GRAPH_ROOT` and `GRAPH_CHILD`, and the dynamic tables `CUSTOMER_ORDER_COUNTS` (62 rows) and `CUSTOMER_SCD2` (8 rows, 5 current) in `WORK`. Stage 7 adds the role `LEARN_TRANSFORMER`, the service user `LEARN_DBT`, the dbt schemas `DBT_DEV`, `DBT_CI` and `DBT_PROD`, the dbt project object `WORK.LEARN_DBT` and the task `WORK.DBT_NIGHTLY`. Stage 8 adds `CUSTOMERS_PII` (100 rows), `ORDERS_GOV` (99) and the mapping table `STATUS_ACCESS` in `WORK`, the masking policies `EMAIL_MASK` and `PII_TAG_MASK`, the row access policy `ORDERS_BY_STATUS` and the tag `PII`, and gives `LEARN_READER` `USAGE` on `WORK` and `SELECT` on those two tables. Stage 9 copies the TPC-H orders from `SNOWFLAKE_SAMPLE_DATA` into `WORK.ORDERS_SAMPLE` (1,500,000 rows), clusters it by `O_ORDERDATE` with Automatic Clustering suspended, and adds search optimization on `O_CUSTKEY`; query acceleration is only estimated. Stage 10 adds the Python function `WORK.ORDER_SIZE`, the Python procedure `WORK.BUILD_PAYMENT_TOTALS` and the tables `WORK.PAYMENT_TOTALS` (4 rows) and `WORK.CUSTOMER_LTV` (62 rows), and puts `notebooks/explore_orders.ipynb` in `COURSE_WS`. Its Snowpark script runs in its own environment with `uv run --script exercises/stage10/customer_ltv.py`, because Snowpark needs connector 4 and the course uses connector 5. Stage 11 adds the internal stage `WORK.APPS`, the Streamlit app `WORK.ORDERS_APP` and `dashboards/orders.dash` in `COURSE_WS`. Stage 12 adds the Iceberg table `WORK.ORDERS_ICEBERG` (99 rows). Stages 13 and 14 add nothing. Stage 15 adds `WORK.ALERT_LOG`, the alert `WORK.ORDERS_ALERT` (left suspended) and the Python function `WORK.LOG_ORDER_SIZE`, which has `LOG_LEVEL = INFO` and `TRACE_LEVEL = ON_EVENT`. Stage 16 adds the views `WORK.DAILY_ORDER_TOTALS`, `WORK.ORDER_TOTALS_TRAIN` and `WORK.ORDER_TOTALS_TEST`, the forecast model `WORK.ORDERS_FORECAST` with `WORK.ORDERS_FORECAST_RESULT` (14 rows), the anomaly model `WORK.ORDERS_ANOMALY` with `WORK.ORDER_ANOMALIES`, and, from the Python script, the model `WORK.ORDER_MODEL` and the experiment `WORK.ORDER_EXPERIMENT`. Stage 17 adds the stage `WORK.BUNDLES`, the code bundle `WORK.ORDER_REPORT` and the tables `WORK.ORDER_REPORT_RESULT` and `WORK.ORDERS_BY_STATUS` (5 rows each, written by the Spark script). The Stage 15 to 17 exercises run as `ACCOUNTADMIN`. The database drop in `reset` removes all of these, and no stage after 8 adds a user, a role or a grant to `LEARN_READER`.
 
 ### Checks that run dbt
 
@@ -224,13 +238,29 @@ Every other check runs plain SQL and takes a few seconds, except the Stage 11 da
 - *Stage 13 (Cortex AI)*: the docs say AI features are disabled by default on self-service trial accounts. They turn on when you add a credit card, which does not charge it or end the trial by itself. Add a card before Stage 13 if you want to try the SQL, which every lesson shows as a read-along example on the course tables. Nothing is graded, because the functions bill per token and a Cortex Search service bills while it stands.
 - *Stage 14 (Snowflake as code)*: Git workspaces, the `snow` CLI and DCM Projects need things the course does not set up: a Git repository with an API integration, the CLI, and a DCM project object. The lessons show each command as a read-only example, and the course never calls `snow`. If you deploy `ORDERS_APP` with the CLI, use Snowflake CLI 3.27.0 or later and put `runtime_name: SYSTEM$WAREHOUSE_RUNTIME` in `snowflake.yml`.
 
-Stage 12 has one exercise, the Iceberg table, because a share needs a second account in the same region and a trial account cannot publish on the Marketplace. Those two lessons are read-along. `catch-up 12` rebuilds the course up to the end of Stage 12.
+Stage 12 has one exercise, the Iceberg table, because a share needs a second account in the same region and a trial account cannot publish on the Marketplace. Those two lessons are read-along. `catch-up 12` rebuilds the course up to the end of Stage 12. The Horizon Catalog lesson in Stage 12 and the Snowsight map in Stage 0 are read-along too.
+
+### Stages 15 to 17
+
+**Stage 15 (Observability).** Two exercises: an alert on `RAW_ORDERS` that you run once with `EXECUTE ALERT` and leave suspended, and a Python function that logs and traces into the default event table `SNOWFLAKE.TELEMETRY.EVENTS`. Event-table rows take a few seconds to appear, so the check waits and asks again. Performance explorer and the Trust Center are read along.
+
+**Stage 16 (Machine learning).** Three exercises: a forecast and an anomaly detector on the daily order totals from `SNOWFLAKE_SAMPLE_DATA.TPCH_SF1.ORDERS`, both trained on `LEARN_WH`, and the script `register_model.py`, which runs in its own environment (step 7). The Feature Store, Classification and Top Insights are read along.
+
+**Stage 17 (Beyond SQL).** Two exercises: a PySpark job through Snowpark Connect (`spark_on_snowflake.py`, its own environment, step 7) and a code bundle that you `PUT` and run with `EXECUTE CODE BUNDLE`, whose `PUT` paths need the course folder as the working directory.
+
+**Lessons only.** Some Stage 17 features have no exercise because a trial cannot run them or the course has nothing to run them on:
+
+- *Not available on a trial, per the docs:* Openflow, Snowpark Container Services, App Runtime, and the Zero-Copy connector for SAP. The data connectivity proxy needs an external access integration, which a trial lacks.
+- *Needs something the course does not have:* the Zero-Copy connectors for Salesforce and Workday need that vendor's system. SnowConvert AI needs a source warehouse to convert. Native Apps need a consumer account.
+- *Postgres* is lessons only because an instance bills per hour for its compute and allocated storage whether or not you use it, which would spend your trial credits while you read.
+
+Each of these lessons shows its SQL as a read-only example. `catch-up 15`, `catch-up 16` and `catch-up 17` rebuild the course up to the end of each stage.
 
 ## Stages
 
 | Stage | Topic | You build |
 | --- | --- | --- |
-| 0 | Orientation | The trial account, the `learn` connection and the course objects |
+| 0 | Orientation | The trial account, the `learn` connection and the course objects, and a map of the Snowsight menu |
 | 1 | Compute and cost | `LEARN_WH_LOAD`, multi-cluster settings, cost guardrails |
 | 2 | Access control | `LEARN_READER`, read grants on `RAW`, the service user `LEARN_SVC` |
 | 3 | Loading data | `CSV_FMT`, the `LANDING` stage, three raw tables loaded with `COPY INTO` |
@@ -242,9 +272,12 @@ Stage 12 has one exercise, the Iceberg table, because a share needs a second acc
 | 9 | Performance | Query profiles and the result cache on TPC-H data, `ORDERS_SAMPLE` clustered by `O_ORDERDATE` with reclustering suspended, search optimization, a query acceleration estimate |
 | 10 | Python in Snowflake | The Python UDF `ORDER_SIZE`, the procedure `BUILD_PAYMENT_TOTALS`, `CUSTOMER_LTV` built with Snowpark from your laptop, a notebook in `COURSE_WS` |
 | 11 | Dashboards | `dashboards/orders.dash` in `COURSE_WS` with its datasources written over `DBT_PROD`, the stage `APPS` and the Streamlit app `ORDERS_APP` on the warehouse runtime |
-| 12 | Sharing and open formats | Lessons on secure sharing and the Marketplace, and the Snowflake-managed Iceberg table `ORDERS_ICEBERG` (99 rows) |
+| 12 | Sharing and open formats | Lessons on secure sharing, the Marketplace and Horizon Catalog, and the Snowflake-managed Iceberg table `ORDERS_ICEBERG` (99 rows) |
 | 13 | Cortex AI | Lessons only: AI SQL functions, Cortex Search and semantic views, read along (a card is needed on a trial) |
 | 14 | Snowflake as code | Lessons only: Git workspaces, the `snow` CLI and DCM Projects, read along |
+| 15 | Observability | The alert `ORDERS_ALERT` run once and left suspended, the function `LOG_ORDER_SIZE` writing logs and traces to the event table; Performance explorer and the Trust Center, read along |
+| 16 | Machine learning | The forecast `ORDERS_FORECAST` and the anomaly detector `ORDERS_ANOMALY` on daily order totals, a model `ORDER_MODEL` and an experiment `ORDER_EXPERIMENT` from a Python script; the Feature Store, Classification and Top Insights, read along |
+| 17 | Beyond SQL | A PySpark job through Snowpark Connect that writes `ORDERS_BY_STATUS`, and the code bundle `ORDER_REPORT`; Openflow and other ingestion tools, Postgres, and apps and containers, read along |
 
 ## Cost
 
@@ -282,6 +315,15 @@ Stage 10's notebook, if you run it, starts a notebook service that bills compute
 - **The Streamlit app** keeps its code warehouse, `LEARN_WH`, active (and billed) for about 15 minutes past the last activity, not 60 seconds. Close the tab.
 - **`ORDERS_ICEBERG`** holds 99 rows on Snowflake storage, which Snowflake bills, and costs almost nothing.
 - **Stage 13** creates nothing. Cortex AI functions bill per token and a Cortex Search service bills for serving and storage while it exists, so run none of it without a reason.
+
+### Stages 15 to 17
+
+- **The alert** `ORDERS_ALERT` is created suspended and `EXECUTE ALERT` leaves it suspended. A started alert would run its condition on `LEARN_WH` every 60 minutes, so the course never resumes it. If you resume it to try it, suspend it again.
+- **Event table rows** are storage you pay for. `LOG_ORDER_SIZE` writes a few rows per call, so call it on a few rows.
+- **ML functions** train on `LEARN_WH`, and a trained model is stored in your schema, so unused models add storage cost. The forecast is trained once and the anomaly model retrains on each run of its exercise, on about 2,200 rows. Drop what you do not need, for example `DROP SNOWFLAKE.ML.FORECAST LEARN_SNOWFLAKE.WORK.ORDERS_FORECAST;`.
+- **Code bundles and the Spark job** run on `LEARN_WH`, so they cost its credits while they run.
+- **A Feature Store feature view** is a dynamic table that refreshes on a warehouse. The lesson is read along: create none unless you mean to.
+- **Compute pools and Postgres instances** bill while they exist, and the course creates neither.
 
 ## Next course
 

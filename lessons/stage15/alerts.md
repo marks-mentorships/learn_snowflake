@@ -25,6 +25,8 @@ The action is often an `INSERT` into a log table, as here, or a `CALL` to a proc
 
 `CREATE ALERT` does not check the names inside the condition or the action. A typo in a table name is an error at run time, and you find it in the alert history. The course relies on `IF NOT EXISTS`: the docs allow it on `CREATE ALERT`, but not together with `OR REPLACE`.
 
+![ORDERS_ALERT checks RAW_ORDERS every 60 minutes on LEARN_WH and inserts a row into ALERT_LOG only when the condition returns a row, and EXECUTE ALERT runs it once while it stays suspended.](../../images/stage15/alerts/alert_parts.png)
+
 ## Warehouse or serverless
 
 An alert needs compute for its condition. You choose one of two ways:

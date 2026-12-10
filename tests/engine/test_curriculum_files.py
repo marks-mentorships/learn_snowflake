@@ -1224,11 +1224,11 @@ def test_stage16_quiz_has_eight_balanced_questions():
         assert q["related_item"] in items, q["id"]
 
 
-def test_stage16_lessons_end_with_docs_links_and_carry_no_images_yet():
+def test_stage16_lessons_end_with_docs_links_and_carry_drawings():
     for name in ("ml_functions", "model_registry_and_experiments", "features_and_insights"):
         text = (ROOT / f"lessons/stage16/{name}.md").read_text()
         assert "## Further reading" in text and "https://docs.snowflake.com/" in text.split("## Further reading", 1)[1], name
-        assert "![" not in text, name
+        assert "![" in text, name
         assert "Machine learning >" in text, name
 
 
@@ -1353,15 +1353,30 @@ def test_stage17_quiz_has_eight_balanced_questions():
         assert q["related_item"] in items, q["id"]
 
 
-def test_stage17_lessons_end_with_docs_links_carry_no_images_yet_and_use_live_menu_labels():
+def test_stage17_lessons_end_with_docs_links_carry_drawings_and_use_live_menu_labels():
     labels = {"snowpark_connect_for_spark": "Monitoring > Spark", "code_bundles": "Transformation > Code bundles",
               "postgres": "Manage > Postgres", "ingestion_beyond_copy": "Ingestion > Openflow",
               "apps_and_containers": "Monitoring > Services & jobs"}
     for name, label in labels.items():
         text = (ROOT / f"lessons/stage17/{name}.md").read_text()
         assert "## Further reading" in text and "https://docs.snowflake.com/" in text.split("## Further reading", 1)[1], name
-        assert "![" not in text, name
+        assert "![" in text, name
         assert label in text, name
     spark = (ROOT / "lessons/stage17/snowpark_connect_for_spark.md").read_text()
     assert "https://github.com/marks-mentorships/learn_spark" in spark and "3.10 to 3.12" in spark
     assert "RETURN_VALUE" in (ROOT / "lessons/stage17/code_bundles.md").read_text()
+
+
+def test_phase6_lessons_each_show_existing_drawings_with_alt_text():
+    lessons = ["stage0/snowsight_map", "stage12/horizon_catalog", "stage15/alerts", "stage15/event_tables_and_logging",
+               "stage15/performance_and_trust", "stage16/ml_functions", "stage16/model_registry_and_experiments",
+               "stage16/features_and_insights", "stage17/snowpark_connect_for_spark", "stage17/code_bundles",
+               "stage17/ingestion_beyond_copy", "stage17/postgres", "stage17/apps_and_containers"]
+    for lesson in lessons:
+        text = (ROOT / f"lessons/{lesson}.md").read_text()
+        found = re.findall(r"!\[([^\]]+)\]\(\.\./\.\./(images/[^)]+\.png)\)", text)
+        assert found, lesson
+        for alt, path in found:
+            assert (ROOT / path).is_file(), path
+            assert path.startswith(f"images/{lesson}/"), path
+            assert len(alt.split()) >= 8, path

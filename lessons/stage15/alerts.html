@@ -46,6 +46,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 <p><code>HAVING COUNT(*) &gt; 50</code> with no <code>GROUP BY</code> returns one row when the table has more than 50 rows and none when it has fewer. That is the usual way to turn a number into &ldquo;a row or no row&rdquo;. <code>RAW_ORDERS</code> has 99 rows, so this alert fires every time.</p>
 <p>The action is often an <code>INSERT</code> into a log table, as here, or a <code>CALL</code> to a procedure that sends an email through a notification integration. The course writes to a table, because an email needs an integration the trial does not have set up.</p>
 <p><code>CREATE ALERT</code> does not check the names inside the condition or the action. A typo in a table name is an error at run time, and you find it in the alert history. The course relies on <code>IF NOT EXISTS</code>: the docs allow it on <code>CREATE ALERT</code>, but not together with <code>OR REPLACE</code>.</p>
+<p><img alt="ORDERS_ALERT checks RAW_ORDERS every 60 minutes on LEARN_WH and inserts a row into ALERT_LOG only when the condition returns a row, and EXECUTE ALERT runs it once while it stays suspended." src="../../images/stage15/alerts/alert_parts.png" /></p>
 <h2>Warehouse or serverless</h2>
 <p>An alert needs compute for its condition. You choose one of two ways:</p>
 <ul>

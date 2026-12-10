@@ -57,6 +57,8 @@ Security Essentials runs on a fixed schedule with no serverless cost, and any ex
 
 On a new trial, expect some findings. A network policy is a likely one: Stage 0 explained why the course does not lock a trial account to one IP address. Read the findings as a to-do list for a real account, not as faults in the course.
 
+![four questions about a running account each have one Snowsight page, alerts and the event table have exercises in this stage, and Performance explorer and the Trust Center are read along.](../../images/stage15/performance_and_trust/four_questions.png)
+
 ## Putting the stage together
 
 | Question | Where to look |

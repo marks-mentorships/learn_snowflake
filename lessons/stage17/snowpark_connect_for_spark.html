@@ -43,6 +43,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:8p
 </tbody>
 </table>
 <p>The docs give no cost line for Snowpark Connect and no trial limit. The compute is your warehouse, so the cost is the warehouse&rsquo;s credits while the queries run.</p>
+<p><img alt="PySpark code on your laptop is the client, Snowpark Connect turns each DataFrame step into SQL, LEARN_WH runs it, and the result is the table ORDERS_BY_STATUS with 5 rows that add up to 99 orders, with no Spark cluster." src="../../images/stage17/snowpark_connect_for_spark/spark_client_server.png" /></p>
 <h2>Run it from your laptop</h2>
 <p>The package is <code>snowpark-connect</code>. The docs install it with <code>pip install 'snowpark-connect[jdk]'</code> and <code>pip install pyspark==3.5.6</code>.</p>
 <pre><code class="language-python">from snowflake import snowpark_connect  # import this before pyspark

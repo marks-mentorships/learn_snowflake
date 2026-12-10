@@ -47,6 +47,7 @@ CREATE OR REPLACE CODE BUNDLE LEARN_SNOWFLAKE.WORK.ORDER_REPORT
 </code></pre>
 <p>The <code>FROM</code> clause takes a stage path (an internal or temporary stage, not an external one) or a workspace path such as <code>'snow://workspace/"USER$"."PUBLIC"."my_private_workspace"/versions/live'</code>. The docs show whole workspaces as the workspace source and ask for a directory, so the course uses the stage form.</p>
 <p><code>CREATE CODE BUNDLE</code> also takes <code>IF NOT EXISTS</code> and <code>COMMENT</code>. A bundle is a snapshot: it keeps the files it was created from. If you fix <code>main.py</code> and <code>PUT</code> it again, the bundle still holds the old file. The exercise therefore uses <code>CREATE OR REPLACE</code>, so a re-run picks up your fix. <code>CREATE OR REPLACE</code> drops the grants on the bundle, and <code>COPY GRANTS</code> is not supported. The course grants nothing on the bundle, so nothing is lost. The catch-up file, which must not replace anything, uses <code>IF NOT EXISTS</code>.</p>
+<p><img alt="the folder order_report with code_bundle.yml and main.py is uploaded with PUT to the stage BUNDLES, CREATE CODE BUNDLE snapshots it as ORDER_REPORT, and EXECUTE CODE BUNDLE with ENTRYPOINT main.py:run returns a RETURN_VALUE and fills ORDER_REPORT_RESULT with 5 rows." src="../../images/stage17/code_bundles/bundle_flow.png" /></p>
 <h2>Run it</h2>
 <pre><code class="language-sql">EXECUTE CODE BUNDLE LEARN_SNOWFLAKE.WORK.ORDER_REPORT ENTRYPOINT = 'main.py:run';
 </code></pre>
