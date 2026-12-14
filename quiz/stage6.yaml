@@ -19,9 +19,9 @@ questions:
     type: multiple_choice
     prompt: "After a stream is created, you run UPDATE ORDERS_SRC SET STATUS = 'completed' WHERE ID = 1. What does the stream show for order 1?"
     options:
-      a: "One row with METADATA$ACTION = 'UPDATE'"
-      b: "One INSERT row with METADATA$ISUPDATE = FALSE"
-      c: "Nothing, because standard streams ignore updates"
+      a: "One row with METADATA$ACTION = 'UPDATE' and METADATA$ISUPDATE = TRUE"
+      b: "One INSERT row with the new status and METADATA$ISUPDATE = FALSE"
+      c: "Nothing, because a standard stream ignores updates to existing rows"
       d: "A DELETE row and an INSERT row, both with METADATA$ISUPDATE = TRUE"
     answer: d
     explanation: |
@@ -33,10 +33,10 @@ questions:
     type: multiple_choice
     prompt: "A task has SCHEDULE = '5 MINUTES' and WHEN SYSTEM$STREAM_HAS_DATA('ORDERS_STREAM'). The stream gets new rows twice a day. How often does the task's warehouse resume?"
     options:
-      a: "Twice a day; the other checks are skipped in the cloud services layer"
+      a: "Twice a day, because WHEN is checked in the cloud services layer"
       b: "Every 5 minutes, because the warehouse evaluates the WHEN condition"
-      c: "Never, because WHEN tasks are always serverless"
-      d: "Once, then the task suspends itself"
+      c: "Never, because a task with a WHEN clause always runs serverless"
+      d: "Once, because the task suspends itself after its first skipped run"
     answer: a
     explanation: |
       Snowflake evaluates `WHEN` without a warehouse. When the condition is false, the run is skipped and the warehouse stays suspended. Each skipped check adds a small cloud services charge, so the schedule should still match how often data arrives.
@@ -62,9 +62,9 @@ questions:
     prompt: "You create a dynamic table with TARGET_LAG = '1 hour' and no INITIALIZE option. When can you query its rows?"
     options:
       a: "As soon as the CREATE returns, because the first refresh runs inside it"
-      b: "After up to an hour, at the first scheduled refresh"
-      c: "Only after ALTER DYNAMIC TABLE ... REFRESH"
-      d: "Only after you resume it"
+      b: "After up to an hour, because the first refresh waits for the full target lag"
+      c: "Only after ALTER DYNAMIC TABLE ... REFRESH, because it starts empty"
+      d: "Only after you resume it, because a new dynamic table starts suspended"
     answer: a
     explanation: |
       The default is `INITIALIZE = ON_CREATE`, which refreshes the table synchronously during the `CREATE`. If that refresh fails, the `CREATE` fails. `ON_SCHEDULE` would leave the table empty until the first scheduled refresh.
@@ -75,9 +75,9 @@ questions:
     type: multiple_choice
     prompt: "Why does each dynamic table exercise end with ALTER DYNAMIC TABLE ... SUSPEND?"
     options:
-      a: "A dynamic table cannot be queried until it is suspended"
-      b: "Suspending is the only way to freeze the target lag"
-      c: "Suspending turns a dynamic table into a normal table"
+      a: "A dynamic table cannot be queried while it is running, only after it is suspended"
+      b: "A running dynamic table refreshes on a fixed clock, while a suspended one waits for changes"
+      c: "A suspended dynamic table becomes a normal table that the exercises can then insert into"
       d: "A running dynamic table keeps refreshing, and each refresh can resume the warehouse"
     answer: d
     explanation: |

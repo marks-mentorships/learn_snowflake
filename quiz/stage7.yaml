@@ -5,10 +5,10 @@ questions:
     type: multiple_choice
     prompt: "LEARN_TRANSFORMER has USAGE on LEARN_SNOWFLAKE but no grants on any DBT_ schema. Why can dbt still build models in DBT_DEV?"
     options:
-      a: "dbt runs every model as ACCOUNTADMIN behind the scenes"
-      b: "USAGE on a database includes CREATE TABLE in all its schemas"
+      a: "dbt runs every model as ACCOUNTADMIN behind the scenes, so schema grants are never checked"
+      b: "USAGE on a database includes CREATE TABLE, so the role can build tables in every schema in it"
       c: "It has CREATE SCHEMA on the database, so dbt creates DBT_DEV and LEARN_TRANSFORMER owns it"
-      d: "Views and tables in a new schema are owned by PUBLIC"
+      d: "New schemas are owned by PUBLIC, so any role can create tables and views in DBT_DEV"
     answer: c
     explanation: |
       dbt creates the target schema when it is missing. The role that creates a schema owns it, and the owner can create any object inside. One `CREATE SCHEMA` grant on the database covers `DBT_DEV`, `DBT_CI` and `DBT_PROD`.
@@ -20,9 +20,9 @@ questions:
     prompt: "The RAW tables already exist. You grant LEARN_TRANSFORMER only SELECT ON FUTURE TABLES IN SCHEMA LEARN_SNOWFLAKE.RAW. What happens when dbt builds stg_orders?"
     options:
       a: "It fails: a future grant covers only tables created after it, so RAW_ORDERS is not readable"
-      b: "It works, because future grants also apply to existing tables"
-      c: "It works, because dbt reads sources with the owner's rights"
-      d: "It builds the view, which returns zero rows"
+      b: "It works: a future grant also covers the tables that already exist in the schema"
+      c: "It works: dbt reads sources with the schema owner's rights, so the role needs no grant on RAW"
+      d: "It builds the view: RAW_ORDERS looks empty to this role, so the view returns zero rows"
     answer: a
     explanation: |
       Future grants apply to objects created from then on. Existing tables need `GRANT SELECT ON ALL TABLES IN SCHEMA ...` as well, which is why the exercise grants both.
@@ -33,9 +33,9 @@ questions:
     type: multiple_choice
     prompt: "A dbt table model on Snowflake has no transient setting. What does SHOW TABLES show in the kind column?"
     options:
-      a: "TABLE, because dbt always makes permanent tables"
-      b: "TEMPORARY, because dbt drops it at the end of the run"
-      c: "DYNAMIC, because dbt rebuilds it on every run"
+      a: "TABLE, because dbt-snowflake makes every table model a permanent table"
+      b: "TEMPORARY, because dbt drops its table models when the run's session ends"
+      c: "DYNAMIC, because dbt rebuilds a table model from scratch on every run of the project"
       d: "TRANSIENT, because dbt-snowflake makes tables transient unless transient=false"
     answer: d
     explanation: |
@@ -47,10 +47,10 @@ questions:
     type: multiple_choice
     prompt: "customer_order_counts_dt has target_lag='1 hour' and a post_hook that suspends it. You run dbt build again without changing the model. What happens?"
     options:
-      a: "dbt fails, because it cannot alter a suspended dynamic table"
-      b: "dbt finds no configuration changes and leaves the table as it is, then the hook suspends it again"
-      c: "dbt resumes the table and leaves it running"
-      d: "dbt drops and recreates the table on every run"
+      a: "dbt stops with an error, because it cannot alter or rebuild a suspended dynamic table"
+      b: "dbt finds no config changes and leaves the table as it is, then the hook suspends it again"
+      c: "dbt resumes the table to refresh it, and the hook does not run when the config is unchanged"
+      d: "dbt drops and recreates the table on every run, then the hook suspends the new table"
     answer: b
     explanation: |
       dbt compares the model's config (target lag, warehouse, refresh mode) with the live dynamic table, not its scheduling state. With no changes it skips the build, and the post-hook runs `ALTER DYNAMIC TABLE ... SUSPEND` again, which is harmless on a suspended table.
@@ -61,10 +61,10 @@ questions:
     type: multiple_choice
     prompt: "An incremental model uses incremental_strategy='merge' but has no unique_key. Its is_incremental() filter selects the last day again on each run. What happens on Snowflake?"
     options:
-      a: "The run fails, because merge requires a unique_key"
+      a: "dbt stops with an error, because the merge strategy cannot run without a unique_key"
       b: "dbt runs a plain INSERT instead of a MERGE, so the last day's rows are added again on each run"
-      c: "dbt rebuilds the whole table, as if it were a table model"
-      d: "Snowflake removes the duplicates automatically"
+      c: "dbt rebuilds the whole table on each run, as if the model were a plain table model"
+      d: "dbt runs a MERGE that matches on every column, so rows already in the table are left as they are"
     answer: b
     explanation: |
       With no key to match on, dbt-snowflake's merge macro falls back to `insert into ... select`. `unique_key` lets the `MERGE` update rows that are already there and insert only the new ones.
@@ -75,10 +75,10 @@ questions:
     type: multiple_choice
     prompt: "ACCOUNTADMIN runs CREATE OR REPLACE SCHEMA DBT_CI CLONE DBT_DEV, where LEARN_TRANSFORMER owns every object. Who owns what in DBT_CI?"
     options:
-      a: "ACCOUNTADMIN owns the schema and every object in it"
-      b: "LEARN_TRANSFORMER owns the schema and every object in it"
+      a: "ACCOUNTADMIN owns the schema; the cloned tables and views pass to ACCOUNTADMIN as well"
+      b: "LEARN_TRANSFORMER owns the schema; a clone keeps the source schema's owner for everything"
       c: "ACCOUNTADMIN owns the schema; the cloned tables and views keep LEARN_TRANSFORMER as owner"
-      d: "Nobody owns the clone until you run GRANT OWNERSHIP"
+      d: "Nobody owns the schema yet; the clone has no owner until you run GRANT OWNERSHIP on the schema"
     answer: c
     explanation: |
       The cloning role owns the new container, while child objects keep the privileges granted on their sources, ownership included (pipes are the exception). That is why the exercise transfers only the schema with `GRANT OWNERSHIP ... COPY CURRENT GRANTS`.
@@ -90,9 +90,9 @@ questions:
     prompt: "The deployed project has both profiles.yml and dbt_projects_profiles.yml. You run EXECUTE DBT PROJECT. Which profile does Snowflake use, and what about account and user?"
     options:
       a: "dbt_projects_profiles.yml; account and user can be placeholders, because dbt does not sign in inside Snowflake"
-      b: "profiles.yml; account and user must match your login"
-      c: "profiles.yml; Snowflake signs in as LEARN_DBT with the key pair"
-      d: "Both, merged, with dbt_projects_profiles.yml winning only for the role"
+      b: "profiles.yml; account and user must match your own login, because dbt signs in to Snowflake as you"
+      c: "profiles.yml; the user must be LEARN_DBT, because Snowflake signs in as that user with its key pair"
+      d: "Both files, merged; account and user come from profiles.yml, because dbt_projects_profiles.yml sets only the role"
     answer: a
     explanation: |
       When both files are present, Snowflake reads `dbt_projects_profiles.yml` and ignores `profiles.yml`. dbt runs inside Snowflake as you, or as the task owner, with `LEARN_TRANSFORMER`'s privileges, so it needs `type`, `database`, `schema`, `role` and `warehouse`; `account` and `user` must exist but are not used. Local dbt keeps reading `profiles.yml`.
@@ -103,9 +103,9 @@ questions:
     type: multiple_choice
     prompt: "ACCOUNTADMIN owns DBT_NIGHTLY, whose body runs EXECUTE DBT PROJECT ... ARGS = 'build --target prod'. The prod target names role LEARN_TRANSFORMER. With which privileges does dbt build?"
     options:
-      a: "ACCOUNTADMIN's, because a task always runs as its owner"
-      b: "LEARN_TRANSFORMER's plus ACCOUNTADMIN's, combined"
-      c: "The privileges of the user who created the task"
+      a: "ACCOUNTADMIN's alone, because a task runs with the privileges of its owner"
+      b: "Everything either role can do, which here is ACCOUNTADMIN's privileges"
+      c: "Your own user's privileges, because a task runs as the user who created it"
       d: "Only what both roles can do, which here is LEARN_TRANSFORMER's privileges"
     answer: d
     explanation: |
