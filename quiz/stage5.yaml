@@ -33,9 +33,9 @@ questions:
     type: multiple_choice
     prompt: "On an Enterprise edition account, which retention periods can you set on a permanent table and on a transient table?"
     options:
-      a: "1 to 7 days on both"
-      b: "0 to 90 days on both"
-      c: "0 or 1 day on permanent, 0 to 90 on transient"
+      a: "1 to 7 days on permanent, 1 to 7 days on transient"
+      b: "0 to 90 days on permanent, 0 to 90 days on transient"
+      c: "0 or 1 day on permanent, 0 to 90 days on transient"
       d: "0 to 90 days on permanent, 0 or 1 day on transient"
     answer: d
     explanation: |
@@ -47,10 +47,10 @@ questions:
     type: multiple_choice
     prompt: "A permanent table's Time Travel period has ended. Who can get the old data back from Fail-safe, and for how long?"
     options:
-      a: "You, with UNDROP, for another 7 days"
+      a: "You, with UNDROP or a zero-copy clone, for another 7 days"
       b: "Only Snowflake Support, on a best-effort basis, for 7 days"
       c: "You, with AT(OFFSET => ...), for as long as the table exists"
-      d: "Nobody: Fail-safe is only for transient tables"
+      d: "Nobody, since Fail-safe exists only for transient tables"
     answer: b
     explanation: |
       Fail-safe is a fixed, non-configurable 7 days that starts when Time Travel ends. You cannot query it or undrop from it. Recovery is a support case and can take hours to days. It still costs storage, which is why scratch data belongs in transient tables, which have no Fail-safe.
@@ -61,10 +61,10 @@ questions:
     type: multiple_choice
     prompt: "Right after CREATE SCHEMA RAW_DEV CLONE RAW, how much extra table storage does RAW_DEV use?"
     options:
-      a: "None until rows in one of the schemas change, because the clone points at the same micro-partitions"
-      b: "The same as RAW, because every table is copied"
-      c: "Half of RAW, because clones are compressed"
-      d: "None, ever, because a clone is a set of views"
+      a: "None until rows change on either side, because the clone shares RAW's micro-partitions"
+      b: "The same as RAW, because the clone copies every micro-partition of every table"
+      c: "About half of RAW, because the clone keeps compressed copies of all the micro-partitions"
+      d: "None, ever, because the clone is a set of views that read RAW's tables in place"
     answer: a
     explanation: |
       A zero-copy clone shares the source's micro-partitions. Storage grows only for data that is added or changed after the clone, on either side. The clone is a real schema with real tables, not views, so changes on one side never show on the other.
@@ -76,7 +76,7 @@ questions:
     prompt: "RAW holds the tables, the file format CSV_FMT and the internal stage LANDING with three files. What does CREATE SCHEMA RAW_DEV CLONE RAW give you?"
     options:
       a: "Everything, including LANDING and its files"
-      b: "Only the tables"
+      b: "Only the tables, with no CSV_FMT and no LANDING"
       c: "The tables and LANDING, but LANDING is empty"
       d: "The tables and CSV_FMT, but no LANDING stage"
     answer: d

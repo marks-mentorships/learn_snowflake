@@ -5,10 +5,10 @@ questions:
     type: multiple_choice
     prompt: "order_events.json has one JSON object per line, 117 lines. You load it with a file format of TYPE = JSON and nothing else. How many rows does ORDER_EVENTS get?"
     options:
-      a: "1, because the whole file is one JSON document"
-      b: "117, one per line"
-      c: "0, unless STRIP_OUTER_ARRAY = TRUE"
-      d: "It fails, because JSON needs a column per key"
+      a: "1, because the whole file is read as one JSON document"
+      b: "117, because each line is one JSON object and loads as one row"
+      c: "0, because NDJSON loads only with STRIP_OUTER_ARRAY = TRUE"
+      d: "It fails, because JSON needs a separate table column for each key"
     answer: b
     explanation: |
       Snowflake reads newline-delimited JSON as one row per object. `STRIP_OUTER_ARRAY = TRUE` is only for a file that is one big array, `[{...}, {...}]`, which would otherwise load as a single row.
@@ -19,10 +19,10 @@ questions:
     type: multiple_choice
     prompt: "What does SELECT v:Event FROM LEARN_SNOWFLAKE.RAW.ORDER_EVENTS return, when the key in the file is event?"
     options:
-      a: "The event, because paths are case-insensitive"
+      a: "The event, because Snowflake matches key names in any case"
       b: "NULL on every row, because key names in a path are case-sensitive"
-      c: "An error: invalid identifier"
-      d: "The event, upper-cased"
+      c: "An error, because the path names a key that the file does not have"
+      d: "The event in upper case, because Snowflake upper-cases names in a path"
     answer: b
     explanation: |
       The column name `v` is case-insensitive, but the element names after the colon are case-sensitive. A key that does not exist returns `NULL` rather than an error, so a wrong-case path gives an empty column.
@@ -33,10 +33,10 @@ questions:
     type: multiple_choice
     prompt: "Why does the exercise write v:event::STRING instead of just v:event?"
     options:
-      a: "v:event alone is a syntax error"
-      b: "A path returns a VARIANT, which shows strings with their JSON double quotes; the cast gives a plain SQL string"
-      c: "STRING makes the query faster"
-      d: "The checker only reads columns of type STRING"
+      a: "v:event alone is a syntax error in a SELECT list, so every path needs a cast to a SQL type"
+      b: "v:event returns a VARIANT that shows strings in JSON double quotes, so the cast gives a plain SQL string"
+      c: "v:event returns the whole JSON object of the row, so the cast picks the event key out of that object"
+      d: "v:event makes Snowflake parse the full JSON text on every row, so the cast to STRING makes the query faster"
     answer: b
     explanation: |
       `v:event` is still a `VARIANT`, displayed as `"placed"`. `::` casts it to a SQL type, so it displays, compares and sorts as an ordinary string.
@@ -47,10 +47,10 @@ questions:
     type: multiple_choice
     prompt: "In SELECT f.value:sku FROM ORDER_EVENTS e, LATERAL FLATTEN(input => e.v:items) f, what is f.value?"
     options:
-      a: "The whole event"
-      b: "The items array"
-      c: "One element of the items array: a single item object"
-      d: "The position of the item in the array"
+      a: "The whole order event that the items array came from"
+      b: "The whole items array, repeated on each of the item rows"
+      c: "One element of the items array, a single item object"
+      d: "The position of the item in the items array, from 0"
     answer: c
     explanation: |
       `FLATTEN` returns one row per element with the columns `SEQ`, `KEY`, `PATH`, `INDEX`, `VALUE` and `THIS`. `VALUE` is the element, `INDEX` is its position and `THIS` is the array being flattened.
@@ -75,10 +75,10 @@ questions:
     type: multiple_choice
     prompt: "Why does the view use QUALIFY ROW_NUMBER() OVER (...) = 1 instead of WHERE ROW_NUMBER() OVER (...) = 1?"
     options:
-      a: "WHERE runs before window functions are computed, so it cannot filter on them; QUALIFY runs after them"
-      b: "QUALIFY is faster than WHERE"
-      c: "WHERE cannot be used in a view"
-      d: "ROW_NUMBER only works in QUALIFY"
+      a: "WHERE runs before window functions are computed, and QUALIFY runs after them"
+      b: "QUALIFY runs before WHERE, so it filters rows earlier and the view runs faster"
+      c: "WHERE cannot be used in a view definition, and QUALIFY is the filter views allow"
+      d: "ROW_NUMBER can only appear in a QUALIFY clause, not in the SELECT list"
     answer: a
     explanation: |
       Snowflake evaluates `FROM`, `WHERE`, `GROUP BY`, `HAVING`, the window functions, then `QUALIFY`. `QUALIFY` filters on window functions the way `HAVING` filters on aggregates, and saves wrapping the query in a subquery.

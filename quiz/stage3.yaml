@@ -5,9 +5,9 @@ questions:
     type: multiple_choice
     prompt: "Why does the exercise use CREATE STAGE IF NOT EXISTS instead of CREATE OR REPLACE STAGE?"
     options:
-      a: "OR REPLACE is not allowed on stages"
-      b: "IF NOT EXISTS makes the stage faster"
-      c: "OR REPLACE would also replace the file format"
+      a: "OR REPLACE is not allowed on stages, so the statement would fail with an error"
+      b: "IF NOT EXISTS makes the stage faster, so the later PUT and COPY INTO commands run sooner"
+      c: "OR REPLACE would also replace the file format, so CSV_FMT would lose its options"
       d: "Replacing a stage drops it and every file in it, so the uploaded files would be lost"
     answer: d
     explanation: |
@@ -33,10 +33,10 @@ questions:
     type: multiple_choice
     prompt: "You run the same COPY INTO RAW_ORDERS FROM @LANDING/raw_orders.csv twice, with the file unchanged. How many rows does the second run load?"
     options:
-      a: "99, so the table now has 198 rows"
-      b: "It fails with a duplicate key error"
+      a: "99, because COPY appends every file it reads, so the table now has 198 rows"
+      b: "It fails with a duplicate key error, because RAW_ORDERS already holds every id in the file"
       c: "0, because the table's load metadata records that the file was already loaded"
-      d: "99, replacing the old rows"
+      d: "99, because COPY INTO replaces the rows it loaded before with the rows from the file"
     answer: c
     explanation: |
       Each table keeps load metadata for 64 days and skips files it has already loaded. To load again, use `FORCE = TRUE` (which duplicates rows), `TRUNCATE TABLE` first (which also clears the load metadata), or recreate the table.
@@ -47,10 +47,10 @@ questions:
     type: multiple_choice
     prompt: "What does COPY INTO ... VALIDATION_MODE = RETURN_ERRORS do?"
     options:
-      a: "Loads the good rows and returns the bad ones"
+      a: "Loads the good rows and returns one row for each bad row it skipped"
       b: "Checks the files and returns one row per error, without loading anything"
-      c: "Loads every row and turns bad values into NULL"
-      d: "Returns the first 10 rows of the file"
+      c: "Loads every row and turns each value that fails its type into NULL"
+      d: "Returns the first 10 rows as they would load, and fails on the first error"
     answer: b
     explanation: |
       Validation mode only reads. Each error comes back as a row with columns such as `ERROR`, `FILE` and `LINE`. To load the good rows and skip the bad ones, you would use `ON_ERROR = CONTINUE` instead.
@@ -61,10 +61,10 @@ questions:
     type: multiple_choice
     prompt: "INFER_SCHEMA on raw_orders.csv returns columns named c1, c2, c3, c4. What is wrong?"
     options:
-      a: "The file is compressed"
-      b: "INFER_SCHEMA only works on Parquet"
+      a: "The file is gzip compressed, so INFER_SCHEMA cannot read the header line for names"
+      b: "INFER_SCHEMA reads column names only from Parquet, so a CSV file always gets numbered names"
       c: "The file format does not set PARSE_HEADER = TRUE, so the header line is not used for names"
-      d: "The stage needs a directory table"
+      d: "The stage has no directory table, so INFER_SCHEMA cannot see the names in the file"
     answer: c
     explanation: |
       For CSV, `INFER_SCHEMA` takes column names from the header only when the format sets `PARSE_HEADER = TRUE`. That option cannot be combined with `SKIP_HEADER`, which is why the exercise makes a second format, `CSV_HEADER_FMT`.
@@ -76,9 +76,9 @@ questions:
     prompt: "How is Snowpipe billed?"
     options:
       a: "A fixed number of credits per GB loaded, with no warehouse; text files count at their uncompressed size"
-      b: "By the warehouse it runs on, per second"
-      c: "A flat fee per pipe per month"
-      d: "It is free on every edition"
+      b: "Per second of the warehouse it runs on, with a 60 second minimum each time a new file arrives"
+      c: "A flat fee per pipe per month, with no warehouse; each file loaded adds a small fixed charge on top"
+      d: "A fixed number of credits per file loaded, with no warehouse; gzip files count at their compressed file size"
     answer: a
     explanation: |
       Snowpipe runs on serverless compute that Snowflake manages. It charges a fixed rate per GB of data loaded, and CSV or JSON files are measured uncompressed. There is no per-file charge and no warehouse to size.

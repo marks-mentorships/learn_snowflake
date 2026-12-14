@@ -5,10 +5,10 @@ questions:
     type: multiple_choice
     prompt: "EMAIL_MASK returns '***MASKED***' for every role except ACCOUNTADMIN. What is stored in CUSTOMERS_PII.EMAIL after you set the policy on the column?"
     options:
-      a: "The real addresses. The policy runs at query time and changes only what a query returns"
-      b: "'***MASKED***' in every row, with the real values kept in Time Travel"
-      c: "An encrypted copy that only ACCOUNTADMIN can decrypt"
-      d: "The real addresses for ACCOUNTADMIN's rows and '***MASKED***' for the others"
+      a: "The real addresses, because the policy runs at query time and changes only query results"
+      b: "'***MASKED***' in every row, because setting the policy rewrites the stored values once"
+      c: "An encrypted copy, because the policy encrypts the column so only ACCOUNTADMIN can read it"
+      d: "Both versions, because Snowflake stores a masked copy of the column next to the real one"
     answer: a
     explanation: |
       Dynamic Data Masking never rewrites the table. Snowflake evaluates the policy body for each value it reads, so the same column returns real addresses to `ACCOUNTADMIN` and `'***MASKED***'` to `LEARN_READER`.
@@ -33,10 +33,10 @@ questions:
     type: multiple_choice
     prompt: "A row access policy has the argument status STRING and the subquery WHERE ROLE_NAME = CURRENT_ROLE() AND STATUS = status. How many orders does LEARN_READER see?"
     options:
-      a: "67, the completed orders"
-      b: "0, because the argument shadows the column"
+      a: "67, because the mapping table lets LEARN_READER see only the completed orders"
+      b: "0, because the policy argument hides the STATUS column, so no order can match"
       c: "99, because STATUS = status compares the mapping table's column with itself"
-      d: "1, the single row in the mapping table"
+      d: "1, because the policy returns only as many rows as the mapping table holds"
     answer: c
     explanation: |
       Inside the subquery, a bare `STATUS` resolves to the column of `STATUS_ACCESS` before the policy argument. The condition is always true, so every row passes. Naming the argument `order_status` fixes it.
@@ -47,9 +47,9 @@ questions:
     type: multiple_choice
     prompt: "LEARN_READER has no grant on WORK.STATUS_ACCESS. Why can the row access policy still read it when LEARN_READER queries ORDERS_GOV?"
     options:
-      a: "Row access policies skip privilege checks entirely"
-      b: "SELECT on ORDERS_GOV includes every table its policy reads"
-      c: "Mapping tables are readable by PUBLIC"
+      a: "Row access policies skip privilege checks, so a policy body can read any table"
+      b: "SELECT on ORDERS_GOV covers the policy's tables, so no grant is needed"
+      c: "Mapping tables in WORK are granted to PUBLIC, and LEARN_READER inherits PUBLIC"
       d: "Policies run with their owner's rights, and ACCOUNTADMIN owns the policy"
     answer: d
     explanation: |
@@ -61,10 +61,10 @@ questions:
     type: multiple_choice
     prompt: "EMAIL has EMAIL_MASK set directly. You also set the tag PII on EMAIL, and PII carries PII_TAG_MASK. Which policy masks EMAIL?"
     options:
-      a: "PII_TAG_MASK, because tag policies take precedence"
+      a: "PII_TAG_MASK, because a tag's policy wins over a policy set on the column"
       b: "EMAIL_MASK, because a policy set directly on the column wins over a tag's policy"
-      c: "Both, one after the other"
-      d: "Neither: setting the tag fails because the column already has a policy"
+      c: "Both, because Snowflake applies the column's policy first and the tag's policy after it"
+      d: "Neither, because setting the tag fails when the column already has a masking policy"
     answer: b
     explanation: |
       A column can be protected by a direct policy and a tag-based policy at the same time, and the direct one takes precedence. That is why the exercise sets `PII` only on `LAST_NAME`.
@@ -75,10 +75,10 @@ questions:
     type: multiple_choice
     prompt: "The tag PII already has PII_TAG_MASK, a STRING policy. You run ALTER TAG PII SET MASKING POLICY PII_TAG_MASK again, without FORCE. What happens?"
     options:
-      a: "It succeeds and changes nothing"
-      b: "It adds a second STRING policy to the tag"
+      a: "It succeeds: the tag already has that policy, so the statement changes nothing"
+      b: "It succeeds: the tag now holds two STRING policies, and Snowflake applies the newer one"
       c: "It fails: a tag holds one masking policy per data type, and replacing it needs FORCE"
-      d: "It removes the policy, because SET toggles it"
+      d: "It succeeds: SET toggles the policy, so this second run removes it from the tag"
     answer: c
     explanation: |
       A tag can carry one masking policy for each data type. `FORCE` replaces the policy of the same data type in one statement, which makes the exercise file safe to run twice.
@@ -90,9 +90,9 @@ questions:
     prompt: "What does CALL SYSTEM$CLASSIFY('LEARN_SNOWFLAKE.WORK.CUSTOMERS_PII', {'auto_tag': true}) do that the same call with NULL does not?"
     options:
       a: "It sets the system tags SNOWFLAKE.CORE.SEMANTIC_CATEGORY and PRIVACY_CATEGORY on the columns it classifies"
-      b: "It masks the columns it classifies as personal data"
-      c: "It classifies every table in the schema instead of one"
-      d: "It turns on classification every day from now on"
+      b: "It sets a masking policy on each column it classifies as personal data, such as EMAIL and LAST_NAME"
+      c: "It classifies every table in the WORK schema, instead of only the one table that the call names"
+      d: "It turns on automatic classification for this table, so Snowflake classifies it again every day from now on"
     answer: a
     explanation: |
       With `NULL` the procedure only returns its recommendations as JSON. `auto_tag` also sets the system tags, which needs a role that owns the schema. Masking still needs a policy, and automatic classification of a whole database is a classification profile.
@@ -103,9 +103,9 @@ questions:
     type: multiple_choice
     prompt: "On a paid Enterprise account, a table has DATA_METRIC_SCHEDULE = 'TRIGGER_ON_CHANGES' and two DMFs, and nothing ever inserts, updates or deletes its rows. What do the DMFs cost, and what appears in DATA_QUALITY_MONITORING_RESULTS?"
     options:
-      a: "One run an hour each, the default schedule"
-      b: "One run when the DMFs are added, then one a day"
-      c: "Nothing ever runs, and the DMFs are removed after 7 days"
+      a: "One run an hour each: TRIGGER_ON_CHANGES falls back to the default schedule of 60 minutes"
+      b: "One run each when the DMFs are added, then one run a day to confirm that nothing has changed"
+      c: "Nothing: the DMFs never run, and Snowflake removes them after 7 days without any change"
       d: "Nothing: the DMFs run only after DML changes the table, so there are no runs and no results"
     answer: d
     explanation: |

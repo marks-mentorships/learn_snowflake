@@ -34,9 +34,9 @@ questions:
     prompt: "In a Snowpark script, which line sends SQL to Snowflake?"
     options:
       a: "totals.write.save_as_table(\"LEARN_SNOWFLAKE.WORK.PAYMENT_TOTALS\", mode=\"overwrite\")"
-      b: "payments = session.table(\"LEARN_SNOWFLAKE.RAW.RAW_PAYMENTS\")"
-      c: "totals = payments.group_by(\"PAYMENT_METHOD\").agg(sum_(\"AMOUNT\"))"
-      d: "from snowflake.snowpark.functions import sum as sum_"
+      b: "payments = session.table(\"LEARN_SNOWFLAKE.RAW.RAW_PAYMENTS\").select(\"PAYMENT_METHOD\", \"AMOUNT\")"
+      c: "totals = payments.group_by(\"PAYMENT_METHOD\").agg(sum_(\"AMOUNT\").alias(\"TOTAL\"))"
+      d: "from snowflake.snowpark.functions import col, sum as sum_, max as max_, min as min_"
     answer: a
     explanation: |
       A Snowpark DataFrame is evaluated lazily: `table`, `group_by` and `agg` only describe a query. An action such as `collect`, `count`, `show`, `to_pandas` or `save_as_table` turns the description into SQL and runs it in the warehouse.
@@ -47,9 +47,9 @@ questions:
     type: multiple_choice
     prompt: "You need logic that reads one table and writes another, run with CALL from a task. Which object fits, and why?"
     options:
-      a: "A scalar UDF, because a UDF can create and fill a table for each row it is called on"
-      b: "A UDTF, because it returns rows"
-      c: "A view, because it stores the result"
+      a: "A scalar UDF: it can fill a table for each row it is called on"
+      b: "A UDTF: it returns rows, so it can write them into a table"
+      c: "A view: it stores the query result and a task can CALL it"
       d: "A stored procedure: it can write tables and is run with CALL"
     answer: d
     explanation: |
@@ -75,10 +75,10 @@ questions:
     type: multiple_choice
     prompt: "customer_ltv.py starts with a # /// script block. You run uv run python exercises/stage10/customer_ltv.py and it fails with ModuleNotFoundError: snowflake.snowpark. Why?"
     options:
-      a: "Snowpark cannot be installed on a laptop at all, so the script has to be pasted into a Snowsight worksheet"
-      b: "The script must be run inside Snowsight"
+      a: "Snowpark cannot be installed on a laptop; the script has to be pasted into a Snowsight worksheet"
+      b: "The block names the wrong package; Snowpark comes with snowflake-connector-python"
       c: "uv run python uses the course venv; uv run --script builds the script's own environment"
-      d: "The connection name learn is wrong"
+      d: "The connection name learn is wrong; the import fails until connections.toml has a [learn] block"
     answer: c
     explanation: |
       Snowpark needs connector 4.x and the course pins connector 5, so Snowpark cannot share the course environment. The inline metadata block lists Snowpark as the script's dependency, and `uv run --script` (or `uv run exercises/stage10/customer_ltv.py`) builds a separate environment from it. The first run downloads the packages.
@@ -90,9 +90,9 @@ questions:
     prompt: "Where does the Python in customer_ltv.py run, and where does the join run?"
     options:
       a: "The Python runs on your laptop; the join is pushed down as SQL and runs in LEARN_WH"
-      b: "Both run on your laptop, after Snowpark downloads the two tables"
-      c: "Both run in a Snowflake container"
-      d: "The Python runs in the warehouse; the join runs on your laptop"
+      b: "Both run on your laptop; Snowpark downloads the two tables first and joins them in pandas"
+      c: "Both run in LEARN_WH; Snowpark uploads the script and runs it as a stored procedure"
+      d: "The Python runs in LEARN_WH; the join runs on your laptop over the fetched rows"
     answer: a
     explanation: |
       Local Snowpark builds DataFrames on the client and sends the SQL they describe to the warehouse. The rows stay in Snowflake until an action such as `collect` or `to_pandas` brings them back. A stored procedure runs the same Python inside Snowflake instead.

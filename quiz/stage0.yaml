@@ -19,10 +19,10 @@ questions:
     type: multiple_choice
     prompt: "Why does a filter such as `WHERE order_date = '2026-01-01'` make a query cheaper in Snowflake?"
     options:
-      a: "Snowflake builds an index on every date column"
+      a: "Snowflake builds an index on every date column and reads only the index entries that match the filter"
       b: "Snowflake stores the min and max of each column per micro-partition and skips partitions that cannot match"
-      c: "The filter moves the query to a smaller warehouse"
-      d: "The result cache stores every date"
+      c: "Snowflake sends the filtered query to a smaller warehouse, which bills fewer credits for each second it runs"
+      d: "Snowflake keeps every date value in the result cache and answers the filter from that cache alone"
     answer: b
     explanation: |
       Tables are split into micro-partitions. Snowflake keeps the minimum and maximum value of each column for every partition. A filter lets it skip the partitions whose range cannot match. This is called pruning.
@@ -47,10 +47,10 @@ questions:
     type: multiple_choice
     prompt: "What is the path of a file called `hello.sql` in the shared workspace `LEARN_SNOWFLAKE.WORK.COURSE_WS`?"
     options:
-      a: "file://LEARN_SNOWFLAKE/WORK/COURSE_WS/hello.sql"
-      b: "@LEARN_SNOWFLAKE.WORK.COURSE_WS/hello.sql"
+      a: "snow://workspace/LEARN_SNOWFLAKE/WORK/COURSE_WS/versions/head/hello.sql"
+      b: "@LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/hello.sql"
       c: "snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/versions/head/hello.sql"
-      d: "snow://LEARN_SNOWFLAKE.WORK/COURSE_WS/head/hello.sql"
+      d: "snow://workspace/LEARN_SNOWFLAKE.WORK.COURSE_WS/head/versions/hello.sql"
     answer: c
     explanation: |
       Files in a shared workspace are addressed as `snow://workspace/<database>.<schema>.<workspace>/versions/head/<path>`. You can `PUT` and `LIST` files at that path with SQL. A `PUT` needs a live version first (`ALTER WORKSPACE ... ADD LIVE VERSION FROM LAST`) and an `ALTER WORKSPACE ... COMMIT` after it to publish the file.
@@ -61,10 +61,10 @@ questions:
     type: multiple_choice
     prompt: "You run a Snowsight template. It works at once, with a role, a warehouse and a database you did not create. What are they called, and how does an ACCOUNTADMIN switch the environment off?"
     options:
-      a: "LEARN_READER, LEARN_WH and LEARN_SNOWFLAKE; by dropping the database"
-      b: "SNOWFLAKE_LEARNING_ROLE, SNOWFLAKE_LEARNING_WH and SNOWFLAKE_LEARNING_DB; by revoking the role from every user"
-      c: "TEMPLATE_ROLE, TEMPLATE_WH and TEMPLATE_DB; by turning off Templates in the Admin page"
-      d: "SNOWFLAKE_LEARNING_ROLE, SNOWFLAKE_LEARNING_WH and SNOWFLAKE_LEARNING_DB; with SYSTEM$DISABLE_SNOWFLAKE_LEARNING_ENVIRONMENT()"
+      a: "LEARN_READER, LEARN_WH and LEARN_SNOWFLAKE; by dropping the LEARN_SNOWFLAKE database and suspending the LEARN_WH warehouse"
+      b: "SNOWFLAKE_LEARNING_ROLE, SNOWFLAKE_LEARNING_WH and SNOWFLAKE_LEARNING_DB; by revoking SNOWFLAKE_LEARNING_ROLE from every user in the account"
+      c: "TEMPLATE_ROLE, TEMPLATE_WH and TEMPLATE_DB; by turning off the Templates page in the Admin section of the Snowsight menu"
+      d: "SNOWFLAKE_LEARNING_ROLE, SNOWFLAKE_LEARNING_WH and SNOWFLAKE_LEARNING_DB; by running SYSTEM$DISABLE_SNOWFLAKE_LEARNING_ENVIRONMENT()"
     answer: d
     explanation: |
       Templates run in a learning environment of three objects: `SNOWFLAKE_LEARNING_ROLE`, `SNOWFLAKE_LEARNING_WH` (X-Small, owned by `ACCOUNTADMIN`, with standard usage costs) and `SNOWFLAKE_LEARNING_DB`. An `ACCOUNTADMIN` opts out with `SELECT SYSTEM$DISABLE_SNOWFLAKE_LEARNING_ENVIRONMENT();`. The `LEARN_*` objects belong to this course and have nothing to do with templates.
@@ -75,10 +75,10 @@ questions:
     type: multiple_choice
     prompt: "A task in your account runs EXECUTE NOTEBOOK on a Legacy Notebook every night. According to the Snowflake deprecation notice, when does that task stop working?"
     options:
-      a: "On 2027-05-31, when Legacy Notebooks can no longer run. Creating new ones stops earlier, on 2027-04-30"
-      b: "On 2027-04-30, the day Snowflake stops creation, because existing notebooks stop with it"
-      c: "On 2026-06-22, with the removal of Legacy Dashboards, which share one deadline with notebooks"
-      d: "Never. Existing Legacy Notebooks keep running, and only creation of new ones ends"
+      a: "On 2027-05-31, when Legacy Notebooks can no longer run, a month after creation of new ones stops on 2027-04-30"
+      b: "On 2027-04-30, the day Snowflake stops the creation of new Legacy Notebooks, because existing ones stop with it"
+      c: "On 2026-06-22, when Snowflake began removing Legacy Dashboards, because notebooks share that same deadline"
+      d: "Never, because existing Legacy Notebooks keep running and only the creation of new ones ends"
     answer: a
     explanation: |
       Snowflake disables the creation of Legacy Notebooks on 2027-04-30. From 2027-05-31 they can no longer be executed or edited, in Snowsight or through SQL, so a scheduled run or a task that calls `EXECUTE NOTEBOOK` stops. Legacy Dashboards have their own dates: creation stopped on 2026-04-20, and removal began on 2026-06-22. Notebooks in Workspaces replace Legacy Notebooks.

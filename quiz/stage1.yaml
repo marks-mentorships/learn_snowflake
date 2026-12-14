@@ -19,10 +19,10 @@ questions:
     type: multiple_choice
     prompt: "A warehouse resumes, runs one query for 5 seconds, and suspends. How much running time is billed?"
     options:
-      a: "5 seconds"
-      b: "60 seconds, the minimum for each resume"
-      c: "One full hour"
-      d: "Nothing, because the query was short"
+      a: "5 seconds, because billing is per second with no minimum"
+      b: "60 seconds, because each resume bills a minimum of 60 seconds"
+      c: "One full hour, because warehouse credits are billed by the hour"
+      d: "Nothing, because a query that ends within a minute is free"
     answer: b
     explanation: |
       Billing is per second, with a 60 second minimum each time the warehouse starts or resumes. A 5 second query is billed as 60 seconds.
@@ -33,10 +33,10 @@ questions:
     type: multiple_choice
     prompt: "A resource monitor is created with a quota of 10 credits, but it is not attached to any warehouse. What does it do?"
     options:
-      a: "It suspends every warehouse in the account at 10 credits"
-      b: "It stops any query that uses more than 10 credits"
-      c: "Nothing. A monitor only counts credits for the warehouses or account it is attached to"
-      d: "It deletes the warehouses at 10 credits"
+      a: "It suspends every warehouse at 10 credits, because an unattached monitor covers the whole account"
+      b: "It cancels any single query that uses more than 10 credits, on whichever warehouse it runs"
+      c: "It does nothing, because it counts credits only for the warehouses or account it is attached to"
+      d: "It notifies ACCOUNTADMIN at 10 credits, because a notify action needs no attached warehouse"
     answer: c
     explanation: |
       A resource monitor watches only what it is assigned to. Attach it with `ALTER WAREHOUSE ... SET RESOURCE_MONITOR = ...`. At the suspend threshold it suspends the attached warehouses.
@@ -61,9 +61,9 @@ questions:
     type: multiple_choice
     prompt: "A single query is slow. Which change is most likely to help?"
     options:
-      a: "Raise MAX_CLUSTER_COUNT from 1 to 3"
-      b: "Switch the scaling policy to STANDARD"
-      c: "Raise the statement timeout"
+      a: "Raise MAX_CLUSTER_COUNT on the warehouse from 1 to 3"
+      b: "Switch the warehouse scaling policy to STANDARD"
+      c: "Raise the statement timeout on the warehouse"
       d: "Use a bigger warehouse size, or fix the query"
     answer: d
     explanation: |
@@ -75,10 +75,10 @@ questions:
     type: multiple_choice
     prompt: "You want the slowest queries from the last few minutes, with no delay and no extra grants. Which source do you use?"
     options:
-      a: "SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY"
+      a: "The SNOWFLAKE.ACCOUNT_USAGE.QUERY_HISTORY view"
       b: "The INFORMATION_SCHEMA.QUERY_HISTORY table function"
-      c: "SHOW WAREHOUSES"
-      d: "SNOWFLAKE.ORGANIZATION_USAGE.ACCOUNTS"
+      c: "The output of SHOW WAREHOUSES for the current account"
+      d: "The SNOWFLAKE.ORGANIZATION_USAGE.ACCOUNTS view"
     answer: b
     explanation: |
       The table function covers the last 7 days and has no delay. The `ACCOUNT_USAGE` view keeps more history but lags by up to 45 minutes and needs extra grants.

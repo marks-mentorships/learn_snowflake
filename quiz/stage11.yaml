@@ -21,8 +21,8 @@ questions:
     options:
       a: "A failed test that names the tile orders-by-month and the missing field ORDER_MONTH that its chart spec reads"
       b: "A failed test that shows the Snowflake error invalid identifier MONTH for the datasource"
-      c: "Nothing: the datasource returns a row and passes; the tile draws no line until you open the dashboard"
-      d: "A failed JSON test"
+      c: "Nothing: the datasource returns a row and passes; you see the empty tile only when you open the dashboard"
+      d: "A failed JSON test that names the line and column where the datasource stops matching the spec"
     answer: c
     explanation: |
       The check runs each datasource's SQL with `LIMIT 1` and tests that it returns a row. It does not compare the returned column names with what the chart spec reads. The tile only fails to draw when you open it in Snowsight, so look at the dashboard once.
@@ -35,8 +35,8 @@ questions:
     options:
       a: "An error in the dashboard tiles, and the app's data, because the app runs with owner's rights"
       b: "The dashboard's data and an error in the app, because a dashboard runs with its owner's rights"
-      c: "An error in both"
-      d: "The data in both"
+      c: "An error in both, because the dashboard and the app run their queries with the viewer's role"
+      d: "The data in both, because a published artifact and an app both run with their owner's rights"
     answer: a
     explanation: |
       Dashboards use caller's rights: each viewer's tile queries run with the viewer's own privileges. A Streamlit app uses owner's rights by default: queries run with the owner's role, on the owner's warehouse, so a viewer with only `USAGE` on the app reads data their own role cannot.
@@ -47,10 +47,10 @@ questions:
     type: multiple_choice
     prompt: "Why does every CREATE STREAMLIT in the course set RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'?"
     options:
-      a: "Only the warehouse runtime can read the tables that dbt built in DBT_PROD, because it runs next to the warehouse"
-      b: "The container runtime cannot read tables in a schema that dbt built, and the warehouse runtime can"
+      a: "Without it, the app cannot read the tables dbt built in DBT_PROD, because only the warehouse runtime can"
+      b: "Without it, the app runs with caller's rights, so each viewer's role would need its own grant on DBT_PROD"
       c: "Without it, an account with the 2026_06 bundle makes a container-runtime app, which needs a compute pool"
-      d: "ADD LIVE VERSION fails without it"
+      d: "Without it, Snowsight does not list the app, because the Streamlit page shows only warehouse-runtime apps"
     answer: c
     explanation: |
       Both runtimes can read the same tables. The 2026_06 behavior change made the container runtime the default for a `CREATE STREAMLIT` without `RUNTIME_NAME`, and a container-runtime app needs a compute pool, which Snowpark Container Services does not give trial accounts. Setting the name keeps the app on a warehouse.
@@ -75,9 +75,9 @@ questions:
     type: multiple_choice
     prompt: "A viewer opens ORDERS_APP, a warehouse-runtime app, then leaves the tab open and touches nothing. What do the billing docs say happens to the code warehouse?"
     options:
-      a: "It suspends 60 seconds later, because LEARN_WH has AUTO_SUSPEND = 60"
+      a: "It suspends about 60 seconds after the app's last query, because LEARN_WH has AUTO_SUSPEND = 60"
       b: "It stays active, and is billed, until the WebSocket expires about 15 minutes after the last activity"
-      c: "It stays active until someone runs ALTER STREAMLIT ... ABORT"
+      c: "It stays active, and is billed, until the owner runs ALTER STREAMLIT ... ABORT to end the session"
       d: "It is never billed on its own: only the queries the app runs are billed, per second, on the query warehouse"
     answer: b
     explanation: |

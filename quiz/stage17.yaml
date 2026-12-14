@@ -19,10 +19,10 @@ questions:
     type: multiple_choice
     prompt: "An Openflow connector must read from a database on a private network, and your security team will not open an inbound firewall port. Which tool fits?"
     options:
-      a: "The data connectivity proxy: an agent next to the data that connects out on port 443"
-      b: "A Zero-Copy connector, which reads the database in place"
-      c: "SnowConvert AI, which moves the data as it converts the code"
-      d: "COPY INTO from an external stage that points at the database host directly, with no agent"
+      a: "The data connectivity proxy, with an agent next to the data that connects out on port 443"
+      b: "A Zero-Copy connector, which queries the private database in place with no copy"
+      c: "SnowConvert AI, which moves the data across as it converts the database's code"
+      d: "COPY INTO from an external stage that points straight at the database host, with no agent in between"
     answer: a
     explanation: |
       The data connectivity proxy exists for this case: Snowflake reaches private data without inbound ports, through an agent you run that connects out on port 443. Zero-Copy connectors are for data held by SAP, Salesforce or Workday. SnowConvert AI converts code. `COPY INTO` reads files, not a database host.

@@ -61,10 +61,10 @@ questions:
     type: multiple_choice
     prompt: "What is the difference between snow dcm plan and snow dcm deploy?"
     options:
-      a: "Plan is a dry run that lists the CREATE, ALTER and DROP it would do and changes nothing; deploy applies them"
-      b: "Plan applies the changes in a temporary schema, and deploy copies them to the real objects"
+      a: "Plan is a dry run that lists the CREATE, ALTER and DROP it would do, changing nothing, and deploy applies them"
+      b: "Plan applies the changes in a temporary copy of the schema, and deploy copies them over to the real objects"
       c: "Plan only checks the SQL syntax of the files, and deploy compares them to the account and applies the difference"
-      d: "Plan runs the changes inside a transaction that you commit later with deploy"
+      d: "Plan runs the changes inside an open transaction and holds it, and deploy commits that transaction later"
     answer: a
     explanation: |
       A plan is a dry run: Snowflake compares the definition files to the existing objects and lists what would be created, altered or dropped, and makes no change. A deploy applies those changes. Both compare the files to the account, so a plan is more than a syntax check.
