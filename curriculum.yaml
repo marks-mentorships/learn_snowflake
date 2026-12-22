@@ -4,6 +4,11 @@
 # course objects, and creates the shared course workspace. Exercises are SQL files
 # checked against the learner's own trial account (verifier: snowflake).
 
+# Checked by `snowflake-learn doctor`.
+requires:
+  python: "3.11"
+  uv: true
+
 stages:
   - id: stage_0_orientation
     title: "Stage 0 — Orientation"
