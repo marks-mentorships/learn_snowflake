@@ -1,7 +1,11 @@
 import re
 from pathlib import Path
 
+import learn_engine.app
+import pytest
 import yaml
+from learn_engine import Course
+from learn_engine.exercises import reset_exercise
 from typer.testing import CliRunner
 
 from cli import main as cli_main
@@ -11,6 +15,15 @@ ROOT = Path(__file__).resolve().parents[2]
 runner = CliRunner()
 
 
+@pytest.fixture(autouse=True)
+def restored(monkeypatch, tmp_path):
+    """`reset` writes to a temp progress.txt and restores no real exercise file; it only counts the calls."""
+    calls = []
+    monkeypatch.setenv("STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setattr(learn_engine.app, "reset_all_exercises", lambda course: calls.append(course) or [])
+    return calls
+
+
 def _patch(monkeypatch, conn=None, fail=False):
     def fake_connect():
         if fail:
@@ -18,8 +31,6 @@ def _patch(monkeypatch, conn=None, fail=False):
         return conn
 
     monkeypatch.setattr(cli_main, "connect", fake_connect)
-    monkeypatch.setattr(cli_main, "save_state", lambda s: None)
-    monkeypatch.setattr(cli_main, "reset_exercise", lambda item: (True, ""))
 
 
 def test_reset_drops_course_objects(monkeypatch):
@@ -40,11 +51,12 @@ def test_reset_drops_course_objects(monkeypatch):
     assert conn.closed
 
 
-def test_reset_asks_confirmation_and_skips_drop_when_declined(monkeypatch):
+def test_reset_asks_twice_and_skips_drop_when_the_second_answer_is_no(monkeypatch, restored):
     conn = FakeConnection()
     _patch(monkeypatch, conn)
-    result = runner.invoke(cli_main.app, ["reset"], input="n\n")
+    result = runner.invoke(cli_main.app, ["reset"], input="y\nn\n")
     assert result.exit_code == 0, result.output
+    assert len(restored) == 1
     assert conn.executed == []
     assert "not dropped" in result.output.lower()
     assert "COURSE_WS" in result.output
@@ -52,13 +64,22 @@ def test_reset_asks_confirmation_and_skips_drop_when_declined(monkeypatch):
     assert "LEARN_DBT" in result.output and "LEARN_TRANSFORMER" in result.output
 
 
-def test_reset_restores_exercises_through_reset_exercise(monkeypatch):
-    restored = []
-    _patch(monkeypatch, FakeConnection())
-    monkeypatch.setattr(cli_main, "reset_exercise", lambda item: restored.append(item.id) or (True, ""))
-    result = runner.invoke(cli_main.app, ["reset", "--yes"])
+def test_reset_drops_course_objects_when_both_answers_are_yes(monkeypatch):
+    conn = FakeConnection()
+    _patch(monkeypatch, conn)
+    result = runner.invoke(cli_main.app, ["reset"], input="y\ny\n")
     assert result.exit_code == 0, result.output
-    assert restored, "reset should restore every exercise through reset_exercise"
+    assert "DROP DATABASE IF EXISTS LEARN_SNOWFLAKE" in conn.executed
+    assert conn.closed
+
+
+def test_reset_declined_changes_nothing(monkeypatch, restored, tmp_path):
+    _patch(monkeypatch, fail=True)
+    result = runner.invoke(cli_main.app, ["reset"], input="n\n")
+    assert result.exit_code == 0, result.output
+    assert "Nothing was reset." in result.output
+    assert restored == [] and not (tmp_path / "state").exists()
+    assert "Drop LEARN_SNOWFLAKE" not in result.output
 
 
 def test_catch_up_live_version_error_names_commit_and_abort(monkeypatch):
@@ -350,9 +371,7 @@ def test_stage7_creates_the_dbt_role_and_user_without_a_key_or_dbt_objects():
     assert header.startswith("--") and "stage6.sql" in header
 
 
-def test_reset_exercise_restores_a_nested_dbt_file_and_leaves_dbt_output(monkeypatch, tmp_path):
-    from cli import curriculum
-
+def test_reset_exercise_restores_a_nested_dbt_file_and_leaves_dbt_output(tmp_path):
     rel = "stage7/learn_dbt/models/marts/orders.sql"
     (tmp_path / "originals" / rel).parent.mkdir(parents=True)
     (tmp_path / "originals" / rel).write_text("-- TODO\n")
@@ -362,13 +381,12 @@ def test_reset_exercise_restores_a_nested_dbt_file_and_leaves_dbt_output(monkeyp
     target = tmp_path / "exercises" / "stage7" / "learn_dbt" / "target" / "manifest.json"
     target.parent.mkdir(parents=True)
     target.write_text("{}")
-    monkeypatch.setattr(curriculum, "ROOT", tmp_path)
-    item = curriculum.CurriculumItem(
-        id="incremental_merge", type="exercise", stage_id="stage_7_dbt", stage_title="Stage 7",
-        exercise=f"exercises/{rel}", original=f"originals/{rel}",
-    )
-    ok, _ = curriculum.reset_exercise(item)
-    assert ok
+    item = {"id": "incremental_merge", "type": "exercise", "exercise": f"exercises/{rel}", "original": f"originals/{rel}"}
+    (tmp_path / "curriculum.yaml").write_text(
+        yaml.safe_dump({"stages": [{"id": "stage_7_dbt", "title": "Stage 7", "items": [item]}]}))
+    course = Course(tmp_path, name="snowflake-learn")
+    ok, message = reset_exercise(course, course.items[0])
+    assert ok, message
     assert exercise.read_text() == "-- TODO\n"
     assert target.read_text() == "{}"
 

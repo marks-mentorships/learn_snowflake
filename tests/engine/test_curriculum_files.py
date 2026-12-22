@@ -115,12 +115,12 @@ def test_every_exercise_has_three_hints():
 
 
 def test_a_quiz_shared_by_several_items_is_loaded_once():
-    from cli.curriculum import CURRICULUM
-    from quiz.loader import load_topics_for_items
+    from learn_engine import Course
+    from learn_engine.quiz import load_topics
 
-    with_quiz = [it for it in CURRICULUM if it.quiz_path]
+    with_quiz = [it for it in Course(ROOT, name="snowflake-learn").items if it.quiz_path]
     assert len(with_quiz) == 65
-    topics = load_topics_for_items(with_quiz)
+    topics = load_topics(with_quiz)
     assert len(topics) == 18
     assert [len(t.questions) for t in topics] == [6, 6, 6, 6, 6, 6, 6, 8, 8, 8, 8, 6, 10, 8, 6, 8, 8, 8]
 

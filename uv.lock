@@ -4,8 +4,8 @@ requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
     "python_full_version >= '3.12' and python_full_version < '3.15' and platform_python_implementation != 'PyPy'",
-    "python_full_version < '3.12' and platform_python_implementation != 'PyPy'",
     "python_full_version >= '3.12' and platform_python_implementation == 'PyPy'",
+    "python_full_version < '3.12' and platform_python_implementation != 'PyPy'",
     "python_full_version < '3.12' and platform_python_implementation == 'PyPy'",
 ]
 
@@ -653,6 +653,18 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/d9/23/d2c8308466a6831043ac3518e480c2e1a06b21a13e0a8f6542ab29cf592a/lazy_importer-0.1.0.tar.gz", hash = "sha256:b2e296716ce015c0cd80e57b940e52727c5b934b34b8656d5ce06bdd0ee5fbdd", size = 84008, upload-time = "2026-10-20T00:36:58.369Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0a/28/7ded071d0975dcc6d5d106ffbf7b3ca420f7caa3b8a235fa604b6e37032a/lazy_importer-0.1.0-py3-none-any.whl", hash = "sha256:bd93fab7bef18e842eea02b839410954d37889140dc64ca4d9680aec6880c739", size = 12580, upload-time = "2026-10-20T00:36:57.176Z" },
+]
+
+[[package]]
+name = "learn-engine"
+version = "0.1.0"
+source = { git = "https://github.com/marks-mentorships/learn_engine?rev=v0.1.0#5760960443ba5c94969e73939140b7d8ca7321db" }
+dependencies = [
+    { name = "markdown" },
+    { name = "pytest" },
+    { name = "pyyaml" },
+    { name = "rich" },
+    { name = "typer" },
 ]
 
 [[package]]
@@ -1751,10 +1763,10 @@ source = { editable = "." }
 dependencies = [
     { name = "dbt-core" },
     { name = "dbt-snowflake" },
+    { name = "learn-engine" },
     { name = "markdown" },
     { name = "pytest" },
     { name = "pyyaml" },
-    { name = "rich" },
     { name = "snowflake-connector-python" },
     { name = "typer" },
 ]
@@ -1763,10 +1775,10 @@ dependencies = [
 requires-dist = [
     { name = "dbt-core", specifier = ">=1.12,<1.13" },
     { name = "dbt-snowflake", specifier = ">=1.12,<1.13" },
+    { name = "learn-engine", git = "https://github.com/marks-mentorships/learn_engine?rev=v0.1.0" },
     { name = "markdown", specifier = ">=3.0" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pyyaml", specifier = ">=6.0" },
-    { name = "rich", specifier = ">=13.0" },
     { name = "snowflake-connector-python", specifier = ">=5.0" },
     { name = "typer", specifier = ">=0.12" },
 ]

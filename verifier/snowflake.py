@@ -92,9 +92,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-import yaml
-
-from .base import BaseVerifier, TestResult, VerifyResult
+from learn_engine import BaseVerifier, TestResult, VerifyResult, find_item_spec
 
 ROOT = Path(os.environ.get("COURSE_ROOT", Path(__file__).parent.parent))
 DEFAULT_CONNECTION = "learn"
@@ -124,28 +122,6 @@ def drop_course_objects(conn) -> None:
         " DROP WAREHOUSE IF EXISTS LEARN_WH;"
         " DROP WAREHOUSE IF EXISTS LEARN_WH_LOAD;"
     )
-
-
-# ---------------------------------------------------------------------------
-# Curriculum lookup
-# ---------------------------------------------------------------------------
-
-def _find_item(item_path: str, root: Path) -> dict | None:
-    resolved = Path(item_path).resolve()
-    with open(root / "curriculum.yaml") as f:
-        curriculum = yaml.safe_load(f)
-    for stage in curriculum.get("stages", []):
-        for item in stage.get("items", []):
-            candidate = item.get("exercise") or item.get("file")
-            if candidate and (root / candidate).resolve() == resolved:
-                return item
-    return None
-
-
-def _find_snowflake_checks(item_path: str, root: Path = ROOT) -> dict | None:
-    """Return the `snowflake_checks` block for the curriculum item matching this path."""
-    item = _find_item(item_path, root)
-    return item.get("snowflake_checks") if item else None
 
 
 # ---------------------------------------------------------------------------
@@ -884,7 +860,7 @@ class SnowflakeVerifier(BaseVerifier):
         self.root = root or ROOT
 
     def verify(self, exercise_path: str) -> VerifyResult:
-        item = _find_item(exercise_path, self.root)
+        item = find_item_spec(self.root, exercise_path)
         checks = item.get("snowflake_checks") if item else None
         if checks is None:
             return VerifyResult(
