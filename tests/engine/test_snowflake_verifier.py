@@ -1,5 +1,6 @@
 import json
 import re
+import shlex
 import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -855,7 +856,7 @@ def test_python_script_failure_shows_tail_and_command(tmp_path, monkeypatch):
     assert "exited with code 1" in message
     assert "ValueError: boom" in message and "line 13" in message
     assert "line 12\n" not in message and "line 1\n" not in message
-    assert f"{sf.sys.executable} {EXERCISE} --rows 5" in message
+    assert f"{shlex.quote(sf.sys.executable)} {EXERCISE} --rows 5" in message
     assert str(tmp_path) in message
 
 
@@ -869,7 +870,7 @@ def test_python_script_timeout_says_did_not_finish(tmp_path, monkeypatch):
     assert len(result.tests) == 1
     message = result.tests[0].message
     assert "did not finish within 300 s" in message
-    assert f"{sf.sys.executable} {EXERCISE}" in message
+    assert f"{shlex.quote(sf.sys.executable)} {EXERCISE}" in message
 
 
 def test_python_script_missing_file_fails(tmp_path, monkeypatch):
