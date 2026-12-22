@@ -40,7 +40,7 @@ code .
 uv sync
 ```
 
-This installs the Snowflake Python connector, the `snowflake-learn` command, and `dbt-core` and `dbt-snowflake` 1.12 for Stage 7. `uv run dbt --version` shows the exact patch release. dbt Projects on Snowflake runs dbt Core 1.12.3, so your local patch release may differ from it; models that build locally build there too. dbt may print a banner about dbt v2 when it starts; the course uses dbt Core 1.12 and you can ignore it.
+This installs the shared course engine [learn_engine](https://github.com/marks-mentorships/learn_engine) from GitHub, the Snowflake Python connector, the `snowflake-learn` command, and `dbt-core` and `dbt-snowflake` 1.12 for Stage 7. `uv run dbt --version` shows the exact patch release. dbt Projects on Snowflake runs dbt Core 1.12.3, so your local patch release may differ from it; models that build locally build there too. dbt may print a banner about dbt v2 when it starts; the course uses dbt Core 1.12 and you can ignore it.
 
 Snowpark is not part of this install. Every current Snowpark release needs version 4 of the Snowflake Python connector, and the course pins version 5. Step 6 explains how the one Snowpark exercise gets its own environment.
 
@@ -174,14 +174,22 @@ uv run snowflake-learn list            # list every item and its status
 uv run snowflake-learn curriculum      # open the full curriculum in your browser
 uv run snowflake-learn quiz            # run the quiz for every stage
 uv run snowflake-learn reset-progress  # reset progress only
-uv run snowflake-learn reset           # reset progress, restore every exercise file,
-                                       # and offer to drop LEARN_SNOWFLAKE, the LEARN_SVC
+uv run snowflake-learn reset           # reset progress and restore every exercise file,
+                                       # then offer to drop LEARN_SNOWFLAKE, the LEARN_SVC
                                        # and LEARN_DBT users, the LEARN_READER and
                                        # LEARN_TRANSFORMER roles, LEARN_WH and
                                        # LEARN_WH_LOAD in your account
 uv run snowflake-learn catch-up N      # run every stage file from 0 to N to rebuild
                                        # the course objects up to the end of stage N
+uv run snowflake-learn doctor          # check that Python and uv are ready
+uv run snowflake-learn certificate     # make your certificate once every exercise passes
+                                       # (--preview shows it earlier)
+uv run snowflake-learn lint            # check the course files for mistakes (for authors)
 ```
+
+`reset` asks two questions. The first is whether to reset the course: your progress and your work in the exercise files are lost. If you answer no, nothing changes. The second is whether to drop the course objects in Snowflake. `reset --yes` answers yes to both, so it also drops the objects in your account without asking.
+
+The quiz shows its options in a shuffled order. `curriculum` and `certificate` write `curriculum.html` and `certificate.html` in the course folder. Git ignores both.
 
 `catch-up` is for a new account. If your trial ends, sign up again with a different email, update `connections.toml`, and run `catch-up` with the last stage you finished. `catch-up N` runs `setup/catch_up/stage0.sql` up to `stageN.sql`, in order, from the course folder so the `PUT` paths in Stages 3, 4, 10 and 11 resolve. If one file fails, it prints the error and keeps going with the next file, then exits with an error at the end. It is safe to run twice. Your progress file stays on your machine, so you continue where you were.
 
@@ -328,7 +336,7 @@ Stage 10's notebook, if you run it, starts a notebook service that bills compute
 
 ## Next course
 
-Working with AI Agents: https://github.com/marks-mentorships/learn_ai_agents. It reuses this course's Snowflake account and `learn` connection.
+[learn_ai_agents](https://github.com/marks-mentorships/learn_ai_agents): working with AI agents. It reuses this course's Snowflake account and `learn` connection.
 
 ## License
 
@@ -337,4 +345,4 @@ Working with AI Agents: https://github.com/marks-mentorships/learn_ai_agents. It
 
 ## Credits
 
-Written by [Mark Pham](https://github.com/MarkPhamm). The shared course engine (the CLI and verifiers every course runs on) was co-written with Vu Trinh. The course moved here from the learn-data repo.
+Written by [Mark Pham](https://github.com/MarkPhamm). The shared course engine, now [learn_engine](https://github.com/marks-mentorships/learn_engine), was co-written with Vu Trinh. The course moved here from the learn-data repo.
