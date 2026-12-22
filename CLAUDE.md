@@ -10,7 +10,7 @@ The CLI (sessions, progress, quizzes, `list`, `reset`, `lint`, `doctor`, `certif
 - `verifier/snowflake.py`: the `snowflake` verifier.
 - the content.
 
-To bump the engine, change the tag in `pyproject.toml` (`learn_engine@v0.1.0`), then run:
+To bump the engine, change the tag in `pyproject.toml` (`learn_engine@v0.1.1`), then run:
 
 ```bash
 uv lock && uv sync
