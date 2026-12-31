@@ -12,3 +12,4 @@ exercises/stage7/learn_dbt/dbt_packages/
 exercises/stage7/learn_dbt/.user.yml
 .DS_Store
 .env
+tutor-state.md

@@ -1,3 +1,7 @@
+@AGENTS.md
+
+Everything below is the authoring guide: it applies only when a maintainer asks you to change the course itself, not when you help a learner.
+
 # learn_snowflake: authoring guide
 
 An interactive, rustlings-style CLI course for Snowflake (`snowflake-learn`). Learners write SQL (and a few Python, dbt and dashboard files), and the checker reads their own Snowflake trial account. Learners already know SQL and a terminal, so do not teach those here. Words are defined in [GLOSSARY.md](GLOSSARY.md). Why the checks use a real account: [docs/adr/0001](docs/adr/0001-snowflake-checker-uses-learner-account.md).
