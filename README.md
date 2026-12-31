@@ -265,6 +265,21 @@ Stage 12 has one exercise, the Iceberg table, because a share needs a second acc
 
 Each of these lessons shows its SQL as a read-only example. `catch-up 15`, `catch-up 16` and `catch-up 17` rebuild the course up to the end of each stage.
 
+## Study with an AI tutor
+
+If you use an AI coding agent (Claude Code, Codex, Copilot, Cursor or Gemini CLI), the course has a tutor for it. Open the agent in the course folder and type:
+
+```
+tutor me
+```
+
+- The tutor asks a few questions to see what you already know. Then it teaches with one question at a time.
+- Say `I'm stuck` when an exercise does not pass. The tutor reads your file and the output of `v` that you paste, and helps you find the mistake. It does not hand you the solution.
+- Say `resume` next time. The tutor keeps your skill map in `tutor-state.md`, a private file that git ignores.
+- Say `just tell me` if you want the answer to one question anyway.
+
+You do not need an agent for the course. Everything works without one.
+
 ## Stages
 
 | Stage | Topic | You build |
